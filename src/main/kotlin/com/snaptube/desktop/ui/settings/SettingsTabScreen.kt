@@ -1119,22 +1119,23 @@ private fun BrowserExtensionView(
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedButton(onClick = {
-                        val extDir = status?.extensionDirectory?.takeIf { it.isNotBlank() }?.let { File(it) }
-                        if (extDir != null && extDir.exists()) {
+                        val extRoot = status?.extensionDirectory?.takeIf { it.isNotBlank() }?.let { File(it) }
+                        val chromiumDir = extRoot?.let { File(it, "chromium") }?.takeIf { it.exists() } ?: extRoot
+                        if (chromiumDir != null && chromiumDir.exists()) {
                             runCatching {
                                 if (Desktop.isDesktopSupported()) {
-                                    Desktop.getDesktop().open(extDir)
+                                    Desktop.getDesktop().open(chromiumDir)
                                 } else {
-                                    ProcessBuilder("xdg-open", extDir.absolutePath).start()
+                                    ProcessBuilder("xdg-open", chromiumDir.absolutePath).start()
                                 }
                             }.onFailure {
-                                runCatching { ProcessBuilder("xdg-open", extDir.absolutePath).start() }
+                                runCatching { ProcessBuilder("xdg-open", chromiumDir.absolutePath).start() }
                             }
                         } else {
                             feedback = "Extension folder not found in current working directory."
                         }
                     }) {
-                        Text("Open Extension Folder")
+                        Text("Open Chromium Folder")
                     }
                 }
             }

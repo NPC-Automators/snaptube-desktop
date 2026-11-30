@@ -97,9 +97,20 @@ compose.desktop {
                 iconFile.set(project.file("src/main/resources/icon.ico"))
             }
 
+            val macBundleVersion = appVersion.split('.').let { parts ->
+                val major = parts.getOrNull(0)?.toIntOrNull() ?: 0
+                val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                val patch = parts.getOrNull(2)?.toIntOrNull() ?: 1
+                if (major <= 0) "1.$minor.$patch" else appVersion
+            }
+
             macOS {
                 bundleID = "com.snaptube.desktop"
                 packageName = "SnaptubeDesktop"
+                packageVersion = macBundleVersion
+                packageBuildVersion = macBundleVersion
+                dmgPackageVersion = macBundleVersion
+                pkgPackageVersion = macBundleVersion
                 appCategory = "public.app-category.video"
                 iconFile.set(project.file("src/main/resources/icon.icns"))
                 infoPlist {
