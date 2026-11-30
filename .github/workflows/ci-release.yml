@@ -71,6 +71,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Install runtime test toolchain (ffmpeg & yt-dlp)
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o "$HOME/.local/bin/yt-dlp"
+          chmod +x "$HOME/.local/bin/yt-dlp"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
       - name: Make scripts executable
         run: chmod +x gradlew extension/build.mjs extension/install-native-host.sh src/main/resources/snaptube-native-host.py
 
