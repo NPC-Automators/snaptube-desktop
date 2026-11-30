@@ -201,10 +201,24 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Generate native macOS icon.icns via sips/iconutil
+        run: |
+          mkdir -p build/icon.iconset
+          for sz in 16 32 128 256 512; do
+            sips -z "$sz" "$sz" src/main/resources/icon.png --out "build/icon.iconset/icon_${sz}x${sz}.png" >/dev/null
+            sz2=$((sz * 2))
+            sips -z "$sz2" "$sz2" src/main/resources/icon.png --out "build/icon.iconset/icon_${sz}x${sz}@2x.png" >/dev/null
+          done
+          iconutil -c icns build/icon.iconset -o src/main/resources/icon.icns
+
       - name: Build macOS installers (.dmg, .pkg) and portable app zip
         run: |
           chmod +x gradlew
-          ./gradlew packageDmg packagePkg createDistributable -PappVersion="${{ needs.prepare.outputs.version }}"
+          if ! ./gradlew packageDmg packagePkg createDistributable -PappVersion="${{ needs.prepare.outputs.version }}"; then
+            echo "=== jpackage logs ==="
+            find build/compose/logs -type f -exec head -n 200 {} + || true
+            exit 1
+          fi
 
       - name: Collect macOS release artifacts
         shell: bash
