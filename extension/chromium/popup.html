@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Share to Snaptube Desktop</title>
+    <link rel="stylesheet" href="popup.css" />
+</head>
+<body data-theme="dark">
+    <div class="app">
+        <header class="topbar">
+            <div class="brand">
+                <img src="icons/icon32.png" alt="Snaptube" class="brand-icon" />
+                <div>
+                    <div class="brand-title">Snaptube</div>
+                    <div class="brand-sub">Desktop Share Bridge</div>
+                </div>
+            </div>
+            <div class="topbar-actions">
+                <button id="statusBtn" class="status-pill offline" title="Click to launch or focus Snaptube Desktop">
+                    <span class="status-dot"></span>
+                    <span id="statusText">Checking...</span>
+                </button>
+                <button id="optionsBtn" class="icon-btn" title="Extension Settings">⚙</button>
+            </div>
+        </header>
+
+        <nav class="tabs" role="tablist">
+            <button class="tab active" data-tab="share" role="tab">Share</button>
+            <button class="tab" data-tab="media" role="tab">Page Media <span id="mediaCount" class="pill-count hidden">0</span></button>
+            <button class="tab" data-tab="queue" role="tab">Queue <span id="queueCount" class="pill-count hidden">0</span></button>
+        </nav>
+
+        <main class="content">
+            <!-- TAB 1: SHARE / DOWNLOAD -->
+            <section id="tab-share" class="panel active">
+                <div class="media-card">
+                    <div class="thumb-wrap">
+                        <img id="pageThumb" class="thumb hidden" alt="" />
+                        <div id="pageThumbFallback" class="thumb-fallback">▶</div>
+                        <span id="platformBadge" class="platform-badge">Web</span>
+                    </div>
+                    <div class="media-meta">
+                        <div id="pageTitle" class="media-title">Current Tab</div>
+                        <div class="url-row">
+                            <input id="urlInput" type="url" class="url-input" placeholder="Paste or edit video/audio URL..." />
+                        </div>
+                    </div>
+                </div>
+
+                <div id="playlistSwitch" class="scope-switch hidden">
+                    <button id="scopeVideoBtn" class="scope-btn active">This Video</button>
+                    <button id="scopePlaylistBtn" class="scope-btn">Whole Playlist</button>
+                </div>
+
+                <button id="shareSheetBtn" class="btn-primary">
+                    <span>Share to Snaptube</span>
+                    <span class="btn-sub">Open Choose Format Sheet ↗</span>
+                </button>
+
+                <div class="section-label-row">
+                    <span class="section-label">One-Click Quick Download</span>
+                    <label class="cookie-check" title="Include cookies from this site for authenticated or private media">
+                        <input id="includeCookiesChk" type="checkbox" />
+                        <span>With site cookies</span>
+                    </label>
+                </div>
+
+                <div class="quick-grid">
+                    <button class="quick-btn" data-preset="classic_mp3">
+                        <span class="q-icon">♪</span>
+                        <span class="q-title">Classic MP3</span>
+                        <span class="q-sub">192K + Cover</span>
+                    </button>
+                    <button class="quick-btn" data-preset="fast_audio">
+                        <span class="q-icon">♫</span>
+                        <span class="q-title">Fast Audio</span>
+                        <span class="q-sub">M4A / Opus</span>
+                    </button>
+                    <button class="quick-btn" data-preset="360p">
+                        <span class="q-icon">▶</span>
+                        <span class="q-title">Fast 360p</span>
+                        <span class="q-sub">Compact MP4</span>
+                    </button>
+                    <button class="quick-btn" data-preset="720p">
+                        <span class="q-icon">HD</span>
+                        <span class="q-title">High 720p</span>
+                        <span class="q-sub">HD MP4</span>
+                    </button>
+                    <button class="quick-btn" data-preset="1080p">
+                        <span class="q-icon">FHD</span>
+                        <span class="q-title">Full 1080p</span>
+                        <span class="q-sub">Muxed MP4</span>
+                    </button>
+                    <button class="quick-btn play-btn" id="playAppBtn">
+                        <span class="q-icon">📺</span>
+                        <span class="q-title">Play in App</span>
+                        <span class="q-sub">Stream now</span>
+                    </button>
+                </div>
+
+                <div class="extract-card">
+                    <div class="extract-header">
+                        <span class="section-label">In-Popup Format Picker</span>
+                        <div class="extract-actions">
+                            <button id="syncCookiesBtn" class="link-btn" title="Save browser cookies for this site into Snaptube Desktop">Sync Cookies</button>
+                            <button id="extractBtn" class="small-pill-btn">Fetch Formats</button>
+                        </div>
+                    </div>
+
+                    <div id="extractStateLoading" class="state-box hidden">
+                        <div class="spinner"></div>
+                        <span>Analyzing formats with yt-dlp...</span>
+                    </div>
+
+                    <div id="extractStateError" class="state-box error hidden"></div>
+
+                    <div id="extractResults" class="extract-results hidden">
+                        <div id="extractSummary" class="extract-summary"></div>
+
+                        <div id="playlistItemsBox" class="playlist-box hidden">
+                            <div class="playlist-head">
+                                <span id="playlistCountLabel">Playlist items</span>
+                                <button id="toggleAllPlaylistBtn" class="link-btn">Unselect all</button>
+                            </div>
+                            <div id="playlistItemsList" class="playlist-list"></div>
+                        </div>
+
+                        <div class="formats-group-label">Music</div>
+                        <div id="musicFormatsList" class="formats-list"></div>
+
+                        <div class="formats-group-label">Video</div>
+                        <div id="videoFormatsList" class="formats-list"></div>
+
+                        <div id="moreFormatsWrap" class="hidden">
+                            <div class="formats-group-label">All Formats</div>
+                            <div id="allFormatsList" class="formats-list"></div>
+                        </div>
+
+                        <button id="toggleMoreFormatsBtn" class="more-toggle">More formats (1080p / 4K / MP3) ▾</button>
+
+                        <div class="extra-options">
+                            <div id="subtitleRow" class="opt-row hidden">
+                                <label for="subtitleSelect">Subtitles</label>
+                                <select id="subtitleSelect"></select>
+                            </div>
+                            <div class="opt-row">
+                                <label for="customTitleInput">File name</label>
+                                <input id="customTitleInput" type="text" placeholder="Optional custom title" />
+                            </div>
+                            <label class="vault-row">
+                                <input id="vaultToggle" type="checkbox" />
+                                <span>Private download (save to Vault)</span>
+                            </label>
+                        </div>
+
+                        <button id="downloadSelectedBtn" class="btn-primary">Download Selected</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: PAGE MEDIA SNIFFER -->
+            <section id="tab-media" class="panel">
+                <div class="panel-header-row">
+                    <span class="section-label">Detected Streams &amp; Page Media</span>
+                    <button id="refreshMediaBtn" class="link-btn">Rescan</button>
+                </div>
+                <div id="mediaEmpty" class="empty-box">
+                    No direct video/audio streams captured on this page yet. Start playing a video or use the Share tab for page extraction.
+                </div>
+                <div id="mediaList" class="list-stack"></div>
+            </section>
+
+            <!-- TAB 3: QUEUE / LIBRARY -->
+            <section id="tab-queue" class="panel">
+                <div class="panel-header-row">
+                    <span class="section-label">Snaptube Desktop Queue</span>
+                    <button id="openAppQueueBtn" class="link-btn">Focus App ↗</button>
+                </div>
+                <div id="queueOffline" class="empty-box hidden">
+                    Snaptube Desktop is not running. Click "Offline" in the header to launch it.
+                </div>
+                <div id="queueEmpty" class="empty-box hidden">
+                    No downloads yet. Share or pick a format to start downloading!
+                </div>
+                <div id="queueList" class="list-stack"></div>
+            </section>
+        </main>
+
+        <div id="toast" class="toast hidden"></div>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+</body>
+</html>

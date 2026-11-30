@@ -1,0 +1,27 @@
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+build/
+local.properties
+
+# Local packaged binaries & installers (built and published via GitHub CI Releases)
+dist/
+*.apk
+*.deb
+*.rpm
+*.AppImage
+*.msi
+*.exe
+*.dmg
+*.pkg
+
+# Generated extension zip/xpi release bundles (extension/chromium and extension/firefox stay tracked for unpacked loading)
+extension/dist/
+
+# IDE & OS metadata
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

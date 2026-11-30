@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "Share to Snaptube Desktop",
+  "short_name": "Snaptube Share",
+  "version": "0.0.1",
+  "description": "Share any video, music track, playlist, or sniffed stream from Brave, Chrome, or Firefox straight into Snaptube Desktop—just like Share to Snaptube on Android.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Share to Snaptube Desktop",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "contextMenus",
+    "storage",
+    "webRequest",
+    "nativeMessaging",
+    "cookies",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "share-current-tab": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Share current page to Snaptube Desktop (Choose Format)"
+    },
+    "quick-download-mp3": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Quick download current page as Classic MP3"
+    }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5sjBKUEnBHs9/Lw6LhUKAoOjhtWo0piGo3ke+hsAH1OQdAg2ADTlLAVdC5j+uCB6vm4Y4eYUAgZSqXgqWdv5OB2Zi5WpzEkUcrE0A75iUHfUrEhMhS2HSV02M08wR/BenELld03iwrrOGN17OCEM9YJf9H5ttAM59gaRnT85yDG3QWStcKIxv8z9IP/peZcBQIoaW4jHp1gplILbwUxlbhQ81l19k/XbXyf7iUqamduDQpOLVy4xi2lUQJBo43Du3S8SaNNzJu3/VfGOrp2O/oCyws15DrRD1aCIFj2/yHxU+WIYGZtKSCWzwUH/4NPpS/WTlzMzZMxL0m6h3JaoWwIDAQAB",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  }
+}

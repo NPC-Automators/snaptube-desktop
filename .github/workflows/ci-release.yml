@@ -1,0 +1,320 @@
+name: CI & Multi-OS Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.0.1)"
+        required: true
+        default: "0.0.1"
+      create_release:
+        description: "Create/update GitHub Release"
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      should_release: ${{ steps.meta.outputs.should_release }}
+    steps:
+      - name: Determine release version & mode
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            VER="${{ inputs.version }}"
+            VER="${VER#v}"
+            echo "version=${VER}" >> "$GITHUB_OUTPUT"
+            echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+            echo "should_release=${{ inputs.create_release }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VER="${TAG#v}"
+            echo "version=${VER}" >> "$GITHUB_OUTPUT"
+            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.1" >> "$GITHUB_OUTPUT"
+            echo "tag=v0.0.1" >> "$GITHUB_OUTPUT"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Make scripts executable
+        run: chmod +x gradlew extension/build.mjs extension/install-native-host.sh src/main/resources/snaptube-native-host.py
+
+      - name: Validate browser extension JS & build
+        run: |
+          for f in extension/build.mjs extension/src/*.js extension/src/shared/*.js; do
+            node --check "$f"
+          done
+          EXTENSION_VERSION="${{ needs.prepare.outputs.version }}" node extension/build.mjs
+
+      - name: Run Kotlin unit & bridge tests
+        run: ./gradlew test -PappVersion="${{ needs.prepare.outputs.version }}"
+
+  build-linux:
+    needs: [prepare, test]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Linux packaging tools (rpm, fakeroot)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm fakeroot binutils
+
+      - name: Build Linux installers (.deb, .rpm) and portable bundle
+        run: |
+          chmod +x gradlew
+          ./gradlew packageDeb packageRpm createDistributable -PappVersion="${{ needs.prepare.outputs.version }}"
+
+      - name: Collect Linux release artifacts
+        shell: bash
+        run: |
+          VER="${{ needs.prepare.outputs.version }}"
+          mkdir -p release-assets
+          for f in build/compose/binaries/main/deb/*.deb; do
+            cp "$f" "release-assets/snaptube-desktop_${VER}_linux_amd64.deb"
+          done
+          for f in build/compose/binaries/main/rpm/*.rpm; do
+            cp "$f" "release-assets/snaptube-desktop-${VER}-linux-x86_64.rpm"
+          done
+          tar -C build/compose/binaries/main/app -czf "release-assets/SnaptubeDesktop-${VER}-linux-x64-portable.tar.gz" SnaptubeDesktop
+          ls -lh release-assets/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: release-assets/*
+
+  build-windows:
+    needs: [prepare, test]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure WiX Toolset v3 is available for MSI/EXE
+        shell: pwsh
+        run: |
+          if ($env:WIX -and (Test-Path "$($env:WIX)\bin\candle.exe")) {
+            "$($env:WIX)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          } elseif (Test-Path "C:\Program Files (x86)\WiX Toolset v3.14\bin\candle.exe") {
+            "C:\Program Files (x86)\WiX Toolset v3.14\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          } elseif (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            choco install wixtoolset -y --no-progress
+            "C:\Program Files (x86)\WiX Toolset v3.11\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          }
+
+      - name: Build Windows installers (.msi, .exe) and portable zip
+        shell: pwsh
+        run: |
+          .\gradlew.bat packageMsi packageExe createDistributable -PappVersion="${{ needs.prepare.outputs.version }}"
+
+      - name: Collect Windows release artifacts
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.prepare.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          Get-ChildItem -Path build\compose\binaries\main\msi -Filter *.msi -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName "release-assets\SnaptubeDesktop-$ver-windows-x64.msi"
+          }
+          Get-ChildItem -Path build\compose\binaries\main\exe -Filter *.exe -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName "release-assets\SnaptubeDesktop-$ver-windows-x64-setup.exe"
+          }
+          Compress-Archive -Path "build\compose\binaries\main\app\SnaptubeDesktop" -DestinationPath "release-assets\SnaptubeDesktop-$ver-windows-x64-portable.zip" -Force
+          Get-ChildItem release-assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: release-assets/*
+
+  build-macos:
+    needs: [prepare, test]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build macOS installers (.dmg, .pkg) and portable app zip
+        run: |
+          chmod +x gradlew
+          ./gradlew packageDmg packagePkg createDistributable -PappVersion="${{ needs.prepare.outputs.version }}"
+
+      - name: Collect macOS release artifacts
+        shell: bash
+        run: |
+          VER="${{ needs.prepare.outputs.version }}"
+          ARCH="$(uname -m)"
+          mkdir -p release-assets
+          for f in build/compose/binaries/main/dmg/*.dmg; do
+            cp "$f" "release-assets/SnaptubeDesktop-${VER}-macos-${ARCH}.dmg"
+          done
+          for f in build/compose/binaries/main/pkg/*.pkg; do
+            cp "$f" "release-assets/SnaptubeDesktop-${VER}-macos-${ARCH}.pkg"
+          done
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/compose/binaries/main/app/SnaptubeDesktop.app \
+            "release-assets/SnaptubeDesktop-${VER}-macos-${ARCH}-portable.zip"
+          ls -lh release-assets/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: release-assets/*
+
+  build-extension:
+    needs: [prepare, test]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build & package browser extensions (Brave/Chrome/Edge + Firefox + Native Host)
+        shell: bash
+        run: |
+          VER="${{ needs.prepare.outputs.version }}"
+          export VER
+          EXTENSION_VERSION="${VER}" node extension/build.mjs
+          mkdir -p release-assets
+          cp extension/dist/snaptube-desktop-chromium.zip "release-assets/snaptube-desktop-extension-${VER}-chrome-brave-edge.zip"
+          cp extension/dist/snaptube-desktop-firefox.xpi "release-assets/snaptube-desktop-extension-${VER}-firefox.xpi"
+
+          python3 - <<'PY'
+          import os, zipfile
+
+          ver = os.environ["VER"]
+
+          def zip_dir(src_dir, dst_zip):
+              with zipfile.ZipFile(dst_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+                  for r, _, files in os.walk(src_dir):
+                      for f in sorted(files):
+                          full = os.path.join(r, f)
+                          zf.write(full, os.path.relpath(full, src_dir))
+
+          zip_dir("extension/firefox", f"release-assets/snaptube-desktop-extension-{ver}-firefox-unpacked.zip")
+
+          items = ["chromium", "firefox", "native-host", "install-native-host.sh", "README.md"]
+          with zipfile.ZipFile(f"release-assets/snaptube-desktop-extension-{ver}-all-unpacked.zip", "w", zipfile.ZIP_DEFLATED) as zf:
+              for item in items:
+                  p = os.path.join("extension", item)
+                  if os.path.isdir(p):
+                      for r, _, files in os.walk(p):
+                          for f in sorted(files):
+                              full = os.path.join(r, f)
+                              zf.write(full, os.path.relpath(full, "extension"))
+                  elif os.path.isfile(p):
+                      zf.write(p, item)
+          PY
+
+          tar -czf "release-assets/snaptube-desktop-extension-${VER}-all-unpacked.tar.gz" \
+            -C extension chromium firefox native-host install-native-host.sh README.md
+
+          ls -lh release-assets/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-artifacts
+          path: release-assets/*
+
+  release:
+    needs: [prepare, build-linux, build-windows, build-macos, build-extension]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all OS & extension artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: all-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release ${{ needs.prepare.outputs.tag }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: "Snaptube Desktop ${{ needs.prepare.outputs.tag }}"
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: all-assets/*
+          body: |
+            ## Snaptube Desktop ${{ needs.prepare.outputs.tag }}
+
+            ### Desktop Installers & Portable Bundles
+            - **Linux**: `.deb` (Debian/Ubuntu), `.rpm` (Fedora/RHEL), and portable `.tar.gz`
+            - **Windows**: `.msi` installer, `.exe` setup installer, and portable `.zip`
+            - **macOS**: `.dmg` disk image, `.pkg` installer, and portable `.app.zip`
+
+            ### Browser Extension (Share to Snaptube Desktop)
+            - **Brave / Google Chrome / Chromium / Edge / Vivaldi**: `snaptube-desktop-extension-${{ needs.prepare.outputs.version }}-chrome-brave-edge.zip` (unzip and load via `chrome://extensions` or `brave://extensions` → Developer mode → Load unpacked; deterministic ID `andlgganhnpeicjbpjclaonenjdjlipo`)
+            - **Mozilla Firefox / LibreWolf**: `snaptube-desktop-extension-${{ needs.prepare.outputs.version }}-firefox.xpi` (or `...-firefox-unpacked.zip` via `about:debugging#/runtime/this-firefox`; add-on ID `snaptube-desktop@snaptube.local`)
+            - **All-in-One Extension + Native Host Bundle**: `snaptube-desktop-extension-${{ needs.prepare.outputs.version }}-all-unpacked.zip` / `.tar.gz`
+
+            Verify integrity with `SHA256SUMS.txt`.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
