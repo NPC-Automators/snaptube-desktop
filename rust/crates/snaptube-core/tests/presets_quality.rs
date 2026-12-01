@@ -24,6 +24,7 @@ use snaptube_core::quality::{best_audio, best_video, merge_candidates, sort_form
 // for one YouTube video (muxed, video-only and audio-only formats mixed).
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)] // positional fixture builder for tests
 fn fmt(
     format_id: &str,
     ext: &str,

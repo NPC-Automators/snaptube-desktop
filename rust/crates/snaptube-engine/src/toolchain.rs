@@ -464,7 +464,11 @@ mod tests {
         let found = resolve_in_dirs(&[empty, dir.clone()], "yt-dlp", cfg!(target_os = "windows"));
         assert_eq!(found, Some(tool.clone()));
 
-        let missing = resolve_in_dirs(&[dir.clone()], "ffmpeg", cfg!(target_os = "windows"));
+        let missing = resolve_in_dirs(
+            std::slice::from_ref(&dir),
+            "ffmpeg",
+            cfg!(target_os = "windows"),
+        );
         assert_eq!(missing, None);
 
         let _ = std::fs::remove_file(&tool);
