@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn core_result_ok_and_err() {
         let ok: CoreResult<u32> = Ok(42);
-        assert_eq!(ok.unwrap(), 42);
+        assert!(matches!(ok, Ok(42)));
 
         let err: CoreResult<u32> = Err(CoreError::Parse("nope".to_string()));
         assert!(matches!(err, Err(CoreError::Parse(_))));
