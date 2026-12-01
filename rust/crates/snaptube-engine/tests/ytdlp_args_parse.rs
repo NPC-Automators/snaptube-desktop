@@ -26,7 +26,7 @@ use snaptube_engine::ytdlp_parse::{
 // ---------------------------------------------------------------------------
 
 /// Value following `flag` in `args`; panics with context when absent.
-fn value_after(args: &[String], flag: &str) -> &str {
+fn value_after<'a>(args: &'a [String], flag: &str) -> &'a str {
     let pos = args
         .iter()
         .position(|a| a == flag)
