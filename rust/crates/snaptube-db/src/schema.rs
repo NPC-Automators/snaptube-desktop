@@ -131,6 +131,8 @@ CREATE INDEX IF NOT EXISTS idx_playlist_items_playlist
 ";
 
 /// Names of every table [`migrate`] creates, in creation order.
+/// Used by the schema tests to verify `migrate` created all of them.
+#[cfg(test)]
 const TABLES: [&str; 10] = [
     "downloads",
     "library",
