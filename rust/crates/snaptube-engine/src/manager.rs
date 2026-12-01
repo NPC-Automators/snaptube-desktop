@@ -39,7 +39,7 @@ use snaptube_db::settings::AppSettings;
 use tokio::sync::{broadcast, mpsc, Semaphore};
 use tokio::task::AbortHandle;
 
-use crate::download::run_download;
+use crate::download::{run_download, EngineSettings};
 use crate::error::{EngineError, EngineResult};
 use crate::events::EngineEvent;
 use crate::toolchain::ToolPaths;
@@ -419,7 +419,8 @@ async fn run_job(inner: Arc<Inner>, id: String) {
         Err(_) => AppSettings::default(),
     };
 
-    let result = run_download(&inner.tools, &job, &settings, tx).await;
+    let engine_settings = EngineSettings::from(&settings);
+    let result = run_download(&inner.tools, &job, &engine_settings, tx).await;
     // run_download consumed the sender, so the forwarder ends once
     // any clones it made are gone; wait for it to drain.
     let _ = forwarder.await;
