@@ -65,7 +65,7 @@ fn quality_cmp(a: &MediaFormat, b: &MediaFormat) -> Ordering {
 ///
 /// The sort is stable, so formats that tie on all three keys keep their
 /// original relative order.
-pub fn sort_formats(formats: &mut Vec<MediaFormat>) {
+pub fn sort_formats(formats: &mut [MediaFormat]) {
     formats.sort_by(quality_cmp);
 }
 

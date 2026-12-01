@@ -21,9 +21,10 @@ use crate::model::{DownloadJob, MediaItem};
 // ---------------------------------------------------------------------------
 
 /// Top-level tab of the main window (Kotlin `MainTab`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MainTab {
+    #[default]
     Download,
     Play,
     Settings,
@@ -40,16 +41,11 @@ impl MainTab {
     }
 }
 
-impl Default for MainTab {
-    fn default() -> Self {
-        Self::Download
-    }
-}
-
 /// Sub-tab of the Download tab (Kotlin `DownloadSubTab`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DownloadSubTab {
+    #[default]
     Search,
     YouTube,
     Music,
@@ -70,19 +66,14 @@ impl DownloadSubTab {
     }
 }
 
-impl Default for DownloadSubTab {
-    fn default() -> Self {
-        Self::Search
-    }
-}
-
 /// App colour theme (Kotlin `ThemeMode`).
 ///
 /// The Kotlin `AppSettings` default is `ThemeMode.DARK`, mirrored by
 /// the `Default` impl here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ThemeMode {
+    #[default]
     Dark,
     Light,
     System,
@@ -99,16 +90,11 @@ impl ThemeMode {
     }
 }
 
-impl Default for ThemeMode {
-    fn default() -> Self {
-        Self::Dark
-    }
-}
-
 /// Sub-tab of the Play tab (Kotlin `PlaySubTab`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PlaySubTab {
+    #[default]
     Downloaded,
     Downloading,
 }
@@ -123,19 +109,14 @@ impl PlaySubTab {
     }
 }
 
-impl Default for PlaySubTab {
-    fn default() -> Self {
-        Self::Downloaded
-    }
-}
-
 /// A screen within the Settings tab (Kotlin `SettingsScreen`).
 ///
 /// The Kotlin enum carried no display label, so none is provided
 /// here either.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SettingsScreen {
+    #[default]
     Home,
     DownloadSettings,
     PlaybackSettings,
@@ -152,20 +133,15 @@ pub enum SettingsScreen {
     About,
 }
 
-impl Default for SettingsScreen {
-    fn default() -> Self {
-        Self::Home
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Search filter enums
 // ---------------------------------------------------------------------------
 
 /// Content-type filter for search results (Kotlin `SearchFilter`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SearchFilter {
+    #[default]
     All,
     Videos,
     Music,
@@ -184,16 +160,11 @@ impl SearchFilter {
     }
 }
 
-impl Default for SearchFilter {
-    fn default() -> Self {
-        Self::All
-    }
-}
-
 /// Duration filter for search results (Kotlin `SearchDurationFilter`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SearchDurationFilter {
+    #[default]
     Any,
     Short,
     Medium,
@@ -212,16 +183,11 @@ impl SearchDurationFilter {
     }
 }
 
-impl Default for SearchDurationFilter {
-    fn default() -> Self {
-        Self::Any
-    }
-}
-
 /// Sort order for search results (Kotlin `SearchSortOrder`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SearchSortOrder {
+    #[default]
     Relevance,
     Views,
     Duration,
@@ -238,20 +204,15 @@ impl SearchSortOrder {
     }
 }
 
-impl Default for SearchSortOrder {
-    fn default() -> Self {
-        Self::Relevance
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Play / library filter enums
 // ---------------------------------------------------------------------------
 
 /// Content filter for the Play library (Kotlin `PlayLibraryFilter`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PlayLibraryFilter {
+    #[default]
     All,
     Video,
     Music,
@@ -270,16 +231,11 @@ impl PlayLibraryFilter {
     }
 }
 
-impl Default for PlayLibraryFilter {
-    fn default() -> Self {
-        Self::All
-    }
-}
-
 /// Sort order for the Play library (Kotlin `PlaySortOrder`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PlaySortOrder {
+    #[default]
     Newest,
     Oldest,
     Largest,
@@ -297,12 +253,6 @@ impl PlaySortOrder {
             PlaySortOrder::Smallest => "Smallest file",
             PlaySortOrder::NameAz => "Name A\u{2013}Z",
         }
-    }
-}
-
-impl Default for PlaySortOrder {
-    fn default() -> Self {
-        Self::Newest
     }
 }
 

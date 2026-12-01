@@ -171,7 +171,7 @@ pub fn detect_platform(url: &str) -> Platform {
     };
     for (platform, hosts) in PLATFORM_HOSTS {
         if hosts.iter().any(|hint| host_matches(&host, hint)) {
-            return platform.clone();
+            return *platform;
         }
     }
     for platform in ALL_PLATFORMS {
@@ -180,7 +180,7 @@ pub fn detect_platform(url: &str) -> Platform {
             .iter()
             .any(|hint| host_matches(&host, hint))
         {
-            return platform.clone();
+            return *platform;
         }
     }
     Platform::Generic

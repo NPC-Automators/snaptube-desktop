@@ -48,7 +48,7 @@ pub fn new_job_id(url: &str, now: i64) -> String {
     // deterministic for a given seed on every platform.
     let mut state = hash;
     let mut bytes = [0u8; 16];
-    for chunk in bytes.chunks_exact_mut(8) {
+    for chunk in bytes.as_chunks_mut::<8>().0 {
         chunk.copy_from_slice(&splitmix64(&mut state).to_le_bytes());
     }
 

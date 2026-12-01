@@ -34,7 +34,7 @@ fn is_forbidden(c: char) -> bool {
 
 /// Remove trailing dots and spaces, repeatedly (`"name. ."` → `"name"`).
 fn trim_trailing_dots_and_spaces(s: &str) -> &str {
-    s.trim_end_matches(|c| c == '.' || c == ' ')
+    s.trim_end_matches(['.', ' '])
 }
 
 /// Sanitise an arbitrary (usually remote-supplied) string into a safe

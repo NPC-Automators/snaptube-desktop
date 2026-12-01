@@ -21,20 +21,15 @@ use crate::site::Platform;
 /// The Kotlin counterpart only distinguished `VIDEO` / `AUDIO`; the
 /// contract extends it with playlist, channel and unknown entries as
 /// produced by yt-dlp flat-playlist extraction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MediaKind {
     Video,
     Audio,
     Playlist,
     Channel,
+    #[default]
     Unknown,
-}
-
-impl Default for MediaKind {
-    fn default() -> Self {
-        Self::Unknown
-    }
 }
 
 /// A single piece of media: a video, audio track, playlist or channel.
@@ -96,21 +91,16 @@ pub struct ExtractResult {
 /// The Kotlin `DownloadStatus` had separate `EXTRACTING` /
 /// `DOWNLOADING` / `PROCESSING` states; the contract collapses those
 /// into `Running` and adds `Cancelled`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DownloadStatus {
+    #[default]
     Queued,
     Running,
     Paused,
     Completed,
     Failed,
     Cancelled,
-}
-
-impl Default for DownloadStatus {
-    fn default() -> Self {
-        Self::Queued
-    }
 }
 
 /// A queued or running download, persisted by `snaptube-db` and driven
