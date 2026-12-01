@@ -245,8 +245,8 @@ fn format_to_media_format(raw: &RawFormat) -> Option<MediaFormat> {
 /// rendition carrying a URL.
 fn collect_subtitles(raw: &RawInfo) -> Vec<SubtitleTrack> {
     let mut tracks: Vec<SubtitleTrack> = Vec::new();
-    let mut collect = |map: &BTreeMap<String, Vec<RawSubtitleFormat>>,
-                       tracks: &mut Vec<SubtitleTrack>| {
+    let collect = |map: &BTreeMap<String, Vec<RawSubtitleFormat>>,
+                   tracks: &mut Vec<SubtitleTrack>| {
         for (lang, renditions) in map {
             if tracks.iter().any(|t| &t.lang == lang) {
                 continue;

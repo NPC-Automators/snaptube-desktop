@@ -242,7 +242,7 @@ fn parse_hms(text: &str) -> Option<f64> {
 fn codec_name(after_kind: &str) -> String {
     after_kind
         .trim()
-        .split(|c: char| c == ' ' || c == ',' || c == '(')
+        .split([' ', ',', '('])
         .next()
         .unwrap_or_default()
         .to_string()
@@ -263,8 +263,8 @@ fn parse_video_stream(line: &str) -> Option<VideoStream> {
     let mut width = None;
     let mut height = None;
     let mut fps = None;
-    for token in after.split(|c: char| c == ',' || c == ' ') {
-        let token = token.trim_matches(|c: char| c == '[' || c == ']');
+    for token in after.split([',', ' ']) {
+        let token = token.trim_matches(['[', ']']);
         if width.is_none() {
             if let Some((w, h)) = parse_dimensions(token) {
                 width = Some(w);
