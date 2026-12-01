@@ -254,11 +254,16 @@ mod tests {
     fn target_is_url_decoded_and_normalised() {
         // Bare host (scheme added) plus a tracking parameter that
         // `normalize_url` strips; the real `v` parameter survives.
+        // The host is NOT upgraded to www. — Kotlin's
+        // FormatUtils.normalizeUrl only prepends the scheme.
         let action = parse_deep_link(
             "snaptube://share?url=youtube.com%2Fwatch%3Fv%3Dabc123%26utm_source%3Dfeed",
         )
         .expect("share link should parse");
-        assert_eq!(action, DeepLinkAction::Share(YT.to_string()));
+        assert_eq!(
+            action,
+            DeepLinkAction::Share("https://youtube.com/watch?v=abc123".to_string())
+        );
     }
 
     #[test]
