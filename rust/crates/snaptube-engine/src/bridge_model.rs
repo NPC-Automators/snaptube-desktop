@@ -394,14 +394,14 @@ mod tests {
     fn share_request_parses_full_extension_payload() {
         // Shape sent by shareToDesktop call sites (popup/background).
         let req: ShareRequest = serde_json::from_str(
-            r#"{
+            r##"{
                 "url": "https://www.youtube.com/watch?v=abc123",
                 "title": "Some Title",
                 "mode": "sheet",
                 "privateToVault": true,
                 "referer": "https://www.youtube.com/",
                 "cookiesText": "# Netscape HTTP Cookie File"
-            }"#,
+            }"##,
         )
         .unwrap();
         assert_eq!(req.url, "https://www.youtube.com/watch?v=abc123");
