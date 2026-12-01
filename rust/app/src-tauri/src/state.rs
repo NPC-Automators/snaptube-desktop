@@ -155,7 +155,7 @@ mod tests {
     fn to_err_uses_display() {
         assert_eq!(to_err("plain message"), "plain message");
         assert_eq!(to_err(42), "42");
-        let io = std::io::Error::new(std::io::ErrorKind::Other, "disk gone");
+        let io = std::io::Error::other("disk gone");
         assert_eq!(to_err(io), "disk gone");
         let db_err = snaptube_db::DbError::NotFound("job-1".to_string());
         assert_eq!(to_err(db_err), "not found: job-1");

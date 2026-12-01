@@ -395,7 +395,7 @@ mod tests {
             running: true,
             port: DEFAULT_BRIDGE_PORT,
         };
-        let json = serde_json::to_value(&status).unwrap();
+        let json = serde_json::to_value(status).unwrap();
         assert_eq!(json["running"], true);
         assert_eq!(json["port"], 17420);
     }
