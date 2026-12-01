@@ -309,7 +309,7 @@ fn vault_items_roundtrip_and_remove() {
     assert_eq!(list_vault_items(&conn).expect("list vault"), vec![older]);
 
     let err = remove_vault_item(&conn, "item-2").expect_err("removing twice must fail");
-    assert!(matches!(err, DbError::NotFound(id) if id == "item-2"), "got: {err}");
+    assert!(matches!(err, DbError::NotFound(ref id) if id == "item-2"), "got: {err}");
 
     // Vault bookkeeping must not disturb the PIN.
     assert!(verify_pin(&conn, "1234").expect("verify PIN after item churn"));

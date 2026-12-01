@@ -390,7 +390,7 @@ mod tests {
         assert_eq!(items, vec![sample_item("b", 200)]);
 
         let err = remove_vault_item(&conn, "a").expect_err("second remove fails");
-        assert!(matches!(err, DbError::NotFound(id) if id == "a"), "got: {err}");
+        assert!(matches!(err, DbError::NotFound(ref id) if id == "a"), "got: {err}");
         let err = remove_vault_item(&conn, "missing").expect_err("missing id fails");
         assert!(matches!(err, DbError::NotFound(_)), "got: {err}");
     }
