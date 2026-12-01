@@ -16,6 +16,7 @@ snaptube-db = { path = "../../crates/snaptube-db" }
 snaptube-engine = { path = "../../crates/snaptube-engine" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
