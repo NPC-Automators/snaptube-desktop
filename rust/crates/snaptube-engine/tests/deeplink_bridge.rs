@@ -492,7 +492,7 @@ fn default_bridge_port_matches_the_extension_probe() {
 fn share_request_uses_camel_case_field_names() {
     // Full payload as sent by shareToDesktop (popup/background).
     let req: ShareRequest = serde_json::from_str(
-        r#"{
+        r##"{
             "url": "https://www.youtube.com/watch?v=abc123",
             "title": "Some Title",
             "mode": "sheet",
@@ -500,7 +500,7 @@ fn share_request_uses_camel_case_field_names() {
             "customDir": "/data/private",
             "referer": "https://www.youtube.com/",
             "cookiesText": "# Netscape HTTP Cookie File"
-        }"#,
+        }"##,
     )
     .unwrap();
     assert_eq!(req.url, "https://www.youtube.com/watch?v=abc123");

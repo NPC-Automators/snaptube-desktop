@@ -23,4 +23,5 @@ pub mod ui_model;
 
 pub use error::{CoreError, CoreResult};
 pub use model::*;
+pub use presets::{Preset, PresetKind};
 pub use site::{Platform, SiteDefinition};
