@@ -290,9 +290,11 @@ mod tests {
 
     #[test]
     fn no_apic_without_cover_or_with_empty_cover() {
-        let frames = parse_frames(&build_id3v2("T", "A", "B", None));
+        let tag = build_id3v2("T", "A", "B", None);
+        let frames = parse_frames(&tag);
         assert!(frames.iter().all(|f| f.id != b"APIC"));
-        let frames = parse_frames(&build_id3v2("T", "A", "B", Some(&[])));
+        let tag = build_id3v2("T", "A", "B", Some(&[]));
+        let frames = parse_frames(&tag);
         assert!(frames.iter().all(|f| f.id != b"APIC"));
     }
 
