@@ -105,14 +105,11 @@ pub fn add_bookmark(conn: &Connection, bookmark: &Bookmark) -> DbResult<()> {
 /// Fetch one bookmark by URL. Returns [`DbError::NotFound`] when the
 /// URL is not bookmarked.
 pub fn get_bookmark(conn: &Connection, url: &str) -> DbResult<Bookmark> {
-    let mut stmt =
-        conn.prepare(&format!("SELECT {COLUMNS} FROM bookmarks WHERE url = ?1"))?;
+    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM bookmarks WHERE url = ?1"))?;
     let bookmark = stmt
         .query_row(params![url], collect_bookmark)
         .map_err(|err| match err {
-            rusqlite::Error::QueryReturnedNoRows => {
-                DbError::NotFound(url.to_string())
-            }
+            rusqlite::Error::QueryReturnedNoRows => DbError::NotFound(url.to_string()),
             other => DbError::Sql(other),
         })?;
     Ok(bookmark)

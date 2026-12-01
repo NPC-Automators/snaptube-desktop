@@ -270,10 +270,7 @@ fn delete_removes_only_that_job() {
 
     delete_job(&conn, "drop").unwrap();
 
-    assert!(matches!(
-        get_job(&conn, "drop"),
-        Err(DbError::NotFound(_))
-    ));
+    assert!(matches!(get_job(&conn, "drop"), Err(DbError::NotFound(_))));
     assert_eq!(get_job(&conn, "keep").unwrap(), sample_job("keep"));
     // Deleting twice is a NotFound, not a silent success.
     assert!(matches!(
@@ -310,7 +307,10 @@ fn happy_path_lifecycle_queued_running_paused_running_completed() {
     let mut job = sample_job("lifecycle");
     job.filesize = Some(10_000_000);
     insert_job(&conn, &job).unwrap();
-    assert_eq!(get_job(&conn, "lifecycle").unwrap().status, DownloadStatus::Queued);
+    assert_eq!(
+        get_job(&conn, "lifecycle").unwrap().status,
+        DownloadStatus::Queued
+    );
 
     // Start: progress begins flowing.
     job.progress = 10.0;
@@ -341,9 +341,18 @@ fn happy_path_lifecycle_queued_running_paused_running_completed() {
     assert_eq!(done.error, None);
 
     // Status filters follow the job through its lifecycle.
-    assert_eq!(list_jobs(&conn, Some(DownloadStatus::Completed)).unwrap().len(), 1);
-    assert!(list_jobs(&conn, Some(DownloadStatus::Running)).unwrap().is_empty());
-    assert!(list_jobs(&conn, Some(DownloadStatus::Queued)).unwrap().is_empty());
+    assert_eq!(
+        list_jobs(&conn, Some(DownloadStatus::Completed))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(list_jobs(&conn, Some(DownloadStatus::Running))
+        .unwrap()
+        .is_empty());
+    assert!(list_jobs(&conn, Some(DownloadStatus::Queued))
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
@@ -363,7 +372,12 @@ fn failure_transition_records_error_and_retry_requeues() {
 
     let failed = get_job(&conn, "flaky").unwrap();
     assert_eq!(failed.error.as_deref(), Some("HTTP 403 Forbidden"));
-    assert_eq!(list_jobs(&conn, Some(DownloadStatus::Failed)).unwrap().len(), 1);
+    assert_eq!(
+        list_jobs(&conn, Some(DownloadStatus::Failed))
+            .unwrap()
+            .len(),
+        1
+    );
 
     // Retry: back to queued with the error and progress cleared, as the
     // manager does before re-enqueueing.
@@ -376,7 +390,9 @@ fn failure_transition_records_error_and_retry_requeues() {
     assert_eq!(requeued.status, DownloadStatus::Queued);
     assert_eq!(requeued.error, None);
     assert_eq!(requeued.progress, 0.0);
-    assert!(list_jobs(&conn, Some(DownloadStatus::Failed)).unwrap().is_empty());
+    assert!(list_jobs(&conn, Some(DownloadStatus::Failed))
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
@@ -396,8 +412,12 @@ fn cancel_from_queued_and_from_running() {
 
     let cancelled = list_jobs(&conn, Some(DownloadStatus::Cancelled)).unwrap();
     assert_eq!(cancelled.len(), 2);
-    assert!(list_jobs(&conn, Some(DownloadStatus::Queued)).unwrap().is_empty());
-    assert!(list_jobs(&conn, Some(DownloadStatus::Running)).unwrap().is_empty());
+    assert!(list_jobs(&conn, Some(DownloadStatus::Queued))
+        .unwrap()
+        .is_empty());
+    assert!(list_jobs(&conn, Some(DownloadStatus::Running))
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
@@ -502,7 +522,12 @@ fn completed_job_survives_until_cleared_then_is_gone() {
     transition(&conn, &mut job, DownloadStatus::Completed);
 
     // Still listed as finished history until explicitly cleared.
-    assert_eq!(list_jobs(&conn, Some(DownloadStatus::Completed)).unwrap().len(), 1);
+    assert_eq!(
+        list_jobs(&conn, Some(DownloadStatus::Completed))
+            .unwrap()
+            .len(),
+        1
+    );
 
     assert_eq!(clear_finished(&conn).unwrap(), 1);
     assert!(matches!(

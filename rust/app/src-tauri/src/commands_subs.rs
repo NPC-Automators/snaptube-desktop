@@ -84,7 +84,10 @@ fn subscription_id_for(channel_url: &str) -> String {
 /// separators into spaces, and capitalises the first character,
 /// leaving the rest of the segment (e.g. camel-case handles) intact.
 fn humanize_segment(segment: &str) -> String {
-    let cleaned = segment.trim().trim_start_matches('@').replace(['-', '_', '+'], " ");
+    let cleaned = segment
+        .trim()
+        .trim_start_matches('@')
+        .replace(['-', '_', '+'], " ");
     let cleaned = cleaned.trim();
     let mut chars = cleaned.chars();
     match chars.next() {
@@ -166,9 +169,7 @@ fn normalize_input_url(url: &str) -> Result<String, String> {
 /// `list_subscriptions()` — every followed channel, in the db
 /// crate's title order.
 #[tauri::command]
-pub async fn list_subscriptions(
-    state: State<'_, AppState>,
-) -> Result<Vec<Subscription>, String> {
+pub async fn list_subscriptions(state: State<'_, AppState>) -> Result<Vec<Subscription>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     subscriptions::list_subscriptions(&conn).map_err(|e| e.to_string())
 }
@@ -194,10 +195,7 @@ pub async fn add_subscription(
 /// `remove_subscription(id)` — unfollow a channel. Returns `true`
 /// when a subscription was actually removed.
 #[tauri::command]
-pub async fn remove_subscription(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<bool, String> {
+pub async fn remove_subscription(state: State<'_, AppState>, id: String) -> Result<bool, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     subscriptions::remove_subscription(&conn, &id).map_err(|e| e.to_string())
 }
@@ -215,9 +213,7 @@ pub async fn remove_subscription(
 /// cannot block the rest; only when *every* check fails (e.g. yt-dlp
 /// is missing) is the first error returned.
 #[tauri::command]
-pub async fn check_subscriptions(
-    state: State<'_, AppState>,
-) -> Result<Vec<ChannelUpdate>, String> {
+pub async fn check_subscriptions(state: State<'_, AppState>) -> Result<Vec<ChannelUpdate>, String> {
     let subs = {
         let conn = state.db.lock().map_err(|e| e.to_string())?;
         subscriptions::list_subscriptions(&conn).map_err(|e| e.to_string())?
@@ -230,13 +226,8 @@ pub async fn check_subscriptions(
             Ok(update) => {
                 let newest_id = update.new_items.first().map(|item| item.id.clone());
                 let conn = state.db.lock().map_err(|e| e.to_string())?;
-                subscriptions::touch_checked(
-                    &conn,
-                    &sub.id,
-                    now_secs(),
-                    newest_id.as_deref(),
-                )
-                .map_err(|e| e.to_string())?;
+                subscriptions::touch_checked(&conn, &sub.id, now_secs(), newest_id.as_deref())
+                    .map_err(|e| e.to_string())?;
                 updates.push(update);
             }
             Err(err) => {
@@ -274,10 +265,7 @@ pub async fn list_bookmarks(state: State<'_, AppState>) -> Result<Vec<Bookmark>,
 /// Re-adding a bookmarked URL refreshes its title/platform and
 /// keeps the original `added_at` (db upsert semantics).
 #[tauri::command]
-pub async fn add_bookmark(
-    state: State<'_, AppState>,
-    url: String,
-) -> Result<Bookmark, String> {
+pub async fn add_bookmark(state: State<'_, AppState>, url: String) -> Result<Bookmark, String> {
     let url = normalize_input_url(&url)?;
     let bookmark = make_bookmark(&url, now_secs());
     let conn = state.db.lock().map_err(|e| e.to_string())?;
@@ -289,10 +277,7 @@ pub async fn add_bookmark(
 /// `true` when a bookmark was actually removed (`false` when the
 /// URL was not bookmarked).
 #[tauri::command]
-pub async fn remove_bookmark(
-    state: State<'_, AppState>,
-    url: String,
-) -> Result<bool, String> {
+pub async fn remove_bookmark(state: State<'_, AppState>, url: String) -> Result<bool, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     match bookmarks::remove_bookmark(&conn, url.trim()) {
         Ok(()) => Ok(true),
@@ -365,10 +350,7 @@ mod tests {
 
     #[test]
     fn title_from_plain_page_url_humanizes_last_segment() {
-        assert_eq!(
-            title_from_url("https://soundcloud.com/charts/top"),
-            "Top"
-        );
+        assert_eq!(title_from_url("https://soundcloud.com/charts/top"), "Top");
         assert_eq!(
             title_from_url("https://vimeo.com/channels/staffpicks"),
             "Staffpicks"

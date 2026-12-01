@@ -41,7 +41,10 @@ const PLATFORM_URLS: &[(Platform, &str)] = &[
         Platform::Facebook,
         "https://www.facebook.com/watch/?v=1234567890",
     ),
-    (Platform::Twitter, "https://x.com/someuser/status/1234567890"),
+    (
+        Platform::Twitter,
+        "https://x.com/someuser/status/1234567890",
+    ),
     (
         Platform::TikTok,
         "https://www.tiktok.com/@someuser/video/7300000000000000000",
@@ -68,15 +71,15 @@ const PLATFORM_URLS: &[(Platform, &str)] = &[
         Platform::Pinterest,
         "https://www.pinterest.com/pin/123456789012345678/",
     ),
-    (
-        Platform::Snapchat,
-        "https://www.snapchat.com/add/someuser",
-    ),
+    (Platform::Snapchat, "https://www.snapchat.com/add/someuser"),
     (
         Platform::LinkedIn,
         "https://www.linkedin.com/posts/someuser_example",
     ),
-    (Platform::Tumblr, "https://www.tumblr.com/someblog/123456789"),
+    (
+        Platform::Tumblr,
+        "https://www.tumblr.com/someblog/123456789",
+    ),
     (
         Platform::Mixcloud,
         "https://www.mixcloud.com/someuser/some-show/",
@@ -85,12 +88,24 @@ const PLATFORM_URLS: &[(Platform, &str)] = &[
         Platform::Bandcamp,
         "https://someartist.bandcamp.com/track/some-track",
     ),
+    // Wave-2 brands: the remaining Kotlin catalog entries.
+    (Platform::OkRu, "https://ok.ru/video/123456789"),
+    (Platform::Rumble, "https://rumble.com/v123abc-example.html"),
+    (
+        Platform::SnackVideo,
+        "https://www.snackvideo.com/@someuser/video/123",
+    ),
+    (
+        Platform::Audiomack,
+        "https://audiomack.com/someartist/song/some-track",
+    ),
+    (Platform::Kick, "https://kick.com/somechannel"),
 ];
 
 #[test]
 fn detects_one_url_per_contract_platform() {
     // The table must cover every platform except the Generic fallback.
-    assert_eq!(PLATFORM_URLS.len(), 17);
+    assert_eq!(PLATFORM_URLS.len(), 22);
     for (expected, url) in PLATFORM_URLS {
         assert_eq!(
             &detect_platform(url),
@@ -118,18 +133,36 @@ fn unknown_and_non_platform_urls_are_generic() {
 #[test]
 fn detects_short_link_and_alias_hosts() {
     // Short / alias hosts special-cased by the Kotlin detectPlatform.
-    assert_eq!(detect_platform("https://youtu.be/dQw4w9WgXcQ"), Platform::YouTube);
-    assert_eq!(detect_platform("https://fb.watch/abc123/"), Platform::Facebook);
-    assert_eq!(detect_platform("https://fb.com/somepage"), Platform::Facebook);
+    assert_eq!(
+        detect_platform("https://youtu.be/dQw4w9WgXcQ"),
+        Platform::YouTube
+    );
+    assert_eq!(
+        detect_platform("https://fb.watch/abc123/"),
+        Platform::Facebook
+    );
+    assert_eq!(
+        detect_platform("https://fb.com/somepage"),
+        Platform::Facebook
+    );
     assert_eq!(
         detect_platform("https://twitter.com/someuser/status/1"),
         Platform::Twitter
     );
-    assert_eq!(detect_platform("https://dai.ly/x8example"), Platform::Dailymotion);
+    assert_eq!(
+        detect_platform("https://dai.ly/x8example"),
+        Platform::Dailymotion
+    );
     assert_eq!(detect_platform("https://redd.it/abc123"), Platform::Reddit);
     assert_eq!(detect_platform("https://b23.tv/abc123"), Platform::Bilibili);
-    assert_eq!(detect_platform("https://pin.it/abc123"), Platform::Pinterest);
-    assert_eq!(detect_platform("https://lnkd.in/abc123"), Platform::LinkedIn);
+    assert_eq!(
+        detect_platform("https://pin.it/abc123"),
+        Platform::Pinterest
+    );
+    assert_eq!(
+        detect_platform("https://lnkd.in/abc123"),
+        Platform::LinkedIn
+    );
     assert_eq!(
         detect_platform("https://instagr.am/p/C8example/"),
         Platform::Instagram
@@ -146,8 +179,14 @@ fn detects_subdomains_bare_hosts_and_uppercase_hosts() {
         detect_platform("https://m.youtube.com/watch?v=abc"),
         Platform::YouTube
     );
-    assert_eq!(detect_platform("youtube.com/watch?v=abc"), Platform::YouTube);
-    assert_eq!(detect_platform("instagram.com/reel/xyz"), Platform::Instagram);
+    assert_eq!(
+        detect_platform("youtube.com/watch?v=abc"),
+        Platform::YouTube
+    );
+    assert_eq!(
+        detect_platform("instagram.com/reel/xyz"),
+        Platform::Instagram
+    );
     assert_eq!(
         detect_platform("https://WWW.TIKTOK.COM/@user/video/1"),
         Platform::TikTok
@@ -162,7 +201,10 @@ fn detects_subdomains_bare_hosts_and_uppercase_hosts() {
 fn lookalike_hosts_do_not_match_a_platform() {
     // Host matching is suffix-aware: a hint must be the host itself or
     // a parent domain of it, never a substring / prefix.
-    assert_eq!(detect_platform("https://notyoutube.com/watch"), Platform::Generic);
+    assert_eq!(
+        detect_platform("https://notyoutube.com/watch"),
+        Platform::Generic
+    );
     assert_eq!(
         detect_platform("https://youtube.com.evil.example/watch"),
         Platform::Generic

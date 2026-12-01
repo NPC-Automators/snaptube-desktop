@@ -1,7 +1,11 @@
 //! Platform identity and static site definitions.
 //!
 //! Port of the platform list in the Kotlin `SiteCatalog.kt`
-//! (`featuredPlatforms`), reduced to the platforms the contract names.
+//! (`featuredPlatforms`). Wave 1 covered the contract's platforms;
+//! Wave 2 adds the remaining five Kotlin catalog brands — OK.ru,
+//! Rumble, SnackVideo, Audiomack and Kick — as dedicated variants, so
+//! every Kotlin catalog entry now maps one-to-one onto a variant
+//! (Snapchat and Tumblr remain Rust-side extras, plus `Generic`).
 //! The full catalog entries (base URLs, search / audio flags) live in
 //! `sites.rs`; this module owns the `Platform` enum itself and the
 //! static `SiteDefinition` record shape shared by the catalog.
@@ -33,6 +37,11 @@ pub enum Platform {
     Tumblr,
     Mixcloud,
     Bandcamp,
+    OkRu,
+    Rumble,
+    SnackVideo,
+    Audiomack,
+    Kick,
     Generic,
 }
 
@@ -59,6 +68,11 @@ impl Platform {
             Platform::Tumblr => "Tumblr",
             Platform::Mixcloud => "Mixcloud",
             Platform::Bandcamp => "Bandcamp",
+            Platform::OkRu => "OK.ru",
+            Platform::Rumble => "Rumble",
+            Platform::SnackVideo => "SnackVideo",
+            Platform::Audiomack => "Audiomack",
+            Platform::Kick => "Kick",
             Platform::Generic => "Generic",
         }
     }
@@ -90,6 +104,11 @@ impl Platform {
             Platform::Tumblr => &["tumblr.com"],
             Platform::Mixcloud => &["mixcloud.com"],
             Platform::Bandcamp => &["bandcamp.com"],
+            Platform::OkRu => &["ok.ru"],
+            Platform::Rumble => &["rumble.com"],
+            Platform::SnackVideo => &["snackvideo.com"],
+            Platform::Audiomack => &["audiomack.com"],
+            Platform::Kick => &["kick.com"],
             Platform::Generic => &[],
         }
     }
@@ -120,7 +139,7 @@ mod tests {
     use super::*;
 
     /// Every variant, for tests that sweep the whole enum.
-    const ALL: [Platform; 18] = [
+    const ALL: [Platform; 23] = [
         Platform::YouTube,
         Platform::Instagram,
         Platform::Facebook,
@@ -138,6 +157,11 @@ mod tests {
         Platform::Tumblr,
         Platform::Mixcloud,
         Platform::Bandcamp,
+        Platform::OkRu,
+        Platform::Rumble,
+        Platform::SnackVideo,
+        Platform::Audiomack,
+        Platform::Kick,
         Platform::Generic,
     ];
 
@@ -160,6 +184,11 @@ mod tests {
         assert_eq!(Platform::Tumblr.display_name(), "Tumblr");
         assert_eq!(Platform::Mixcloud.display_name(), "Mixcloud");
         assert_eq!(Platform::Bandcamp.display_name(), "Bandcamp");
+        assert_eq!(Platform::OkRu.display_name(), "OK.ru");
+        assert_eq!(Platform::Rumble.display_name(), "Rumble");
+        assert_eq!(Platform::SnackVideo.display_name(), "SnackVideo");
+        assert_eq!(Platform::Audiomack.display_name(), "Audiomack");
+        assert_eq!(Platform::Kick.display_name(), "Kick");
         assert_eq!(Platform::Generic.display_name(), "Generic");
     }
 
@@ -181,8 +210,12 @@ mod tests {
         assert!(Platform::Twitter.host_hints().contains(&"x.com"));
         assert!(Platform::TikTok.host_hints().contains(&"tiktok.com"));
         assert!(Platform::Vimeo.host_hints().contains(&"vimeo.com"));
-        assert!(Platform::Dailymotion.host_hints().contains(&"dailymotion.com"));
-        assert!(Platform::SoundCloud.host_hints().contains(&"soundcloud.com"));
+        assert!(Platform::Dailymotion
+            .host_hints()
+            .contains(&"dailymotion.com"));
+        assert!(Platform::SoundCloud
+            .host_hints()
+            .contains(&"soundcloud.com"));
         assert!(Platform::Twitch.host_hints().contains(&"twitch.tv"));
         assert!(Platform::Reddit.host_hints().contains(&"reddit.com"));
         assert!(Platform::Bilibili.host_hints().contains(&"bilibili.com"));
@@ -192,6 +225,13 @@ mod tests {
         assert!(Platform::Tumblr.host_hints().contains(&"tumblr.com"));
         assert!(Platform::Mixcloud.host_hints().contains(&"mixcloud.com"));
         assert!(Platform::Bandcamp.host_hints().contains(&"bandcamp.com"));
+        assert!(Platform::OkRu.host_hints().contains(&"ok.ru"));
+        assert!(Platform::Rumble.host_hints().contains(&"rumble.com"));
+        assert!(Platform::SnackVideo
+            .host_hints()
+            .contains(&"snackvideo.com"));
+        assert!(Platform::Audiomack.host_hints().contains(&"audiomack.com"));
+        assert!(Platform::Kick.host_hints().contains(&"kick.com"));
     }
 
     #[test]
@@ -242,6 +282,13 @@ mod tests {
             serde_json::to_string(&Platform::Generic).unwrap(),
             "\"generic\""
         );
+        // Kotlin SiteEntry ids for the Wave-2 brands.
+        assert_eq!(serde_json::to_string(&Platform::OkRu).unwrap(), "\"okru\"");
+        assert_eq!(
+            serde_json::to_string(&Platform::SnackVideo).unwrap(),
+            "\"snackvideo\""
+        );
+        assert_eq!(serde_json::to_string(&Platform::Kick).unwrap(), "\"kick\"");
     }
 
     #[test]

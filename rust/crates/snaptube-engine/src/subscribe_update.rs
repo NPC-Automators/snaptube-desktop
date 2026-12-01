@@ -169,7 +169,10 @@ fn channel_videos_url(url: &str) -> String {
 /// appear in `items` at all — means the whole listing is new. The
 /// relative order of the items is preserved.
 fn new_items_since(items: Vec<MediaItem>, last_seen_video_id: Option<&str>) -> Vec<MediaItem> {
-    let Some(last_seen) = last_seen_video_id.map(str::trim).filter(|id| !id.is_empty()) else {
+    let Some(last_seen) = last_seen_video_id
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    else {
         return items;
     };
     items
@@ -352,10 +355,16 @@ mod tests {
     #[test]
     fn stderr_tail_picks_last_nonempty_line() {
         assert_eq!(
-            stderr_tail("WARNING: something\n\nERROR: Channel unavailable\n", Some(1)),
+            stderr_tail(
+                "WARNING: something\n\nERROR: Channel unavailable\n",
+                Some(1)
+            ),
             "ERROR: Channel unavailable"
         );
         assert_eq!(stderr_tail("", Some(2)), "yt-dlp exited with code 2");
-        assert_eq!(stderr_tail("  \n", None), "yt-dlp was terminated by a signal");
+        assert_eq!(
+            stderr_tail("  \n", None),
+            "yt-dlp was terminated by a signal"
+        );
     }
 }

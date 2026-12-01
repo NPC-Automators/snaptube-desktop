@@ -215,10 +215,7 @@ mod tests {
         assert!(status.ytdlp);
         assert!(!status.ffmpeg);
         assert!(status.uv);
-        assert_eq!(
-            status.ytdlp_path,
-            Some("/usr/local/bin/yt-dlp".to_string())
-        );
+        assert_eq!(status.ytdlp_path, Some("/usr/local/bin/yt-dlp".to_string()));
         assert_eq!(status.ffmpeg_path, None);
         assert_eq!(status.uv_path, Some("/home/u/.local/bin/uv".to_string()));
     }

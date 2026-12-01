@@ -22,6 +22,7 @@
 //! - Cross-module: the four stores coexist on one connection without
 //!   interfering, and all of them survive a file-backed reopen.
 
+use rusqlite::Connection;
 use snaptube_core::{MediaKind, Platform};
 use snaptube_db::bookmarks::{
     add_bookmark, get_bookmark, is_bookmarked, list_bookmarks, remove_bookmark, Bookmark,
@@ -36,7 +37,6 @@ use snaptube_db::subscriptions::{
     add_subscription, get_subscription, list_subscriptions, remove_subscription, touch_checked,
     update_subscription, Subscription,
 };
-use rusqlite::Connection;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -129,7 +129,10 @@ fn library_add_same_id_upserts_metadata_but_preserves_stats() {
     assert_eq!(got.title, "New Title");
     assert_eq!(got.kind, MediaKind::Audio);
     assert_eq!(got.filesize, Some(8_192));
-    assert_eq!(got.thumbnail.as_deref(), Some("https://i.ytimg.com/vi/v1/hq.jpg"));
+    assert_eq!(
+        got.thumbnail.as_deref(),
+        Some("https://i.ytimg.com/vi/v1/hq.jpg")
+    );
     // Stats, favourite flag and original added_at survive the upsert.
     assert!(got.favorite);
     assert_eq!(got.play_count, 1);
@@ -203,12 +206,18 @@ fn library_favorite_toggle_drives_favorites_filter() {
     add_entry(&conn, &entry("b", "Two", MediaKind::Video, 2)).unwrap();
 
     assert!(library_ids(&conn, "favorites", "").is_empty());
-    assert!(toggle_favorite(&conn, "a").unwrap(), "first toggle turns on");
+    assert!(
+        toggle_favorite(&conn, "a").unwrap(),
+        "first toggle turns on"
+    );
     assert!(get_entry(&conn, "a").unwrap().unwrap().favorite);
     assert_eq!(library_ids(&conn, "favorites", ""), ["a"]);
     assert_eq!(library_ids(&conn, "favorite", ""), ["a"]);
 
-    assert!(!toggle_favorite(&conn, "a").unwrap(), "second toggle turns off");
+    assert!(
+        !toggle_favorite(&conn, "a").unwrap(),
+        "second toggle turns off"
+    );
     assert!(library_ids(&conn, "favorites", "").is_empty());
 
     assert!(matches!(
@@ -222,7 +231,11 @@ fn library_mark_played_increments_count_and_stamps_time() {
     let conn = fresh_db();
     add_entry(&conn, &entry("a", "One", MediaKind::Video, 1)).unwrap();
     assert_eq!(get_entry(&conn, "a").unwrap().unwrap().play_count, 0);
-    assert!(get_entry(&conn, "a").unwrap().unwrap().last_played_at.is_none());
+    assert!(get_entry(&conn, "a")
+        .unwrap()
+        .unwrap()
+        .last_played_at
+        .is_none());
 
     mark_played(&conn, "a").unwrap();
     mark_played(&conn, "a").unwrap();
@@ -433,7 +446,11 @@ fn bookmark_list_is_newest_first() {
         .collect();
     assert_eq!(
         urls,
-        ["https://b.example/2", "https://c.example/3", "https://a.example/1"]
+        [
+            "https://b.example/2",
+            "https://c.example/3",
+            "https://a.example/1"
+        ]
     );
 }
 
@@ -564,10 +581,7 @@ fn all_four_stores_coexist_on_one_connection() {
 
 #[test]
 fn stores_survive_file_backed_reopen() {
-    let dir = std::env::temp_dir().join(format!(
-        "snaptube-db-library-subs-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("snaptube-db-library-subs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let db_path = dir.join("snaptube.db");
 

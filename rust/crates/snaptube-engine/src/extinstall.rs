@@ -251,14 +251,14 @@ fn browser_spec(browser: BrowserKind, os: HostOs) -> BrowserSpec {
                 BrowserKind::Chrome => {
                     "Library/Application Support/Google/Chrome/NativeMessagingHosts"
                 }
-                BrowserKind::Chromium => "Library/Application Support/Chromium/NativeMessagingHosts",
+                BrowserKind::Chromium => {
+                    "Library/Application Support/Chromium/NativeMessagingHosts"
+                }
                 BrowserKind::Edge => {
                     "Library/Application Support/Microsoft Edge/NativeMessagingHosts"
                 }
                 BrowserKind::Vivaldi => "Library/Application Support/Vivaldi/NativeMessagingHosts",
-                BrowserKind::Firefox => {
-                    "Library/Application Support/Mozilla/NativeMessagingHosts"
-                }
+                BrowserKind::Firefox => "Library/Application Support/Mozilla/NativeMessagingHosts",
                 // Not in the Kotlin macOS table; LibreWolf on macOS
                 // keeps its own Application Support folder.
                 BrowserKind::LibreWolf => {
@@ -500,12 +500,20 @@ mod tests {
 
     #[test]
     fn empty_extension_id_falls_back_to_family_default() {
-        let chromium = parse(&native_host_manifest(BrowserKind::Brave, Path::new("/h"), "  "));
+        let chromium = parse(&native_host_manifest(
+            BrowserKind::Brave,
+            Path::new("/h"),
+            "  ",
+        ));
         assert_eq!(
             chromium["allowed_origins"],
             serde_json::json!(["chrome-extension://andlgganhnpeicjbpjclaonenjdjlipo/"])
         );
-        let firefox = parse(&native_host_manifest(BrowserKind::Firefox, Path::new("/h"), ""));
+        let firefox = parse(&native_host_manifest(
+            BrowserKind::Firefox,
+            Path::new("/h"),
+            "",
+        ));
         assert_eq!(
             firefox["allowed_extensions"],
             serde_json::json!(["snaptube-desktop@snaptube.local"])
@@ -522,8 +530,7 @@ mod tests {
             serde_json::to_string(&BrowserKind::Chrome).expect("serialize"),
             "\"chrome\""
         );
-        let parsed: BrowserKind =
-            serde_json::from_str("\"firefox\"").expect("deserialize firefox");
+        let parsed: BrowserKind = serde_json::from_str("\"firefox\"").expect("deserialize firefox");
         assert_eq!(parsed, BrowserKind::Firefox);
     }
 
@@ -650,10 +657,7 @@ mod tests {
 
     #[test]
     fn write_manifest_creates_parent_dirs_and_writes_json() {
-        let base = env::temp_dir().join(format!(
-            "snaptube-extinstall-test-{}",
-            std::process::id()
-        ));
+        let base = env::temp_dir().join(format!("snaptube-extinstall-test-{}", std::process::id()));
         let step = InstallStep {
             browser: BrowserKind::Chrome,
             manifest_path: base

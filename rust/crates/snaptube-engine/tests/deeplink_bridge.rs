@@ -117,9 +117,8 @@ fn download_action_with_preset_from_kotlin_example() {
 
 #[test]
 fn download_action_without_or_with_blank_preset_is_none() {
-    let no_preset =
-        parse_deep_link("snaptube://download?url=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ")
-            .expect("download deep link should parse");
+    let no_preset = parse_deep_link("snaptube://download?url=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ")
+        .expect("download deep link should parse");
     assert_eq!(
         no_preset,
         DeepLinkAction::Download {
@@ -138,10 +137,9 @@ fn download_action_without_or_with_blank_preset_is_none() {
 
 #[test]
 fn download_preset_is_url_decoded_and_trimmed() {
-    let action = parse_deep_link(
-        "snaptube://download?url=https%3A%2F%2Fvimeo.com%2F123&preset=%20720p%20",
-    )
-    .expect("download deep link should parse");
+    let action =
+        parse_deep_link("snaptube://download?url=https%3A%2F%2Fvimeo.com%2F123&preset=%20720p%20")
+            .expect("download deep link should parse");
     assert_eq!(
         action,
         DeepLinkAction::Download {
@@ -153,10 +151,9 @@ fn download_preset_is_url_decoded_and_trimmed() {
 
 #[test]
 fn open_action_and_focus_alias() {
-    let open = parse_deep_link(
-        "snaptube://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123",
-    )
-    .expect("open deep link should parse");
+    let open =
+        parse_deep_link("snaptube://open?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123")
+            .expect("open deep link should parse");
     assert_eq!(
         open,
         DeepLinkAction::OpenUrl("https://www.youtube.com/watch?v=abc123".to_string())
@@ -164,10 +161,9 @@ fn open_action_and_focus_alias() {
 
     // Kotlin mapped both `focus` and `open` to its focus action; the
     // contract's `focus` is an alias of `open` (with a target URL).
-    let focus = parse_deep_link(
-        "snaptube://focus?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123",
-    )
-    .expect("focus deep link should parse");
+    let focus =
+        parse_deep_link("snaptube://focus?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123")
+            .expect("focus deep link should parse");
     assert_eq!(focus, open);
 }
 
@@ -205,10 +201,9 @@ fn unknown_hosts_fall_through_to_share() {
 
 #[test]
 fn scheme_and_host_are_case_insensitive() {
-    let action = parse_deep_link(
-        "SNAPTUBE://DOWNLOAD?url=https%3A%2F%2Fvimeo.com%2F123&preset=720p",
-    )
-    .expect("uppercase deep link should parse");
+    let action =
+        parse_deep_link("SNAPTUBE://DOWNLOAD?url=https%3A%2F%2Fvimeo.com%2F123&preset=720p")
+            .expect("uppercase deep link should parse");
     assert_eq!(
         action,
         DeepLinkAction::Download {
@@ -221,10 +216,8 @@ fn scheme_and_host_are_case_insensitive() {
 #[test]
 fn hostless_path_form_names_the_action() {
     // `snaptube:///download?…` carries the action in the path.
-    let action = parse_deep_link(
-        "snaptube:///download?url=https%3A%2F%2Fvimeo.com%2F123",
-    )
-    .expect("host-less deep link should parse");
+    let action = parse_deep_link("snaptube:///download?url=https%3A%2F%2Fvimeo.com%2F123")
+        .expect("host-less deep link should parse");
     assert_eq!(
         action,
         DeepLinkAction::Download {
@@ -351,9 +344,7 @@ fn ad_tracker_target_is_an_unsupported_platform_error() {
 #[test]
 fn non_http_target_scheme_is_rejected() {
     assert!(parse_deep_link("snaptube://download?url=ftp%3A%2F%2Fexample.com%2Ffile").is_err());
-    assert!(
-        parse_deep_link("snaptube://share?url=javascript%3Aalert%281%29").is_err()
-    );
+    assert!(parse_deep_link("snaptube://share?url=javascript%3Aalert%281%29").is_err());
 }
 
 // ---------------------------------------------------------------------------
@@ -369,10 +360,8 @@ fn deep_link_actions_serialize_with_camel_case_variant_names() {
     .unwrap();
     assert_eq!(open, json!({ "openUrl": "https://youtu.be/abc123" }));
 
-    let share = serde_json::to_value(DeepLinkAction::Share(
-        "https://vimeo.com/123".to_string(),
-    ))
-    .unwrap();
+    let share =
+        serde_json::to_value(DeepLinkAction::Share("https://vimeo.com/123".to_string())).unwrap();
     assert_eq!(share, json!({ "share": "https://vimeo.com/123" }));
 
     // Struct variant: tag `download`, fields `url` / `preset`.
@@ -435,14 +424,13 @@ fn deep_link_actions_round_trip_through_json() {
         DeepLinkAction::OpenUrl("https://youtu.be/abc123".to_string())
     );
     // Snake_case / PascalCase variant spellings are not accepted.
-    assert!(serde_json::from_str::<DeepLinkAction>(
-        r#"{"open_url":"https://youtu.be/abc123"}"#
-    )
-    .is_err());
-    assert!(serde_json::from_str::<DeepLinkAction>(
-        r#"{"OpenUrl":"https://youtu.be/abc123"}"#
-    )
-    .is_err());
+    assert!(
+        serde_json::from_str::<DeepLinkAction>(r#"{"open_url":"https://youtu.be/abc123"}"#)
+            .is_err()
+    );
+    assert!(
+        serde_json::from_str::<DeepLinkAction>(r#"{"OpenUrl":"https://youtu.be/abc123"}"#).is_err()
+    );
 }
 
 #[test]
@@ -509,7 +497,10 @@ fn share_request_uses_camel_case_field_names() {
     assert!(req.private_to_vault);
     assert_eq!(req.custom_dir.as_deref(), Some("/data/private"));
     assert_eq!(req.referer.as_deref(), Some("https://www.youtube.com/"));
-    assert_eq!(req.cookies_text.as_deref(), Some("# Netscape HTTP Cookie File"));
+    assert_eq!(
+        req.cookies_text.as_deref(),
+        Some("# Netscape HTTP Cookie File")
+    );
 
     let value = serde_json::to_value(&req).unwrap();
     assert_eq!(
@@ -547,8 +538,7 @@ fn share_request_defaults_missing_fields_and_ignores_unknown_keys() {
     // The snake_case spelling is just another unknown key: it must
     // not populate the field.
     let req: ShareRequest =
-        serde_json::from_str(r#"{"url":"https://vimeo.com/1","private_to_vault":true}"#)
-            .unwrap();
+        serde_json::from_str(r#"{"url":"https://vimeo.com/1","private_to_vault":true}"#).unwrap();
     assert!(!req.private_to_vault);
 }
 
@@ -689,8 +679,7 @@ fn play_request_uses_camel_case_audio_only() {
     assert_no_snake_case_keys(&value);
 
     // audioOnly defaults to false when the extension omits it.
-    let req: PlayRequest =
-        serde_json::from_str(r#"{"url":"https://example.com/v.mp4"}"#).unwrap();
+    let req: PlayRequest = serde_json::from_str(r#"{"url":"https://example.com/v.mp4"}"#).unwrap();
     assert!(!req.audio_only);
 }
 
@@ -762,10 +751,8 @@ fn bridge_queue_item_uses_camel_case_and_lowercase_status() {
     ] {
         let item = BridgeQueueItem::from(&sample_job(status, 0.0));
         assert_eq!(serde_json::to_value(&item).unwrap()["status"], name);
-        let back: BridgeQueueItem = serde_json::from_value(
-            serde_json::to_value(&item).unwrap(),
-        )
-        .unwrap();
+        let back: BridgeQueueItem =
+            serde_json::from_value(serde_json::to_value(&item).unwrap()).unwrap();
         assert_eq!(back, item);
     }
 
@@ -887,8 +874,7 @@ fn every_bridge_dto_round_trips_without_snake_case_keys() {
                     && !text.contains("\"task_id\""),
                 "snake_case field name leaked into {text}"
             );
-            let back: serde_json::Value =
-                serde_json::from_str(&text).unwrap();
+            let back: serde_json::Value = serde_json::from_str(&text).unwrap();
             assert_eq!(back, json);
         }};
     }

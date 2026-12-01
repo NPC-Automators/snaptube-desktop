@@ -220,7 +220,8 @@ fn parse_body(body: &str) -> Result<Value, Response> {
     if body.trim().is_empty() {
         return Ok(json!({}));
     }
-    serde_json::from_str(body).map_err(|_| error_response(StatusCode::BAD_REQUEST, "Invalid JSON payload"))
+    serde_json::from_str(body)
+        .map_err(|_| error_response(StatusCode::BAD_REQUEST, "Invalid JSON payload"))
 }
 
 fn body_str<'a>(body: &'a Value, key: &str) -> &'a str {
@@ -234,8 +235,8 @@ fn validated_url(body: &Value) -> Result<String, Response> {
     if raw.is_empty() {
         return Err(error_response(StatusCode::BAD_REQUEST, "Missing url"));
     }
-    let normalized = normalize_url(raw)
-        .map_err(|e| error_response(StatusCode::BAD_REQUEST, &e.to_string()))?;
+    let normalized =
+        normalize_url(raw).map_err(|e| error_response(StatusCode::BAD_REQUEST, &e.to_string()))?;
     if !is_safe_http_url(&normalized) {
         return Err(error_response(
             StatusCode::BAD_REQUEST,
@@ -266,7 +267,9 @@ fn now_secs() -> i64 {
 /// default, 720p ([`PresetKind::High720`]).
 fn parse_preset(raw: &str) -> PresetKind {
     let normalized = raw.trim().to_ascii_lowercase().replace(['-', ' '], "_");
-    let key = normalized.strip_prefix("quick_").unwrap_or(normalized.as_str());
+    let key = normalized
+        .strip_prefix("quick_")
+        .unwrap_or(normalized.as_str());
     match key {
         "mp3" | "classicmp3" | "classic_mp3" => PresetKind::ClassicMp3,
         "m4a" | "fastaudio" | "fast_audio" | "audio" => PresetKind::FastAudio,
@@ -276,7 +279,12 @@ fn parse_preset(raw: &str) -> PresetKind {
     }
 }
 
-fn build_job(url: &str, title_hint: &str, preset: PresetKind, format_id: Option<String>) -> DownloadJob {
+fn build_job(
+    url: &str,
+    title_hint: &str,
+    preset: PresetKind,
+    format_id: Option<String>,
+) -> DownloadJob {
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -310,7 +318,12 @@ fn build_job(url: &str, title_hint: &str, preset: PresetKind, format_id: Option<
     }
 }
 
-fn enqueue_from_body(state: &BridgeState, body: &Value, url: &str, preset: PresetKind) -> Result<DownloadJob, Response> {
+fn enqueue_from_body(
+    state: &BridgeState,
+    body: &Value,
+    url: &str,
+    preset: PresetKind,
+) -> Result<DownloadJob, Response> {
     let format_id = body
         .get("formatId")
         .or_else(|| body.get("format_id"))
@@ -400,7 +413,11 @@ async fn share(State(state): State<BridgeState>, body: String) -> Response {
         Err(resp) => return resp,
     };
     let mode_raw = body_str(&parsed, "mode").trim().to_ascii_lowercase();
-    let mode = if mode_raw.is_empty() { "sheet" } else { mode_raw.as_str() };
+    let mode = if mode_raw.is_empty() {
+        "sheet"
+    } else {
+        mode_raw.as_str()
+    };
     match mode {
         "sheet" | "choose_format" | "open" => action_response(json!({
             "action": "sheet",
@@ -452,7 +469,11 @@ async fn download(State(state): State<BridgeState>, body: String) -> Response {
         Err(resp) => return resp,
     };
     let preset_raw = body_str(&parsed, "preset");
-    let preset = parse_preset(if preset_raw.is_empty() { "720p" } else { preset_raw });
+    let preset = parse_preset(if preset_raw.is_empty() {
+        "720p"
+    } else {
+        preset_raw
+    });
     match enqueue_from_body(&state, &parsed, &url, preset) {
         Ok(job) => download_action_response(&url, &job),
         Err(resp) => resp,
@@ -486,11 +507,7 @@ async fn play(body: String) -> Response {
 async fn queue(State(state): State<BridgeState>) -> Response {
     let jobs = state.manager.list();
     let items: Vec<Value> = jobs.iter().map(queue_item).collect();
-    (
-        StatusCode::OK,
-        Json(json!({ "ok": true, "queue": items })),
-    )
-        .into_response()
+    (StatusCode::OK, Json(json!({ "ok": true, "queue": items }))).into_response()
 }
 
 /// GET /api/tasks — Kotlin `BridgeTasksResponse`: the visible jobs
@@ -678,7 +695,12 @@ mod tests {
         assert!(job.id.starts_with("bridge-"));
         assert_eq!(job.created_at, job.updated_at);
 
-        let untitled = build_job("https://example.com/media/my-song.mp3", "", PresetKind::FastAudio, None);
+        let untitled = build_job(
+            "https://example.com/media/my-song.mp3",
+            "",
+            PresetKind::FastAudio,
+            None,
+        );
         assert!(!untitled.title.is_empty());
         assert_ne!(untitled.id, job.id);
     }

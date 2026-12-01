@@ -59,9 +59,7 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<TrashItem> {
 /// with the same id already exists.
 pub fn add_trash_item(conn: &Connection, item: &TrashItem) -> DbResult<()> {
     conn.execute(
-        &format!(
-            "INSERT INTO trash_items ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
-        ),
+        &format!("INSERT INTO trash_items ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"),
         params![
             item.id,
             item.title,
@@ -82,8 +80,7 @@ pub fn insert_trash_item(conn: &Connection, item: &TrashItem) -> DbResult<()> {
 
 /// Fetch one trash item by id. Returns [`DbError::NotFound`] when absent.
 pub fn get_trash_item(conn: &Connection, id: &str) -> DbResult<TrashItem> {
-    let mut stmt =
-        conn.prepare(&format!("SELECT {COLUMNS} FROM trash_items WHERE id = ?1"))?;
+    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM trash_items WHERE id = ?1"))?;
     let item = stmt
         .query_row(params![id], item_from_row)
         .map_err(|err| match err {

@@ -32,13 +32,9 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use snaptube_core::detect::{classify_input, normalize_url, InputKind};
-use snaptube_core::feed_model::{
-    music_shelves as core_music_shelves, FeedCategory,
-};
+use snaptube_core::feed_model::{music_shelves as core_music_shelves, FeedCategory};
 use snaptube_core::{ExtractResult, MediaItem};
-use snaptube_engine::extract::{
-    extract_info as engine_extract_info, search_youtube,
-};
+use snaptube_engine::extract::{extract_info as engine_extract_info, search_youtube};
 use snaptube_engine::feed::category_feed as engine_category_feed;
 use snaptube_engine::suggest::fetch_suggestions;
 

@@ -195,7 +195,9 @@ mod tests {
         let url = "https://example.invalid/never-fetched.jpg";
         let expected = dir.join(thumbnail_filename(url));
         tokio::fs::create_dir_all(&dir).await.unwrap();
-        tokio::fs::write(&expected, b"fake-jpeg-bytes").await.unwrap();
+        tokio::fs::write(&expected, b"fake-jpeg-bytes")
+            .await
+            .unwrap();
 
         // The host is `.invalid`, so any network attempt would fail;
         // success here proves the skip-if-exists path was taken.

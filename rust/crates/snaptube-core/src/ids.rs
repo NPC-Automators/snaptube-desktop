@@ -168,7 +168,10 @@ mod tests {
         }
         // Name-based version nibble.
         assert_eq!(bytes[14], b'5', "job id version nibble should be 5 in {id}");
-        assert!(Uuid::parse_str(&id).is_ok(), "job id should parse as a UUID");
+        assert!(
+            Uuid::parse_str(&id).is_ok(),
+            "job id should parse as a UUID"
+        );
     }
 
     #[test]

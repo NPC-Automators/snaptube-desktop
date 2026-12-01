@@ -124,7 +124,10 @@ pub async fn vault_status(state: State<'_, AppState>) -> Result<VaultStatus, Str
     let item_count = vault::list_vault_items(&conn)
         .map_err(|e| e.to_string())?
         .len();
-    Ok(VaultStatus { pin_set, item_count })
+    Ok(VaultStatus {
+        pin_set,
+        item_count,
+    })
 }
 
 /// `set_vault_pin(pin)` — set or replace the vault PIN. Only its
@@ -139,10 +142,7 @@ pub async fn set_vault_pin(state: State<'_, AppState>, pin: String) -> Result<()
 /// `verify_vault_pin(pin)` — `true` when the PIN matches the stored
 /// hash; `false` for a wrong PIN or when no PIN is set.
 #[tauri::command]
-pub async fn verify_vault_pin(
-    state: State<'_, AppState>,
-    pin: String,
-) -> Result<bool, String> {
+pub async fn verify_vault_pin(state: State<'_, AppState>, pin: String) -> Result<bool, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     vault::verify_pin(&conn, &pin).map_err(|e| e.to_string())
 }
@@ -160,10 +160,7 @@ pub async fn list_vault(state: State<'_, AppState>) -> Result<Vec<VaultItem>, St
 /// named file already in the vault is never overwritten. Returns the
 /// recorded item.
 #[tauri::command]
-pub async fn move_to_vault(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<VaultItem, String> {
+pub async fn move_to_vault(state: State<'_, AppState>, id: String) -> Result<VaultItem, String> {
     let dir = download_dir(&state)?;
     let conn = state.db.lock().map_err(|e| e.to_string())?;
 
@@ -221,10 +218,7 @@ pub async fn move_to_vault(
 /// its vault record. A record whose file has vanished from the vault
 /// is stale: it is dropped and reported as an error.
 #[tauri::command]
-pub async fn restore_from_vault(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<(), String> {
+pub async fn restore_from_vault(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     let item = vault::list_vault_items(&conn)
         .map_err(|e| e.to_string())?
@@ -342,8 +336,8 @@ pub async fn run_cleaner(state: State<'_, AppState>) -> Result<u64, String> {
             .map(|entries| entries.filter_map(|e| e.ok()).map(|e| e.path()).collect())
             .unwrap_or_default();
 
-        let moved = cleaner::clean(std::slice::from_ref(junk), &trash_folder)
-            .map_err(|e| e.to_string())?;
+        let moved =
+            cleaner::clean(std::slice::from_ref(junk), &trash_folder).map_err(|e| e.to_string())?;
         if moved == 0 {
             continue;
         }
@@ -397,10 +391,7 @@ mod tests {
         let dir = Path::new("/downloads");
         assert!(!is_managed_path(dir, Path::new("/downloads/movie.mp4")));
         assert!(!is_managed_path(dir, Path::new("/downloads/.vaulted.mp4")));
-        assert!(!is_managed_path(
-            dir,
-            Path::new("/other/.trash/movie.mp4")
-        ));
+        assert!(!is_managed_path(dir, Path::new("/other/.trash/movie.mp4")));
     }
 
     #[test]

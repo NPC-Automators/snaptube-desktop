@@ -84,12 +84,7 @@ fn push_text_frame(out: &mut Vec<u8>, id: &[u8; 4], text: &str) {
 /// `cover_jpeg` is `Some` and non-empty. The returned bytes start with the
 /// 10-byte ID3 header whose synchsafe size covers exactly the frame bytes
 /// that follow it.
-pub fn build_id3v2(
-    title: &str,
-    artist: &str,
-    album: &str,
-    cover_jpeg: Option<&[u8]>,
-) -> Vec<u8> {
+pub fn build_id3v2(title: &str, artist: &str, album: &str, cover_jpeg: Option<&[u8]>) -> Vec<u8> {
     let mut frames: Vec<u8> = Vec::new();
     push_text_frame(&mut frames, b"TIT2", title);
     push_text_frame(&mut frames, b"TPE1", artist);
@@ -97,8 +92,7 @@ pub fn build_id3v2(
 
     if let Some(cover) = cover_jpeg {
         if !cover.is_empty() {
-            let mut body =
-                Vec::with_capacity(1 + COVER_MIME.len() + 1 + 1 + 1 + cover.len());
+            let mut body = Vec::with_capacity(1 + COVER_MIME.len() + 1 + 1 + 1 + cover.len());
             body.push(ENCODING_UTF8);
             body.extend_from_slice(COVER_MIME);
             body.push(0x00); // MIME terminator
@@ -180,12 +174,8 @@ mod tests {
         let mut pos = 10; // skip tag header
         while pos < tag.len() {
             assert!(pos + 10 <= tag.len(), "truncated frame header");
-            let size = u32::from_be_bytes([
-                tag[pos + 4],
-                tag[pos + 5],
-                tag[pos + 6],
-                tag[pos + 7],
-            ]) as usize;
+            let size = u32::from_be_bytes([tag[pos + 4], tag[pos + 5], tag[pos + 6], tag[pos + 7]])
+                as usize;
             assert_eq!(&tag[pos + 8..pos + 10], &[0, 0], "frame flags must be 0");
             let body_start = pos + 10;
             assert!(body_start + size <= tag.len(), "frame overruns tag");
@@ -231,7 +221,10 @@ mod tests {
         let tag = build_id3v2("Hello", "The Band", "Records", None);
         let frames = parse_frames(&tag);
         let ids: Vec<&[u8]> = frames.iter().map(|f| f.id).collect();
-        assert_eq!(ids, vec![b"TIT2".as_slice(), b"TPE1".as_slice(), b"TALB".as_slice()]);
+        assert_eq!(
+            ids,
+            vec![b"TIT2".as_slice(), b"TPE1".as_slice(), b"TALB".as_slice()]
+        );
 
         // Body = 1 encoding byte + UTF-8 text; size field matches body len.
         assert_eq!(frames[0].size, 1 + "Hello".len());

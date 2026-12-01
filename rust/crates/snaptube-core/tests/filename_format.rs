@@ -86,7 +86,14 @@ fn sanitize_underscores_are_usable_and_not_a_fallback() {
 
 #[test]
 fn sanitize_never_ends_with_dot_or_space_and_trims_leading_space() {
-    for input in ["name.", "name ", "name. . .", "name. ", "  name  ", "name.."] {
+    for input in [
+        "name.",
+        "name ",
+        "name. . .",
+        "name. ",
+        "  name  ",
+        "name..",
+    ] {
         let out = sanitize_filename(input);
         assert_eq!(out, "name", "input {input:?}");
         assert!(!out.ends_with('.') && !out.ends_with(' '));
@@ -193,7 +200,10 @@ fn render_sanitises_values_but_not_template_literals() {
 #[test]
 fn render_ext_is_empty_because_media_item_has_no_extension() {
     let it = sample_item();
-    assert_eq!(render_template("%(title)s.%(ext)s", &it), "My Video_ Title_");
+    assert_eq!(
+        render_template("%(title)s.%(ext)s", &it),
+        "My Video_ Title_"
+    );
     assert_eq!(render_template("file.%(ext)s", &it), "file");
     // A template that renders to nothing at all falls back.
     assert_eq!(render_template("%(ext)s", &it), FALLBACK_FILENAME);
@@ -209,15 +219,24 @@ fn render_missing_or_empty_uploader_is_an_empty_string() {
         render_template("[%(uploader)s] %(title)s", &item("Song", Some(""))),
         "[] Song"
     );
-    assert_eq!(render_template("%(uploader)s", &item("Song", None)), FALLBACK_FILENAME);
+    assert_eq!(
+        render_template("%(uploader)s", &item("Song", None)),
+        FALLBACK_FILENAME
+    );
 }
 
 #[test]
 fn render_unusable_title_falls_back_through_sanitise() {
     // sanitize_filename maps an empty / dots-only title to the fallback,
     // and the template inherits that instead of producing "".
-    assert_eq!(render_template("%(title)s", &item("", None)), FALLBACK_FILENAME);
-    assert_eq!(render_template("%(title)s", &item("...", None)), FALLBACK_FILENAME);
+    assert_eq!(
+        render_template("%(title)s", &item("", None)),
+        FALLBACK_FILENAME
+    );
+    assert_eq!(
+        render_template("%(title)s", &item("...", None)),
+        FALLBACK_FILENAME
+    );
 }
 
 #[test]
@@ -227,7 +246,10 @@ fn render_leaves_unknown_and_malformed_placeholders_verbatim() {
         render_template("%(title)s/%(filepath)s", &it),
         "My Video_ Title_/%(filepath)s"
     );
-    assert_eq!(render_template("%(playlist_index)s", &it), "%(playlist_index)s");
+    assert_eq!(
+        render_template("%(playlist_index)s", &it),
+        "%(playlist_index)s"
+    );
     assert_eq!(render_template("%()s", &it), "%()s");
     // Missing the trailing `s`, or never closed: not a placeholder.
     assert_eq!(render_template("%(title)x", &it), "%(title)x");
@@ -238,12 +260,18 @@ fn render_leaves_unknown_and_malformed_placeholders_verbatim() {
 #[test]
 fn render_percent_escaping_and_lone_percents() {
     let it = sample_item();
-    assert_eq!(render_template("100%% %(title)s", &it), "100% My Video_ Title_");
+    assert_eq!(
+        render_template("100%% %(title)s", &it),
+        "100% My Video_ Title_"
+    );
     assert_eq!(render_template("%%(title)s", &it), "%(title)s");
     assert_eq!(render_template("100% sure", &it), "100% sure");
     assert_eq!(render_template("trailing %", &it), "trailing %");
     // A `%` inside a substituted title is sanitised, not an escape.
-    assert_eq!(render_template("%(title)s", &item("100% legit", None)), "100_ legit");
+    assert_eq!(
+        render_template("%(title)s", &item("100% legit", None)),
+        "100_ legit"
+    );
 }
 
 #[test]
@@ -394,7 +422,11 @@ fn duration_collapses_invalid_input_and_truncates_fractions() {
 #[test]
 fn eta_agrees_with_duration_for_the_same_seconds() {
     for secs in [0_u64, 1, 5, 59, 60, 65, 3599, 3600, 3909, 86_400] {
-        assert_eq!(format_eta(secs), format_duration(secs as f64), "secs {secs}");
+        assert_eq!(
+            format_eta(secs),
+            format_duration(secs as f64),
+            "secs {secs}"
+        );
     }
     assert_eq!(format_eta(3909), "1:05:09");
 }
@@ -418,7 +450,17 @@ fn parse_duration_reads_every_form_format_duration_writes() {
 #[test]
 fn parse_duration_rejects_unparseable_input() {
     for input in [
-        "", "   ", "abc", "ab:cd", "1:02:03:04", "1::30", ":", "-30", "1:-30", "NaN", "inf",
+        "",
+        "   ",
+        "abc",
+        "ab:cd",
+        "1:02:03:04",
+        "1::30",
+        ":",
+        "-30",
+        "1:-30",
+        "NaN",
+        "inf",
         "1.5.2",
     ] {
         assert_eq!(parse_duration(input), None, "input {input:?}");
@@ -427,7 +469,9 @@ fn parse_duration_rejects_unparseable_input() {
 
 #[test]
 fn duration_format_and_parse_round_trip() {
-    for secs in [0.0, 1.0, 7.0, 59.0, 60.0, 187.0, 3599.0, 3600.0, 3909.0, 86_400.0, 360_000.0] {
+    for secs in [
+        0.0, 1.0, 7.0, 59.0, 60.0, 187.0, 3599.0, 3600.0, 3909.0, 86_400.0, 360_000.0,
+    ] {
         assert_eq!(
             parse_duration(&format_duration(secs)),
             Some(secs),

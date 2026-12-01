@@ -180,13 +180,13 @@ fn wrong_pins_are_rejected() {
     set_pin(&conn, "correct-horse-42").expect("set PIN");
 
     for wrong in [
-        "correct-horse-43", // one character off
-        "correct-horse-4",  // prefix of the real PIN
+        "correct-horse-43",  // one character off
+        "correct-horse-4",   // prefix of the real PIN
         "correct-horse-420", // real PIN plus a character
-        "Correct-Horse-42", // case differs
-        "correct horse 42", // separators differ
-        "",                 // empty
-        "1234",             // unrelated
+        "Correct-Horse-42",  // case differs
+        "correct horse 42",  // separators differ
+        "",                  // empty
+        "1234",              // unrelated
     ] {
         assert!(
             !verify_pin(&conn, wrong).expect("verify wrong PIN"),
@@ -280,7 +280,9 @@ fn pin_survives_reopening_the_database_file() {
 fn vault_items_roundtrip_and_remove() {
     let conn = open_in_memory().expect("open in-memory db");
     set_pin(&conn, "1234").expect("set PIN");
-    assert!(list_vault_items(&conn).expect("list empty vault").is_empty());
+    assert!(list_vault_items(&conn)
+        .expect("list empty vault")
+        .is_empty());
 
     let older = VaultItem {
         id: "item-1".to_string(),
@@ -309,7 +311,10 @@ fn vault_items_roundtrip_and_remove() {
     assert_eq!(list_vault_items(&conn).expect("list vault"), vec![older]);
 
     let err = remove_vault_item(&conn, "item-2").expect_err("removing twice must fail");
-    assert!(matches!(err, DbError::NotFound(ref id) if id == "item-2"), "got: {err}");
+    assert!(
+        matches!(err, DbError::NotFound(ref id) if id == "item-2"),
+        "got: {err}"
+    );
 
     // Vault bookkeeping must not disturb the PIN.
     assert!(verify_pin(&conn, "1234").expect("verify PIN after item churn"));

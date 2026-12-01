@@ -270,11 +270,7 @@ fn is_processing_line(line: &str) -> bool {
 ///    `.tmp` / `.temp`);
 /// 4. the printed path even though it was not found (Kotlin still
 ///    recorded it as the task's file path), else the expected path.
-fn resolve_final_path(
-    printed: Option<&Path>,
-    expected: &Path,
-    download_dir: &Path,
-) -> PathBuf {
+fn resolve_final_path(printed: Option<&Path>, expected: &Path, download_dir: &Path) -> PathBuf {
     if let Some(printed) = printed {
         if printed.is_file() {
             return printed.to_path_buf();
@@ -314,7 +310,11 @@ fn resolve_final_path(
                     .metadata()
                     .and_then(|meta| meta.modified())
                     .unwrap_or(UNIX_EPOCH);
-                if best.as_ref().map(|(time, _)| modified > *time).unwrap_or(true) {
+                if best
+                    .as_ref()
+                    .map(|(time, _)| modified > *time)
+                    .unwrap_or(true)
+                {
                     best = Some((modified, path));
                 }
             }
@@ -419,20 +419,14 @@ pub async fn run_download(
         .spawn()
         .map_err(EngineError::Io)?;
 
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| EngineError::Process {
-            tool: "yt-dlp".to_string(),
-            stderr: "yt-dlp stdout was not piped".to_string(),
-        })?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| EngineError::Process {
-            tool: "yt-dlp".to_string(),
-            stderr: "yt-dlp stderr was not piped".to_string(),
-        })?;
+    let stdout = child.stdout.take().ok_or_else(|| EngineError::Process {
+        tool: "yt-dlp".to_string(),
+        stderr: "yt-dlp stdout was not piped".to_string(),
+    })?;
+    let stderr = child.stderr.take().ok_or_else(|| EngineError::Process {
+        tool: "yt-dlp".to_string(),
+        stderr: "yt-dlp stderr was not piped".to_string(),
+    })?;
 
     // Drain stderr concurrently so a chatty yt-dlp cannot block on a
     // full pipe while we are reading stdout; keep its lines for the
@@ -507,11 +501,7 @@ pub async fn run_download(
     }
 
     if status.success() {
-        let resolved = resolve_final_path(
-            printed_path.as_deref(),
-            &expected_path,
-            &download_dir,
-        );
+        let resolved = resolve_final_path(printed_path.as_deref(), &expected_path, &download_dir);
         let final_size = tokio::fs::metadata(&resolved)
             .await
             .map(|meta| meta.len())
@@ -656,7 +646,10 @@ mod tests {
         let (dir, template, expected) = output_target(&job, &sample_settings());
         assert_eq!(dir, PathBuf::from("/downloads"));
         assert_eq!(template, "/downloads/Sample Video_ Part 1_.%(ext)s");
-        assert_eq!(expected, PathBuf::from("/downloads/Sample Video_ Part 1_.mp4"));
+        assert_eq!(
+            expected,
+            PathBuf::from("/downloads/Sample Video_ Part 1_.mp4")
+        );
 
         let mut mp3_job = sample_job("");
         mp3_job.preset = PresetKind::ClassicMp3;
@@ -674,7 +667,10 @@ mod tests {
         insert_before_url(
             &mut args,
             "https://example.com/watch",
-            &["--print".to_string(), "after_move:FINAL_FILE=%(filepath)s".to_string()],
+            &[
+                "--print".to_string(),
+                "after_move:FINAL_FILE=%(filepath)s".to_string(),
+            ],
         );
         assert_eq!(
             args,
@@ -702,7 +698,10 @@ mod tests {
 
     #[test]
     fn apply_format_id_inserts_when_no_selector_present() {
-        let mut args = vec!["--no-warnings".to_string(), "https://example.com/watch".to_string()];
+        let mut args = vec![
+            "--no-warnings".to_string(),
+            "https://example.com/watch".to_string(),
+        ];
         apply_format_id(&mut args, "https://example.com/watch", "22");
         assert_eq!(
             args,
@@ -729,7 +728,9 @@ mod tests {
 
     #[test]
     fn processing_lines_are_recognised() {
-        assert!(is_processing_line("[Merger] Merging formats into \"x.mp4\""));
+        assert!(is_processing_line(
+            "[Merger] Merging formats into \"x.mp4\""
+        ));
         assert!(is_processing_line("[ExtractAudio] Destination: x.mp3"));
         assert!(is_processing_line("[EmbedThumbnail] ffmpeg: ..."));
         assert!(is_processing_line("[Metadata] Adding metadata to 'x.mp4'"));
@@ -776,10 +777,7 @@ mod tests {
         let dir = Path::new("/nonexistent-snaptube-dir");
         let expected = dir.join("Title.mp4");
         let printed = dir.join("Printed.mp4");
-        assert_eq!(
-            resolve_final_path(Some(&printed), &expected, dir),
-            printed
-        );
+        assert_eq!(resolve_final_path(Some(&printed), &expected, dir), printed);
         assert_eq!(resolve_final_path(None, &expected, dir), expected);
     }
 }

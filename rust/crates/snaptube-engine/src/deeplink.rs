@@ -42,10 +42,7 @@ pub enum DeepLinkAction {
     /// Enqueue a download of `url`, optionally with a preset name
     /// taken verbatim from the `preset` query parameter
     /// (`snaptube://download`).
-    Download {
-        url: String,
-        preset: Option<String>,
-    },
+    Download { url: String, preset: Option<String> },
     /// Open the share/format sheet for the given URL
     /// (`snaptube://share`, and the fallback for unknown hosts).
     Share(String),
@@ -146,7 +143,9 @@ fn validated_target(query: &HashMap<String, String>, raw_link: &str) -> EngineRe
         .map(|value| value.trim())
         .filter(|value| !value.is_empty())
         .ok_or_else(|| {
-            EngineError::Invalid(format!("deep link is missing its url parameter: {raw_link}"))
+            EngineError::Invalid(format!(
+                "deep link is missing its url parameter: {raw_link}"
+            ))
         })?;
 
     // Propagates CoreError::InvalidUrl for unparseable targets.
@@ -168,10 +167,8 @@ mod tests {
 
     #[test]
     fn download_with_preset() {
-        let action = parse_deep_link(&format!(
-            "snaptube://download?url={YT_ENCODED}&preset=720p"
-        ))
-        .expect("download link should parse");
+        let action = parse_deep_link(&format!("snaptube://download?url={YT_ENCODED}&preset=720p"))
+            .expect("download link should parse");
         assert_eq!(
             action,
             DeepLinkAction::Download {
@@ -196,9 +193,8 @@ mod tests {
 
     #[test]
     fn download_with_blank_preset_is_none() {
-        let action =
-            parse_deep_link(&format!("snaptube://download?url={YT_ENCODED}&preset=%20"))
-                .expect("download link should parse");
+        let action = parse_deep_link(&format!("snaptube://download?url={YT_ENCODED}&preset=%20"))
+            .expect("download link should parse");
         assert_eq!(
             action,
             DeepLinkAction::Download {
@@ -307,10 +303,7 @@ mod tests {
             Err(EngineError::Invalid(_))
         ));
         // A plain web URL is not a deep link.
-        assert!(matches!(
-            parse_deep_link(YT),
-            Err(EngineError::Invalid(_))
-        ));
+        assert!(matches!(parse_deep_link(YT), Err(EngineError::Invalid(_))));
         assert!(matches!(
             parse_deep_link("https://example.com/download?url=x"),
             Err(EngineError::Invalid(_))
@@ -321,14 +314,16 @@ mod tests {
     fn invalid_target_url_is_a_core_error() {
         // "notaurl" has no plausible domain host once https:// is added.
         let result = parse_deep_link("snaptube://download?url=notaurl");
-        assert!(matches!(result, Err(EngineError::Core(CoreError::InvalidUrl(_)))));
+        assert!(matches!(
+            result,
+            Err(EngineError::Core(CoreError::InvalidUrl(_)))
+        ));
     }
 
     #[test]
     fn ad_tracker_target_is_rejected() {
-        let result = parse_deep_link(
-            "snaptube://share?url=https%3A%2F%2Fdoubleclick.net%2Fads%2F123",
-        );
+        let result =
+            parse_deep_link("snaptube://share?url=https%3A%2F%2Fdoubleclick.net%2Fads%2F123");
         assert!(matches!(
             result,
             Err(EngineError::Core(CoreError::UnsupportedPlatform(_)))

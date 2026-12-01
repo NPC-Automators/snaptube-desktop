@@ -26,7 +26,11 @@ use snaptube_core::DownloadJob;
 /// (the Tauri app layer, which forwards it as the `"download-event"`
 /// Tauri event).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum EngineEvent {
     /// A job was created or any of its persisted fields changed
     /// (progress, speed, ETA, status, …). Carries the full job so

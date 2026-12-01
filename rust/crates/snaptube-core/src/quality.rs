@@ -124,8 +124,11 @@ pub fn best_video(formats: &[MediaFormat], max_height: u32) -> Option<&MediaForm
 /// [`best_audio`], mirroring yt-dlp selectors such as
 /// `"<format_id>+bestaudio"`.
 pub fn merge_candidates(formats: &[MediaFormat]) -> Vec<MediaFormat> {
-    let mut candidates: Vec<MediaFormat> =
-        formats.iter().filter(|f| is_video_only(f)).cloned().collect();
+    let mut candidates: Vec<MediaFormat> = formats
+        .iter()
+        .filter(|f| is_video_only(f))
+        .cloned()
+        .collect();
     sort_formats(&mut candidates);
     candidates
 }
@@ -158,12 +161,7 @@ mod tests {
         }
     }
 
-    fn video(
-        format_id: &str,
-        height: u32,
-        fps: f64,
-        tbr: f64,
-    ) -> MediaFormat {
+    fn video(format_id: &str, height: u32, fps: f64, tbr: f64) -> MediaFormat {
         fmt(
             format_id,
             Some(height),
@@ -303,10 +301,7 @@ mod tests {
             video("720p60-low", 720, 60.0, 1500.0),
             video("720p60-high", 720, 60.0, 2200.0),
         ];
-        assert_eq!(
-            best_video(&formats, 720).unwrap().format_id,
-            "720p60-high"
-        );
+        assert_eq!(best_video(&formats, 720).unwrap().format_id, "720p60-high");
     }
 
     #[test]
@@ -315,10 +310,7 @@ mod tests {
             video("muxed-360", 360, 30.0, 500.0),
             video_only("vonly-720", 720, 30.0, 1800.0),
         ];
-        assert_eq!(
-            best_video(&formats, 720).unwrap().format_id,
-            "vonly-720"
-        );
+        assert_eq!(best_video(&formats, 720).unwrap().format_id, "vonly-720");
     }
 
     #[test]

@@ -125,9 +125,7 @@ pub fn list_entries(conn: &Connection, filter: &str, search: &str) -> DbResult<V
         "audio" | "music" => sql.push_str(" AND kind = 'audio'"),
         "playlist" => sql.push_str(" AND kind = 'playlist'"),
         "channel" => sql.push_str(" AND kind = 'channel'"),
-        "favorites" | "favourites" | "favorite" | "favourite" => {
-            sql.push_str(" AND favorite != 0")
-        }
+        "favorites" | "favourites" | "favorite" | "favourite" => sql.push_str(" AND favorite != 0"),
         _ => {}
     }
 
@@ -198,7 +196,8 @@ pub fn toggle_favorite(conn: &Connection, id: &str) -> DbResult<bool> {
     if changed == 0 {
         return Err(DbError::NotFound(format!("library entry {id}")));
     }
-    let entry = get_entry(conn, id)?.ok_or_else(|| DbError::NotFound(format!("library entry {id}")))?;
+    let entry =
+        get_entry(conn, id)?.ok_or_else(|| DbError::NotFound(format!("library entry {id}")))?;
     Ok(entry.favorite)
 }
 
@@ -312,7 +311,9 @@ mod tests {
         assert_eq!(by_path.len(), 1);
         assert_eq!(by_path[0].id, "b");
 
-        assert!(list_entries(&conn, "all", "no such thing").unwrap().is_empty());
+        assert!(list_entries(&conn, "all", "no such thing")
+            .unwrap()
+            .is_empty());
         // LIKE wildcards in the search text are literal, not patterns.
         assert!(list_entries(&conn, "all", "%").unwrap().is_empty());
     }

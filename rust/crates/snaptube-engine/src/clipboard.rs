@@ -98,10 +98,7 @@ mod tests {
             monitor.observe("https://www.youtube.com/watch?v=abc123"),
             Some("https://www.youtube.com/watch?v=abc123".to_string())
         );
-        assert_eq!(
-            monitor.last_seen,
-            "https://www.youtube.com/watch?v=abc123"
-        );
+        assert_eq!(monitor.last_seen, "https://www.youtube.com/watch?v=abc123");
     }
 
     #[test]

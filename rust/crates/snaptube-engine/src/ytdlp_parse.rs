@@ -16,7 +16,9 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::Deserialize;
 use snaptube_core::detect::detect_platform;
-use snaptube_core::{CoreError, ExtractResult, MediaFormat, MediaItem, MediaKind, Platform, SubtitleTrack};
+use snaptube_core::{
+    CoreError, ExtractResult, MediaFormat, MediaItem, MediaKind, Platform, SubtitleTrack,
+};
 
 use crate::error::{EngineError, EngineResult};
 
@@ -153,7 +155,9 @@ fn kind_for(raw: &RawInfo, url: &str, formats: &[MediaFormat]) -> MediaKind {
     if url.contains("list=") {
         return MediaKind::Playlist;
     }
-    if url.contains("/channel/") || url.contains("/@") && raw_duration(raw).is_none() && raw.entries.is_some() {
+    if url.contains("/channel/")
+        || url.contains("/@") && raw_duration(raw).is_none() && raw.entries.is_some()
+    {
         // A channel pointer rather than a playable item.
         if raw.info_type.as_deref() == Some("url") {
             return MediaKind::Channel;
@@ -182,8 +186,10 @@ fn info_to_item(raw: &RawInfo) -> Option<MediaItem> {
         .filter_map(format_to_media_format)
         .collect();
     let kind = if raw.entries.as_ref().is_some_and(|e| !e.is_empty())
-        && matches!(raw.info_type.as_deref(), Some("playlist") | Some("multi_video"))
-    {
+        && matches!(
+            raw.info_type.as_deref(),
+            Some("playlist") | Some("multi_video")
+        ) {
         MediaKind::Playlist
     } else {
         kind_for(raw, &url, &formats)
@@ -239,7 +245,8 @@ fn format_to_media_format(raw: &RawFormat) -> Option<MediaFormat> {
 /// rendition carrying a URL.
 fn collect_subtitles(raw: &RawInfo) -> Vec<SubtitleTrack> {
     let mut tracks: Vec<SubtitleTrack> = Vec::new();
-    let mut collect = |map: &BTreeMap<String, Vec<RawSubtitleFormat>>, tracks: &mut Vec<SubtitleTrack>| {
+    let mut collect = |map: &BTreeMap<String, Vec<RawSubtitleFormat>>,
+                       tracks: &mut Vec<SubtitleTrack>| {
         for (lang, renditions) in map {
             if tracks.iter().any(|t| &t.lang == lang) {
                 continue;
@@ -247,7 +254,11 @@ fn collect_subtitles(raw: &RawInfo) -> Vec<SubtitleTrack> {
             let chosen = renditions
                 .iter()
                 .find(|r| r.ext.as_deref() == Some("vtt") && non_empty(r.url.clone()).is_some())
-                .or_else(|| renditions.iter().find(|r| non_empty(r.url.clone()).is_some()));
+                .or_else(|| {
+                    renditions
+                        .iter()
+                        .find(|r| non_empty(r.url.clone()).is_some())
+                });
             if let Some(chosen) = chosen {
                 tracks.push(SubtitleTrack {
                     lang: lang.clone(),
@@ -290,8 +301,8 @@ pub fn parse_extract_json(text: &str) -> EngineResult<ExtractResult> {
             "empty yt-dlp output".to_string(),
         )));
     }
-    let raw: RawInfo = serde_json::from_str(trimmed)
-        .map_err(|e| EngineError::Core(CoreError::Json(e)))?;
+    let raw: RawInfo =
+        serde_json::from_str(trimmed).map_err(|e| EngineError::Core(CoreError::Json(e)))?;
 
     let entries: Vec<MediaItem> = raw
         .entries
@@ -301,8 +312,10 @@ pub fn parse_extract_json(text: &str) -> EngineResult<ExtractResult> {
         .filter_map(info_to_item)
         .collect();
 
-    let is_playlist_doc = matches!(raw.info_type.as_deref(), Some("playlist") | Some("multi_video"))
-        && !entries.is_empty();
+    let is_playlist_doc = matches!(
+        raw.info_type.as_deref(),
+        Some("playlist") | Some("multi_video")
+    ) && !entries.is_empty();
 
     if is_playlist_doc {
         // Kotlin playlist branch: formats/subtitles belong to the
@@ -484,7 +497,10 @@ fn parse_size_prefix(s: &str) -> Option<(u64, &str)> {
 /// unparseable tokens yield `None`.
 fn parse_speed_token(token: &str) -> Option<u64> {
     let token = token.trim().trim_end_matches("/s").trim_end_matches('s');
-    if token.is_empty() || token.eq_ignore_ascii_case("unknown") || token.eq_ignore_ascii_case("n/a") {
+    if token.is_empty()
+        || token.eq_ignore_ascii_case("unknown")
+        || token.eq_ignore_ascii_case("n/a")
+    {
         return None;
     }
     parse_size_prefix(token).map(|(bytes, _)| bytes)
@@ -494,7 +510,10 @@ fn parse_speed_token(token: &str) -> Option<u64> {
 /// as seconds). `Unknown` / `N/A` yield `None`.
 fn parse_eta_token(token: &str) -> Option<u64> {
     let token = token.trim();
-    if token.is_empty() || token.eq_ignore_ascii_case("unknown") || token.eq_ignore_ascii_case("n/a") {
+    if token.is_empty()
+        || token.eq_ignore_ascii_case("unknown")
+        || token.eq_ignore_ascii_case("n/a")
+    {
         return None;
     }
     let mut total: u64 = 0;
@@ -640,7 +659,11 @@ mod tests {
     #[test]
     fn extract_video_parses_formats_and_skips_storyboards() {
         let result = parse_extract_json(SAMPLE_VIDEO_JSON).unwrap();
-        let ids: Vec<&str> = result.formats.iter().map(|f| f.format_id.as_str()).collect();
+        let ids: Vec<&str> = result
+            .formats
+            .iter()
+            .map(|f| f.format_id.as_str())
+            .collect();
         assert_eq!(ids, vec!["140", "137", "22"]);
         let audio = &result.formats[0];
         assert_eq!(audio.ext, "m4a");

@@ -71,6 +71,11 @@ fn platform_to_str(platform: Platform) -> &'static str {
         Platform::Tumblr => "tumblr",
         Platform::Mixcloud => "mixcloud",
         Platform::Bandcamp => "bandcamp",
+        Platform::OkRu => "okru",
+        Platform::Rumble => "rumble",
+        Platform::SnackVideo => "snackvideo",
+        Platform::Audiomack => "audiomack",
+        Platform::Kick => "kick",
         Platform::Generic => "generic",
     }
 }
@@ -97,6 +102,11 @@ fn platform_from_str(value: &str) -> Platform {
         "tumblr" => Platform::Tumblr,
         "mixcloud" => Platform::Mixcloud,
         "bandcamp" => Platform::Bandcamp,
+        "okru" | "ok.ru" | "ok" => Platform::OkRu,
+        "rumble" => Platform::Rumble,
+        "snackvideo" => Platform::SnackVideo,
+        "audiomack" => Platform::Audiomack,
+        "kick" => Platform::Kick,
         _ => Platform::Generic,
     }
 }

@@ -76,10 +76,7 @@ mod tests {
     }
 
     fn unique_temp_dir(tag: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "snaptube-db-conn-{tag}-{}",
-            std::process::id()
-        ))
+        std::env::temp_dir().join(format!("snaptube-db-conn-{tag}-{}", std::process::id()))
     }
 
     #[test]

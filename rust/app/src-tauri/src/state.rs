@@ -204,7 +204,10 @@ mod tests {
             let mut guard = state.settings_lock().expect("settings lock");
             guard.mp3_bitrate = 320;
         }
-        assert_eq!(state.settings_snapshot().expect("snapshot").mp3_bitrate, 320);
+        assert_eq!(
+            state.settings_snapshot().expect("snapshot").mp3_bitrate,
+            320
+        );
 
         cleanup(&manager_path);
     }

@@ -266,9 +266,11 @@ mod tests {
         )
         .expect("upsert setting");
         let value: String = conn
-            .query_row("SELECT value FROM settings WHERE key = 'theme'", [], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'theme'",
+                [],
+                |row| row.get(0),
+            )
             .expect("read setting");
         assert_eq!(value, "Dark");
     }
@@ -302,6 +304,9 @@ mod tests {
         conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
             .expect("stamp newer version");
         let err = migrate(&conn).expect_err("newer db must be rejected");
-        assert!(matches!(err, DbError::Invalid(_)), "unexpected error: {err}");
+        assert!(
+            matches!(err, DbError::Invalid(_)),
+            "unexpected error: {err}"
+        );
     }
 }

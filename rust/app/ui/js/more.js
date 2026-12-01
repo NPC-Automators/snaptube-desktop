@@ -55,11 +55,16 @@ export const PLATFORMS = [
   { id: 'reddit', name: 'Reddit', baseUrl: 'https://www.reddit.com/', domain: 'reddit.com', hosts: ['reddit.com', 'redd.it'], category: 'Social', accent: '#ff4500', description: 'Hosted video posts & audio-muxed clips', audioFocused: false },
   { id: 'bilibili', name: 'Bilibili', baseUrl: 'https://www.bilibili.com/', domain: 'bilibili.com', hosts: ['bilibili.com', 'b23.tv'], category: 'Video', accent: '#00a1d6', description: 'Anime, gaming & creator uploads', audioFocused: false },
   { id: 'pinterest', name: 'Pinterest', baseUrl: 'https://www.pinterest.com/', domain: 'pinterest.com', hosts: ['pinterest.com', 'pin.it'], category: 'Social', accent: '#e60023', description: 'Video pins & idea clips', audioFocused: false },
+  { id: 'okru', name: 'OK.ru', baseUrl: 'https://ok.ru/video', domain: 'ok.ru', hosts: ['ok.ru'], category: 'Video', accent: '#ee8208', description: 'Movies, series & music videos', audioFocused: false },
   { id: 'snapchat', name: 'Snapchat', baseUrl: 'https://www.snapchat.com/', domain: 'snapchat.com', hosts: ['snapchat.com'], category: 'Social', accent: '#fffc00', description: 'Spotlight videos & public stories', audioFocused: false },
   { id: 'linkedin', name: 'LinkedIn Video', baseUrl: 'https://www.linkedin.com/', domain: 'linkedin.com', hosts: ['linkedin.com'], category: 'Social', accent: '#0a66c2', description: 'Public talks, demos & feed videos', audioFocused: false },
   { id: 'tumblr', name: 'Tumblr', baseUrl: 'https://www.tumblr.com/', domain: 'tumblr.com', hosts: ['tumblr.com'], category: 'Social', accent: '#36465d', description: 'Video posts & GIF sets', audioFocused: false },
   { id: 'mixcloud', name: 'Mixcloud', baseUrl: 'https://www.mixcloud.com/', domain: 'mixcloud.com', hosts: ['mixcloud.com'], category: 'Music', accent: '#5000ff', description: 'Radio shows & long-form mixes', audioFocused: true },
   { id: 'bandcamp', name: 'Bandcamp', baseUrl: 'https://bandcamp.com/', domain: 'bandcamp.com', hosts: ['bandcamp.com'], category: 'Music', accent: '#1da0c3', description: 'Albums & lossless/MP3 tracks', audioFocused: true },
+  { id: 'rumble', name: 'Rumble', baseUrl: 'https://rumble.com/', domain: 'rumble.com', hosts: ['rumble.com'], category: 'Video', accent: '#85c742', description: 'Independent video channels & livestreams', audioFocused: false },
+  { id: 'snackvideo', name: 'SnackVideo', baseUrl: 'https://www.snackvideo.com/', domain: 'snackvideo.com', hosts: ['snackvideo.com'], category: 'Short Video', accent: '#ffb700', description: 'Short viral clips & trending reels', audioFocused: false },
+  { id: 'audiomack', name: 'Audiomack', baseUrl: 'https://audiomack.com/', domain: 'audiomack.com', hosts: ['audiomack.com'], category: 'Music', accent: '#ffa200', description: 'Hip-hop, Afrobeats & mixtapes', audioFocused: true },
+  { id: 'kick', name: 'Kick', baseUrl: 'https://kick.com/', domain: 'kick.com', hosts: ['kick.com'], category: 'Live', accent: '#53fc18', description: 'Livestream replays & creator clips', audioFocused: false },
   { id: 'generic', name: 'Generic', baseUrl: '', domain: '', hosts: [], category: 'Video', accent: '#ff5722', description: 'Any other site yt-dlp supports — paste a link above', audioFocused: false },
 ];
 

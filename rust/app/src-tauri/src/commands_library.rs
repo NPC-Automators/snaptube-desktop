@@ -38,10 +38,7 @@ pub async fn list_library(
 /// untouched (file deletion is the trash/cleaner flow's job). Returns
 /// `true` when an entry was actually removed.
 #[tauri::command]
-pub async fn remove_library_entry(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<bool, String> {
+pub async fn remove_library_entry(state: State<'_, AppState>, id: String) -> Result<bool, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     library::remove_entry(&conn, &id).map_err(|e| e.to_string())
 }
@@ -51,10 +48,7 @@ pub async fn remove_library_entry(
 /// Returns the new favourite state so the frontend can update the star
 /// without re-listing. Errors when the id is unknown.
 #[tauri::command]
-pub async fn toggle_favorite(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<bool, String> {
+pub async fn toggle_favorite(state: State<'_, AppState>, id: String) -> Result<bool, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     library::toggle_favorite(&conn, &id).map_err(|e| e.to_string())
 }

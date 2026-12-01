@@ -26,7 +26,10 @@ pub const FALLBACK_FILENAME: &str = "snaptube_media";
 /// Characters that may not appear in a filename on any supported
 /// filesystem: `/ \ ? % * : | " < >`.
 fn is_forbidden(c: char) -> bool {
-    matches!(c, '/' | '\\' | '?' | '%' | '*' | ':' | '|' | '"' | '<' | '>')
+    matches!(
+        c,
+        '/' | '\\' | '?' | '%' | '*' | ':' | '|' | '"' | '<' | '>'
+    )
 }
 
 /// Remove trailing dots and spaces, repeatedly (`"name. ."` → `"name"`).
@@ -284,7 +287,10 @@ mod tests {
     #[test]
     fn render_ext_is_empty_and_dangling_dot_is_stripped() {
         let item = sample_item();
-        assert_eq!(render_template("%(title)s.%(ext)s", &item), "My Video_ Title_");
+        assert_eq!(
+            render_template("%(title)s.%(ext)s", &item),
+            "My Video_ Title_"
+        );
         assert_eq!(render_template("%(ext)s", &item), FALLBACK_FILENAME);
     }
 
@@ -303,7 +309,10 @@ mod tests {
     fn render_missing_uploader_is_empty() {
         let mut item = sample_item();
         item.uploader = None;
-        assert_eq!(render_template("[%(uploader)s] %(title)s", &item), "[] My Video_ Title_");
+        assert_eq!(
+            render_template("[%(uploader)s] %(title)s", &item),
+            "[] My Video_ Title_"
+        );
     }
 
     #[test]
@@ -318,7 +327,10 @@ mod tests {
     #[test]
     fn render_escaped_percent_and_lone_percent() {
         let item = sample_item();
-        assert_eq!(render_template("100%% %(title)s", &item), "100% My Video_ Title_");
+        assert_eq!(
+            render_template("100%% %(title)s", &item),
+            "100% My Video_ Title_"
+        );
         assert_eq!(render_template("100% sure", &item), "100% sure");
     }
 

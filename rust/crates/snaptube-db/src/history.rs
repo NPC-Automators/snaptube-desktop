@@ -42,11 +42,10 @@ fn now_millis() -> i64 {
 /// keeps "most-recent first" ordering deterministic and equal to the order
 /// in which searches were recorded.
 fn next_timestamp(conn: &Connection) -> DbResult<i64> {
-    let max: Option<i64> = conn.query_row(
-        "SELECT MAX(searched_at) FROM search_history",
-        [],
-        |row| row.get(0),
-    )?;
+    let max: Option<i64> =
+        conn.query_row("SELECT MAX(searched_at) FROM search_history", [], |row| {
+            row.get(0)
+        })?;
     let now = now_millis();
     Ok(match max {
         Some(max) if now <= max => max.saturating_add(1),
@@ -81,9 +80,8 @@ pub fn recent_searches(conn: &Connection, limit: u32) -> DbResult<Vec<String>> {
     if limit == 0 {
         return Ok(Vec::new());
     }
-    let mut stmt = conn.prepare(
-        "SELECT query FROM search_history ORDER BY searched_at DESC LIMIT ?1",
-    )?;
+    let mut stmt =
+        conn.prepare("SELECT query FROM search_history ORDER BY searched_at DESC LIMIT ?1")?;
     let rows = stmt.query_map(params![i64::from(limit)], |row| row.get::<_, String>(0))?;
     let mut searches = Vec::new();
     for row in rows {

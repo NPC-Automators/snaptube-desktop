@@ -133,7 +133,11 @@ fn cleaner_clean_moves_fixture_junk_to_trash_and_frees_bytes() {
         assert!(!path.exists(), "junk still in place: {}", path.display());
         let name = path.file_name().expect("junk file has a name");
         let trashed = trash.join(name);
-        assert!(trashed.is_file(), "junk missing from trash: {}", trashed.display());
+        assert!(
+            trashed.is_file(),
+            "junk missing from trash: {}",
+            trashed.display()
+        );
     }
     assert_eq!(
         fs::read(trash.join("partial.mp4.part")).expect("read trashed part"),
@@ -218,10 +222,7 @@ fn clipboard_monitor_surfaces_each_new_url_exactly_once() {
             "https://www.youtube.com/watch?v=xyz789".to_string(),
         ]
     );
-    assert_eq!(
-        monitor.last_seen,
-        "https://www.youtube.com/watch?v=xyz789"
-    );
+    assert_eq!(monitor.last_seen, "https://www.youtube.com/watch?v=xyz789");
 }
 
 #[test]

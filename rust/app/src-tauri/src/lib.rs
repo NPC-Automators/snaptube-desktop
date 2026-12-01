@@ -301,15 +301,19 @@ pub fn run() {
 
             let tools = toolchain::locate();
             let conn = snaptube_db::conn::open_db(&db_path)?;
-            let settings = snaptube_db::settings::load_settings(&conn)
-                .unwrap_or_default();
+            let settings = snaptube_db::settings::load_settings(&conn).unwrap_or_default();
             let manager = Arc::new(DownloadManager::new(
                 &db_path,
                 tools.clone(),
                 settings.clone(),
             )?);
 
-            app.manage(AppState::new(conn, tools.clone(), manager.clone(), settings));
+            app.manage(AppState::new(
+                conn,
+                tools.clone(),
+                manager.clone(),
+                settings,
+            ));
 
             // --- Engine event forwarding ------------------------------
             //

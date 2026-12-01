@@ -347,7 +347,10 @@ mod tests {
     fn comments_args_carry_the_requested_limit() {
         let args = comments_args("https://example.com/v", 50);
         assert!(args.iter().any(|a| a == "youtube:max_comments=50,all,0,0"));
-        assert_eq!(args.last().map(String::as_str), Some("https://example.com/v"));
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("https://example.com/v")
+        );
     }
 
     #[test]

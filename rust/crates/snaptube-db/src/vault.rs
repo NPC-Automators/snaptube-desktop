@@ -59,7 +59,8 @@ impl OsRandom {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
             .unwrap_or(0);
-        let seed = nanos ^ (std::process::id() as u64) << 32 ^ COUNTER.fetch_add(1, Ordering::Relaxed);
+        let seed =
+            nanos ^ (std::process::id() as u64) << 32 ^ COUNTER.fetch_add(1, Ordering::Relaxed);
         for (i, chunk) in buf.chunks_mut(8).enumerate() {
             let mut hasher = DefaultHasher::new();
             (seed, i as u64).hash(&mut hasher);
@@ -185,9 +186,8 @@ pub fn verify_pin(conn: &Connection, pin: &str) -> DbResult<bool> {
         return Ok(false);
     };
 
-    let parsed = PasswordHash::new(&stored).map_err(|err| {
-        DbError::Invalid(format!("stored vault PIN hash is invalid: {err}"))
-    })?;
+    let parsed = PasswordHash::new(&stored)
+        .map_err(|err| DbError::Invalid(format!("stored vault PIN hash is invalid: {err}")))?;
 
     match Argon2::default().verify_password(pin.as_bytes(), &parsed) {
         Ok(()) => Ok(true),
@@ -213,10 +213,14 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<VaultItem> {
 /// if an item with the same id already exists.
 pub fn add_vault_item(conn: &Connection, item: &VaultItem) -> DbResult<()> {
     conn.execute(
-        &format!(
-            "INSERT INTO vault_items ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5)"
-        ),
-        params![item.id, item.title, item.path, item.moved_from, item.added_at],
+        &format!("INSERT INTO vault_items ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5)"),
+        params![
+            item.id,
+            item.title,
+            item.path,
+            item.moved_from,
+            item.added_at
+        ],
     )?;
     Ok(())
 }
@@ -373,8 +377,8 @@ mod tests {
     fn add_vault_item_rejects_duplicate_id() {
         let conn = test_conn();
         add_vault_item(&conn, &sample_item("a", 100)).expect("add a");
-        let err = add_vault_item(&conn, &sample_item("a", 101))
-            .expect_err("duplicate id must fail");
+        let err =
+            add_vault_item(&conn, &sample_item("a", 101)).expect_err("duplicate id must fail");
         assert!(matches!(err, DbError::Sql(_)), "got: {err}");
         assert_eq!(list_vault_items(&conn).expect("list").len(), 1);
     }
@@ -390,7 +394,10 @@ mod tests {
         assert_eq!(items, vec![sample_item("b", 200)]);
 
         let err = remove_vault_item(&conn, "a").expect_err("second remove fails");
-        assert!(matches!(err, DbError::NotFound(ref id) if id == "a"), "got: {err}");
+        assert!(
+            matches!(err, DbError::NotFound(ref id) if id == "a"),
+            "got: {err}"
+        );
         let err = remove_vault_item(&conn, "missing").expect_err("missing id fails");
         assert!(matches!(err, DbError::NotFound(_)), "got: {err}");
     }
@@ -399,7 +406,10 @@ mod tests {
     fn vault_item_serializes_with_camel_case_fields() {
         let item = sample_item("a", 100);
         let json = serde_json::to_string(&item).expect("serialize item");
-        assert!(json.contains("\"movedFrom\":\"/downloads/a.mp4\""), "{json}");
+        assert!(
+            json.contains("\"movedFrom\":\"/downloads/a.mp4\""),
+            "{json}"
+        );
         assert!(json.contains("\"addedAt\":100"), "{json}");
         let back: VaultItem = serde_json::from_str(&json).expect("deserialize item");
         assert_eq!(back, item);

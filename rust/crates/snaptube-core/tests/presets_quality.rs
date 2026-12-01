@@ -141,10 +141,7 @@ fn format_selector_matches_kotlin_quick_formats_for_every_preset() {
 fn every_preset_has_a_distinct_nonempty_selector() {
     let all = presets();
     assert_eq!(all.len(), 5);
-    let mut selectors: Vec<String> = all
-        .iter()
-        .map(|p| format_selector(p.kind, 192))
-        .collect();
+    let mut selectors: Vec<String> = all.iter().map(|p| format_selector(p.kind, 192)).collect();
     for selector in &selectors {
         assert!(!selector.is_empty());
         assert!(!selector.contains(char::is_whitespace));
@@ -275,7 +272,11 @@ fn sort_formats_is_lossless_idempotent_and_input_order_independent() {
     let sorted_ids = ids(&formats).to_vec();
     let mut sorted_again = formats.clone();
     sort_formats(&mut sorted_again);
-    assert_eq!(ids(&sorted_again), sorted_ids, "sorting twice must not move anything");
+    assert_eq!(
+        ids(&sorted_again),
+        sorted_ids,
+        "sorting twice must not move anything"
+    );
 
     // The same formats in reverse input order sort to the same output
     // (no ties on height/fps/tbr exist in this fixture).
@@ -419,10 +420,7 @@ fn best_video_treats_missing_height_as_zero() {
         best_video(&formats, 144).unwrap().format_id,
         "unknown-height"
     );
-    let with_real = vec![
-        formats[0].clone(),
-        muxed("18", 360, 30.0, 500.0),
-    ];
+    let with_real = vec![formats[0].clone(), muxed("18", 360, 30.0, 500.0)];
     assert_eq!(best_video(&with_real, 360).unwrap().format_id, "18");
 }
 

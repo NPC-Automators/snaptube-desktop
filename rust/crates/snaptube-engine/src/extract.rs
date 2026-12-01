@@ -169,7 +169,13 @@ fn direct_stream_result(url: &str) -> ExtractResult {
         .filter(|ext| !ext.is_empty() && !ext.contains('/'))
         .map(|ext| ext.to_ascii_lowercase())
         .filter(|ext| ext.len() <= 6)
-        .unwrap_or_else(|| if is_audio { "mp3".to_string() } else { "mp4".to_string() });
+        .unwrap_or_else(|| {
+            if is_audio {
+                "mp3".to_string()
+            } else {
+                "mp4".to_string()
+            }
+        });
 
     let file_name = clean_path.rsplit('/').next().unwrap_or("");
     let stem = match file_name.rsplit_once('.') {
@@ -238,15 +244,21 @@ mod tests {
     #[test]
     fn direct_stream_url_detects_media_extensions() {
         assert!(is_direct_stream_url("https://example.com/video.mp4"));
-        assert!(is_direct_stream_url("https://example.com/CLIP.WEBM?token=abc"));
-        assert!(is_direct_stream_url("https://example.com/live/stream.m3u8#frag"));
+        assert!(is_direct_stream_url(
+            "https://example.com/CLIP.WEBM?token=abc"
+        ));
+        assert!(is_direct_stream_url(
+            "https://example.com/live/stream.m3u8#frag"
+        ));
         assert!(is_direct_stream_url("https://example.com/song.m4a"));
         assert!(is_direct_stream_url("https://example.com/movie.mov"));
     }
 
     #[test]
     fn direct_stream_url_rejects_pages_and_lookalikes() {
-        assert!(!is_direct_stream_url("https://www.youtube.com/watch?v=abc123"));
+        assert!(!is_direct_stream_url(
+            "https://www.youtube.com/watch?v=abc123"
+        ));
         assert!(!is_direct_stream_url("https://example.com/video.mp4.html"));
         assert!(!is_direct_stream_url("https://example.com/mp4"));
         assert!(!is_direct_stream_url(""));
@@ -284,7 +296,10 @@ mod tests {
     #[test]
     fn stderr_tail_falls_back_to_exit_code() {
         assert_eq!(stderr_tail("", Some(2)), "yt-dlp exited with code 2");
-        assert_eq!(stderr_tail("  \n", None), "yt-dlp was terminated by a signal");
+        assert_eq!(
+            stderr_tail("  \n", None),
+            "yt-dlp was terminated by a signal"
+        );
     }
 
     #[tokio::test]

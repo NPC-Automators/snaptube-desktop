@@ -7,8 +7,8 @@
 pub mod bridge;
 pub mod bridge_model;
 pub mod cleaner;
-pub mod comments;
 pub mod clipboard;
+pub mod comments;
 pub mod deeplink;
 pub mod download;
 pub mod error;

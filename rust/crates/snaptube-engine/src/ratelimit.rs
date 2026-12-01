@@ -263,8 +263,8 @@ mod tests {
     #[test]
     fn success_redirect_and_client_errors_are_not_retried() {
         for status in [
-            100u16, 200, 201, 204, 301, 302, 304, 400, 401, 403, 404, 405, 409, 410, 418, 422,
-            451, 499,
+            100u16, 200, 201, 204, 301, 302, 304, 400, 401, 403, 404, 405, 409, 410, 418, 422, 451,
+            499,
         ] {
             assert!(!should_retry(status), "{status} should not be retried");
         }

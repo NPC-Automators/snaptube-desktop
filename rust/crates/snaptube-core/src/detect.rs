@@ -81,6 +81,11 @@ const PLATFORM_HOSTS: &[(Platform, &[&str])] = &[
     (Platform::Tumblr, &["tumblr.com"]),
     (Platform::Mixcloud, &["mixcloud.com"]),
     (Platform::Bandcamp, &["bandcamp.com"]),
+    (Platform::OkRu, &["ok.ru"]),
+    (Platform::Rumble, &["rumble.com"]),
+    (Platform::SnackVideo, &["snackvideo.com"]),
+    (Platform::Audiomack, &["audiomack.com"]),
+    (Platform::Kick, &["kick.com"]),
 ];
 
 /// Every non-`Generic` platform, for the `host_hints` fallback scan.
@@ -102,6 +107,11 @@ const ALL_PLATFORMS: &[Platform] = &[
     Platform::Tumblr,
     Platform::Mixcloud,
     Platform::Bandcamp,
+    Platform::OkRu,
+    Platform::Rumble,
+    Platform::SnackVideo,
+    Platform::Audiomack,
+    Platform::Kick,
 ];
 
 /// `true` when `host` equals `hint` or is a subdomain of it.
@@ -141,9 +151,7 @@ fn looks_like_domain(host: &str) -> bool {
     let labels: Vec<&str> = host.split('.').collect();
     labels.iter().all(|label| {
         !label.is_empty()
-            && label
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
             && !label.starts_with('-')
             && !label.ends_with('-')
     }) && labels
@@ -276,8 +284,8 @@ pub fn normalize_url(url: &str) -> CoreResult<String> {
         format!("https://{trimmed}")
     };
 
-    let mut parsed = Url::parse(&with_scheme)
-        .map_err(|_| CoreError::InvalidUrl(trimmed.to_string()))?;
+    let mut parsed =
+        Url::parse(&with_scheme).map_err(|_| CoreError::InvalidUrl(trimmed.to_string()))?;
     match parsed.host_str() {
         Some(host) if looks_like_domain(&host.to_ascii_lowercase()) => {}
         _ => return Err(CoreError::InvalidUrl(trimmed.to_string())),
@@ -313,7 +321,10 @@ mod tests {
             detect_platform("https://www.youtube.com/watch?v=abc"),
             Platform::YouTube
         );
-        assert_eq!(detect_platform("https://youtu.be/abc123"), Platform::YouTube);
+        assert_eq!(
+            detect_platform("https://youtu.be/abc123"),
+            Platform::YouTube
+        );
         assert_eq!(
             detect_platform("https://music.youtube.com/watch?v=abc"),
             Platform::YouTube
@@ -327,7 +338,10 @@ mod tests {
             Platform::Facebook
         );
         assert_eq!(detect_platform("https://fb.watch/abc/"), Platform::Facebook);
-        assert_eq!(detect_platform("https://x.com/user/status/1"), Platform::Twitter);
+        assert_eq!(
+            detect_platform("https://x.com/user/status/1"),
+            Platform::Twitter
+        );
         assert_eq!(
             detect_platform("https://twitter.com/user/status/1"),
             Platform::Twitter
@@ -345,7 +359,10 @@ mod tests {
             detect_platform("https://soundcloud.com/artist/track"),
             Platform::SoundCloud
         );
-        assert_eq!(detect_platform("https://www.twitch.tv/channel"), Platform::Twitch);
+        assert_eq!(
+            detect_platform("https://www.twitch.tv/channel"),
+            Platform::Twitch
+        );
         assert_eq!(
             detect_platform("https://www.reddit.com/r/videos/comments/1"),
             Platform::Reddit
@@ -366,7 +383,10 @@ mod tests {
             detect_platform("https://www.linkedin.com/posts/1"),
             Platform::LinkedIn
         );
-        assert_eq!(detect_platform("https://www.tumblr.com/blog/1"), Platform::Tumblr);
+        assert_eq!(
+            detect_platform("https://www.tumblr.com/blog/1"),
+            Platform::Tumblr
+        );
         assert_eq!(
             detect_platform("https://www.mixcloud.com/user/show/"),
             Platform::Mixcloud
@@ -380,12 +400,21 @@ mod tests {
     #[test]
     fn detects_bare_and_unknown_hosts() {
         assert_eq!(detect_platform("youtube.com/watch?v=1"), Platform::YouTube);
-        assert_eq!(detect_platform("instagram.com/reel/xyz"), Platform::Instagram);
-        assert_eq!(detect_platform("https://example.com/video.mp4"), Platform::Generic);
+        assert_eq!(
+            detect_platform("instagram.com/reel/xyz"),
+            Platform::Instagram
+        );
+        assert_eq!(
+            detect_platform("https://example.com/video.mp4"),
+            Platform::Generic
+        );
         assert_eq!(detect_platform("not a url"), Platform::Generic);
         assert_eq!(detect_platform(""), Platform::Generic);
         // Suffix-aware: lookalike hosts must not match.
-        assert_eq!(detect_platform("https://notyoutube.com/watch"), Platform::Generic);
+        assert_eq!(
+            detect_platform("https://notyoutube.com/watch"),
+            Platform::Generic
+        );
         assert_eq!(
             detect_platform("https://youtube.com.evil.example/watch"),
             Platform::Generic

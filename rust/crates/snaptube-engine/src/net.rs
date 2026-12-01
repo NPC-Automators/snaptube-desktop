@@ -127,7 +127,10 @@ fn parse_cookies_header(text: &str, now_secs: u64) -> Option<String> {
         if fields.len() < 7 {
             continue;
         }
-        let domain = fields[0].trim().trim_start_matches('.').to_ascii_lowercase();
+        let domain = fields[0]
+            .trim()
+            .trim_start_matches('.')
+            .to_ascii_lowercase();
         if domain != COOKIE_DOMAIN && !domain.ends_with(".youtube.com") {
             continue;
         }
@@ -201,10 +204,7 @@ mod tests {
             cookie_line(".vimeo.com", FUTURE, "V", "no"),
         ]
         .join("\n");
-        assert_eq!(
-            parse_cookies_header(&text, NOW).as_deref(),
-            Some("SID=yt")
-        );
+        assert_eq!(parse_cookies_header(&text, NOW).as_deref(), Some("SID=yt"));
     }
 
     #[test]
@@ -237,10 +237,7 @@ mod tests {
              {}\n",
             cookie_line(".youtube.com", FUTURE, "SID", "abc")
         );
-        assert_eq!(
-            parse_cookies_header(&text, NOW).as_deref(),
-            Some("SID=abc")
-        );
+        assert_eq!(parse_cookies_header(&text, NOW).as_deref(), Some("SID=abc"));
     }
 
     #[test]

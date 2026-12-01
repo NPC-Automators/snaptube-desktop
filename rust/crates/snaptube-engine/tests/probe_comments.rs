@@ -51,7 +51,10 @@ fn ffmpeg_info_parses_duration_and_bitrate() {
 fn ffmpeg_info_parses_container_and_file_path() {
     let info = parse_ffmpeg_info(FFMPEG_MP4_STDERR);
     assert_eq!(info.container, "mov,mp4,m4a,3gp,3g2,mj2");
-    assert_eq!(info.file_path, "/home/user/Downloads/Integration Sample.mp4");
+    assert_eq!(
+        info.file_path,
+        "/home/user/Downloads/Integration Sample.mp4"
+    );
     // The pure parser cannot know the on-disk size; probe_file fills it.
     assert_eq!(info.size_bytes, 0);
 }

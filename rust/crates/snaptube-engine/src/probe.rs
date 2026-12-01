@@ -478,10 +478,9 @@ At least one output file must be specified
         assert_eq!(stereo.sample_rate_hz, Some(48000));
         assert_eq!(stereo.channels, Some(2));
 
-        let surround = parse_audio_stream(
-            "  Stream #0:1(eng): Audio: opus, 48000 Hz, 5.1, fltp (default)",
-        )
-        .expect("audio stream should parse");
+        let surround =
+            parse_audio_stream("  Stream #0:1(eng): Audio: opus, 48000 Hz, 5.1, fltp (default)")
+                .expect("audio stream should parse");
         assert_eq!(surround.codec, "opus");
         assert_eq!(surround.channels, Some(6));
 
@@ -514,7 +513,10 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'v.mp4':
             parse_duration_line("Duration: 01:02:03.50, start: 0.000000, bitrate: 2543 kb/s"),
             (Some(3723.5), Some(2543))
         );
-        assert_eq!(parse_duration_line("Duration: N/A, bitrate: N/A"), (None, None));
+        assert_eq!(
+            parse_duration_line("Duration: N/A, bitrate: N/A"),
+            (None, None)
+        );
         assert_eq!(
             parse_duration_line("Duration: 00:00:16.04, start: 0.000000, bitrate: 812 kb/s"),
             (Some(16.04), Some(812))

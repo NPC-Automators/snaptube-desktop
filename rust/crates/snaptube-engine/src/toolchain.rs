@@ -80,11 +80,7 @@ pub fn locate() -> ToolPaths {
         is_windows,
     ));
 
-    ToolPaths {
-        ytdlp,
-        ffmpeg,
-        uv,
-    }
+    ToolPaths { ytdlp, ffmpeg, uv }
 }
 
 /// Build the command used to run yt-dlp from located tool paths.
@@ -102,11 +98,7 @@ pub fn ytdlp_command(paths: &ToolPaths) -> Option<CommandSpec> {
     if let Some(uv) = &paths.uv {
         return Some(CommandSpec {
             program: uv.clone(),
-            prefix_args: vec![
-                "tool".to_string(),
-                "run".to_string(),
-                "yt-dlp".to_string(),
-            ],
+            prefix_args: vec!["tool".to_string(), "run".to_string(), "yt-dlp".to_string()],
         });
     }
     None
@@ -280,11 +272,10 @@ fn is_executable_file(path: &Path) -> bool {
 }
 
 /// First candidate accepted by `predicate`, preserving search order.
-fn first_match(
-    candidates: Vec<PathBuf>,
-    predicate: impl Fn(&Path) -> bool,
-) -> Option<PathBuf> {
-    candidates.into_iter().find(|candidate| predicate(candidate))
+fn first_match(candidates: Vec<PathBuf>, predicate: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    candidates
+        .into_iter()
+        .find(|candidate| predicate(candidate))
 }
 
 /// First candidate that is an executable file.
@@ -341,7 +332,10 @@ mod tests {
 
     #[test]
     fn ytdlp_command_is_none_without_ytdlp_or_uv() {
-        assert_eq!(ytdlp_command(&paths(None, Some("/usr/bin/ffmpeg"), None)), None);
+        assert_eq!(
+            ytdlp_command(&paths(None, Some("/usr/bin/ffmpeg"), None)),
+            None
+        );
         assert_eq!(ytdlp_command(&ToolPaths::default()), None);
     }
 
@@ -379,18 +373,18 @@ mod tests {
     fn windows_ytdlp_candidates_include_scoop_and_winget() {
         let home = Path::new(r"C:\Users\u");
         let local_app_data = Path::new(r"C:\Users\u\AppData\Local");
-        let candidates = ytdlp_candidates(
-            None,
-            Some(home),
-            None,
-            Some(local_app_data),
-            true,
-        );
+        let candidates = ytdlp_candidates(None, Some(home), None, Some(local_app_data), true);
         assert_eq!(
             candidates,
             vec![
-                PathBuf::from(r"C:\Users\u").join(".local").join("bin").join("yt-dlp.exe"),
-                PathBuf::from(r"C:\Users\u").join("scoop").join("shims").join("yt-dlp.exe"),
+                PathBuf::from(r"C:\Users\u")
+                    .join(".local")
+                    .join("bin")
+                    .join("yt-dlp.exe"),
+                PathBuf::from(r"C:\Users\u")
+                    .join("scoop")
+                    .join("shims")
+                    .join("yt-dlp.exe"),
                 PathBuf::from(r"C:\Users\u\AppData\Local")
                     .join("Microsoft")
                     .join("WinGet")
@@ -455,10 +449,7 @@ mod tests {
 
     #[test]
     fn resolve_in_dirs_finds_executable_file() {
-        let dir = env::temp_dir().join(format!(
-            "snaptube-toolchain-test-{}",
-            std::process::id()
-        ));
+        let dir = env::temp_dir().join(format!("snaptube-toolchain-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create temp dir");
         let tool = dir.join(exe_name("yt-dlp", cfg!(target_os = "windows")));
         std::fs::write(&tool, b"#!/bin/sh\n").expect("write fake tool");

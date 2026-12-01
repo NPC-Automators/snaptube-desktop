@@ -204,8 +204,16 @@ fn download_args_include_cookies_and_subtitle_flags_only_when_given() {
         None,
         &[],
     );
-    for flag in ["--cookies", "--write-subs", "--write-auto-subs", "--sub-langs"] {
-        assert!(!has_flag(&without, flag), "unexpected {flag} in {without:?}");
+    for flag in [
+        "--cookies",
+        "--write-subs",
+        "--write-auto-subs",
+        "--sub-langs",
+    ] {
+        assert!(
+            !has_flag(&without, flag),
+            "unexpected {flag} in {without:?}"
+        );
     }
 }
 
@@ -219,7 +227,10 @@ fn search_args_build_flat_ytsearch_target() {
     assert!(has_flag(&args, "--flat-playlist"));
     assert!(has_flag(&args, "--dump-single-json"));
     assert!(has_flag(&args, "--no-warnings"));
-    assert_eq!(args.last().map(String::as_str), Some("ytsearch20:lofi beats"));
+    assert_eq!(
+        args.last().map(String::as_str),
+        Some("ytsearch20:lofi beats")
+    );
     assert_no_shell_tokens(&args);
 }
 
@@ -253,12 +264,23 @@ fn hostile_url_stays_one_verbatim_final_argument() {
     let hostile = "https://example.com/watch?v=1&x=2;rm -rf /|cat /etc/passwd`id`$(whoami)";
     let benign_len = extract_args("https://example.com/watch?v=1").len();
     let args = extract_args(hostile);
-    assert_eq!(args.len(), benign_len, "hostile URL changed argv shape: {args:?}");
+    assert_eq!(
+        args.len(),
+        benign_len,
+        "hostile URL changed argv shape: {args:?}"
+    );
     assert_eq!(args.last().map(String::as_str), Some(hostile));
     assert_eq!(args.iter().filter(|a| a.contains("rm -rf")).count(), 1);
     assert_no_shell_tokens(&args);
 
-    let dl = download_args(hostile, PresetKind::Fast360, 192, "/tmp/%(title)s.%(ext)s", None, &[]);
+    let dl = download_args(
+        hostile,
+        PresetKind::Fast360,
+        192,
+        "/tmp/%(title)s.%(ext)s",
+        None,
+        &[],
+    );
     assert_eq!(dl.last().map(String::as_str), Some(hostile));
     assert_no_shell_tokens(&dl);
 }
@@ -399,7 +421,11 @@ fn extract_json_minimal_video_fixture() {
 #[test]
 fn extract_json_minimal_fixture_formats_drop_storyboard() {
     let result = parse_extract_json(MINIMAL_VIDEO_JSON).expect("fixture should parse");
-    let ids: Vec<&str> = result.formats.iter().map(|f| f.format_id.as_str()).collect();
+    let ids: Vec<&str> = result
+        .formats
+        .iter()
+        .map(|f| f.format_id.as_str())
+        .collect();
     assert_eq!(ids, vec!["18", "140"]);
     let muxed = &result.formats[0];
     assert_eq!(muxed.ext, "mp4");

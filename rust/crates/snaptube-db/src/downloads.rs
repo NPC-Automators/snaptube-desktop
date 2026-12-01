@@ -145,24 +145,18 @@ pub fn update_job(conn: &Connection, job: &DownloadJob) -> DbResult<()> {
 
 /// Fetch one job by id. Returns [`DbError::NotFound`] when absent.
 pub fn get_job(conn: &Connection, id: &str) -> DbResult<DownloadJob> {
-    let mut stmt =
-        conn.prepare(&format!("SELECT {COLUMNS} FROM downloads WHERE id = ?1"))?;
+    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM downloads WHERE id = ?1"))?;
     let job = stmt
         .query_row(params![id], collect_job)
         .map_err(|err| match err {
-            rusqlite::Error::QueryReturnedNoRows => {
-                DbError::NotFound(id.to_string())
-            }
+            rusqlite::Error::QueryReturnedNoRows => DbError::NotFound(id.to_string()),
             other => DbError::Sql(other),
         })?;
     Ok(job)
 }
 
 /// List jobs, newest first, optionally filtered to one status.
-pub fn list_jobs(
-    conn: &Connection,
-    status: Option<DownloadStatus>,
-) -> DbResult<Vec<DownloadJob>> {
+pub fn list_jobs(conn: &Connection, status: Option<DownloadStatus>) -> DbResult<Vec<DownloadJob>> {
     match status {
         Some(status) => {
             let mut stmt = conn.prepare(&format!(
@@ -388,10 +382,9 @@ mod tests {
 
         let remaining = list_jobs(&conn, None).unwrap();
         assert_eq!(remaining.len(), 2);
-        assert!(remaining.iter().all(|j| matches!(
-            j.status,
-            DownloadStatus::Queued | DownloadStatus::Paused
-        )));
+        assert!(remaining
+            .iter()
+            .all(|j| matches!(j.status, DownloadStatus::Queued | DownloadStatus::Paused)));
 
         // Clearing again is a no-op.
         assert_eq!(clear_finished(&conn).unwrap(), 0);

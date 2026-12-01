@@ -530,8 +530,7 @@ mod tests {
 
     #[test]
     fn cookies_request_defaults_set_as_default_to_true() {
-        let req: CookiesRequest =
-            serde_json::from_str(r#"{"cookiesText":"cookies"}"#).unwrap();
+        let req: CookiesRequest = serde_json::from_str(r#"{"cookiesText":"cookies"}"#).unwrap();
         assert_eq!(req.cookies_text, "cookies");
         assert!(req.set_as_default);
         assert!(CookiesRequest::default().set_as_default);

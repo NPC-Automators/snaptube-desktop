@@ -56,14 +56,11 @@ pub fn create_playlist(conn: &Connection, playlist: &Playlist) -> DbResult<()> {
 
 /// Fetch one playlist by id. Returns [`DbError::NotFound`] when absent.
 pub fn get_playlist(conn: &Connection, id: &str) -> DbResult<Playlist> {
-    let mut stmt =
-        conn.prepare(&format!("SELECT {COLUMNS} FROM playlists WHERE id = ?1"))?;
+    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM playlists WHERE id = ?1"))?;
     let playlist = stmt
         .query_row(params![id], playlist_from_row)
         .map_err(|err| match err {
-            rusqlite::Error::QueryReturnedNoRows => {
-                DbError::NotFound(id.to_string())
-            }
+            rusqlite::Error::QueryReturnedNoRows => DbError::NotFound(id.to_string()),
             other => DbError::Sql(other),
         })?;
     Ok(playlist)

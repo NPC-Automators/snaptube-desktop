@@ -1,12 +1,10 @@
 //! Site catalog: the Rust port of `data/SiteCatalog.kt`
 //! (`SiteCatalog.featuredPlatforms`).
 //!
-//! The Kotlin catalog lists 20 entries. Fifteen of them map one-to-one
-//! onto a [`Platform`] variant; the remaining five — OK.ru, Rumble,
-//! SnackVideo, Audiomack and Kick — have no dedicated variant in the
-//! contract's `Platform` enum, so URLs for them are handled as
-//! [`Platform::Generic`] (exactly as yt-dlp treats them: supported, but
-//! with no platform-specific behaviour). Conversely, `Platform` has two
+//! The Kotlin catalog lists 20 entries, and since Wave 2 every one of
+//! them maps one-to-one onto a [`Platform`] variant (Wave 1 left OK.ru,
+//! Rumble, SnackVideo, Audiomack and Kick unmapped; they now have
+//! dedicated variants in `site.rs`). Conversely, `Platform` has two
 //! variants the Kotlin catalog does not list — Snapchat and Tumblr —
 //! plus `Generic` itself; they are included here (after the Kotlin
 //! entries) so that [`catalog`] holds exactly one definition per
@@ -17,7 +15,7 @@
 //!   LinkedIn keeps its Kotlin title `"LinkedIn Video"`).
 //! - `base_url` is the Kotlin `url`.
 //! - `audio_focused` is true for the Kotlin `category == "Music"`
-//!   entries that map to a platform: SoundCloud, Bandcamp and Mixcloud.
+//!   entries: SoundCloud, Bandcamp, Mixcloud and Audiomack.
 //! - `supports_search` is true only where yt-dlp offers a native search
 //!   extractor for the site: YouTube (`ytsearch`) and SoundCloud
 //!   (`scsearch`). Every other site is reached by URL only.
@@ -141,8 +139,8 @@ fn definitions() -> Vec<SiteDefinition> {
             false,
             false,
         ),
-        // Kotlin order here is OK.ru (no Platform variant -> Generic),
-        // then Bandcamp.
+        // SiteEntry(id="okru", title="OK.ru", category="Video")
+        def(Platform::OkRu, "OK.ru", "https://ok.ru/video", false, false),
         // SiteEntry(id="bandcamp", category="Music")
         def(
             Platform::Bandcamp,
@@ -151,7 +149,14 @@ fn definitions() -> Vec<SiteDefinition> {
             false,
             true,
         ),
-        // Kotlin order here is Rumble (Generic), then Mixcloud.
+        // SiteEntry(id="rumble", category="Video")
+        def(
+            Platform::Rumble,
+            "Rumble",
+            "https://rumble.com/",
+            false,
+            false,
+        ),
         // SiteEntry(id="mixcloud", category="Music")
         def(
             Platform::Mixcloud,
@@ -160,9 +165,24 @@ fn definitions() -> Vec<SiteDefinition> {
             false,
             true,
         ),
-        // Kotlin order here is SnackVideo (Generic, "Short Video"),
-        // Audiomack (Generic, "Music") and Kick (Generic, "Live"),
-        // then LinkedIn.
+        // SiteEntry(id="snackvideo", category="Short Video")
+        def(
+            Platform::SnackVideo,
+            "SnackVideo",
+            "https://www.snackvideo.com/",
+            false,
+            false,
+        ),
+        // SiteEntry(id="audiomack", category="Music")
+        def(
+            Platform::Audiomack,
+            "Audiomack",
+            "https://audiomack.com/",
+            false,
+            true,
+        ),
+        // SiteEntry(id="kick", category="Live")
+        def(Platform::Kick, "Kick", "https://kick.com/", false, false),
         // SiteEntry(id="linkedin", title="LinkedIn Video", category="Social")
         def(
             Platform::LinkedIn,
@@ -186,10 +206,9 @@ fn definitions() -> Vec<SiteDefinition> {
             false,
             false,
         ),
-        // Fallback for every other site (including the Kotlin entries
-        // OK.ru, Rumble, SnackVideo, Audiomack and Kick). The Kotlin
-        // fallback display title is "Web Media"; there is no single
-        // home page, so `base_url` is empty.
+        // Fallback for every other site. The Kotlin fallback display
+        // title is "Web Media"; there is no single home page, so
+        // `base_url` is empty.
         def(Platform::Generic, "Generic", "", false, false),
     ]
 }
@@ -250,6 +269,11 @@ mod tests {
             Platform::Tumblr,
             Platform::Mixcloud,
             Platform::Bandcamp,
+            Platform::OkRu,
+            Platform::Rumble,
+            Platform::SnackVideo,
+            Platform::Audiomack,
+            Platform::Kick,
             Platform::Generic,
         ]
     }
@@ -302,6 +326,27 @@ mod tests {
         let linkedin = site_for(Platform::LinkedIn);
         assert_eq!(linkedin.name, "LinkedIn Video");
         assert_eq!(linkedin.base_url, "https://www.linkedin.com/");
+
+        // Wave-2 brands: names and URLs from the Kotlin entries.
+        let okru = site_for(Platform::OkRu);
+        assert_eq!(okru.name, "OK.ru");
+        assert_eq!(okru.base_url, "https://ok.ru/video");
+
+        let rumble = site_for(Platform::Rumble);
+        assert_eq!(rumble.name, "Rumble");
+        assert_eq!(rumble.base_url, "https://rumble.com/");
+
+        let snack = site_for(Platform::SnackVideo);
+        assert_eq!(snack.name, "SnackVideo");
+        assert_eq!(snack.base_url, "https://www.snackvideo.com/");
+
+        let audiomack = site_for(Platform::Audiomack);
+        assert_eq!(audiomack.name, "Audiomack");
+        assert_eq!(audiomack.base_url, "https://audiomack.com/");
+
+        let kick = site_for(Platform::Kick);
+        assert_eq!(kick.name, "Kick");
+        assert_eq!(kick.base_url, "https://kick.com/");
     }
 
     #[test]
@@ -324,12 +369,13 @@ mod tests {
         assert!(site_for(Platform::SoundCloud).audio_focused);
         assert!(site_for(Platform::Bandcamp).audio_focused);
         assert!(site_for(Platform::Mixcloud).audio_focused);
+        assert!(site_for(Platform::Audiomack).audio_focused);
         assert!(!site_for(Platform::YouTube).audio_focused);
         assert!(!site_for(Platform::TikTok).audio_focused);
         assert!(!site_for(Platform::Generic).audio_focused);
-        // Exactly the three mapped Music-category platforms.
+        // Exactly the four Music-category platforms.
         let count = catalog().iter().filter(|s| s.audio_focused).count();
-        assert_eq!(count, 3);
+        assert_eq!(count, 4);
     }
 
     #[test]

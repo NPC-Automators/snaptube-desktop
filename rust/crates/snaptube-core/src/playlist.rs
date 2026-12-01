@@ -288,11 +288,7 @@ mod tests {
             "Tracker",
             "https://www.googlesyndication.com/pagead/js/adsbygoogle.js",
         );
-        let syndication_sub = item(
-            "ad3",
-            "Ad",
-            "https://ads.doubleclick.net/ddm/trackimp",
-        );
+        let syndication_sub = item("ad3", "Ad", "https://ads.doubleclick.net/ddm/trackimp");
         let flat = flatten_entries(vec![video("a"), ad, tracker, syndication_sub, video("b")]);
         assert_eq!(ids(&flat), vec!["a", "b"]);
     }

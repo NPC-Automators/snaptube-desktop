@@ -23,8 +23,8 @@ use snaptube_core::presets::PresetKind;
 use snaptube_core::site::Platform;
 use snaptube_core::ui_model::{
     DownloadSubTab, LargeFileItem, MainTab, MediaProbeInfo, PlayLibraryFilter, PlaySortOrder,
-    PlaySubTab, PlayerSession, SearchDurationFilter, SearchFilter, SearchSortOrder,
-    SettingsScreen, SniffedMediaLink, ThemeMode, VideoComment,
+    PlaySubTab, PlayerSession, SearchDurationFilter, SearchFilter, SearchSortOrder, SettingsScreen,
+    SniffedMediaLink, ThemeMode, VideoComment,
 };
 
 // ---------------------------------------------------------------------------
@@ -75,8 +75,16 @@ fn search_enums_round_trip() {
     assert_enum_round_trip!(SearchFilter, SearchFilter::Playlists, "\"playlists\"");
 
     assert_enum_round_trip!(SearchDurationFilter, SearchDurationFilter::Any, "\"any\"");
-    assert_enum_round_trip!(SearchDurationFilter, SearchDurationFilter::Short, "\"short\"");
-    assert_enum_round_trip!(SearchDurationFilter, SearchDurationFilter::Medium, "\"medium\"");
+    assert_enum_round_trip!(
+        SearchDurationFilter,
+        SearchDurationFilter::Short,
+        "\"short\""
+    );
+    assert_enum_round_trip!(
+        SearchDurationFilter,
+        SearchDurationFilter::Medium,
+        "\"medium\""
+    );
     assert_enum_round_trip!(SearchDurationFilter, SearchDurationFilter::Long, "\"long\"");
 
     assert_enum_round_trip!(SearchSortOrder, SearchSortOrder::Relevance, "\"relevance\"");
@@ -92,7 +100,11 @@ fn play_enums_round_trip() {
     assert_enum_round_trip!(PlayLibraryFilter, PlayLibraryFilter::All, "\"all\"");
     assert_enum_round_trip!(PlayLibraryFilter, PlayLibraryFilter::Video, "\"video\"");
     assert_enum_round_trip!(PlayLibraryFilter, PlayLibraryFilter::Music, "\"music\"");
-    assert_enum_round_trip!(PlayLibraryFilter, PlayLibraryFilter::Captions, "\"captions\"");
+    assert_enum_round_trip!(
+        PlayLibraryFilter,
+        PlayLibraryFilter::Captions,
+        "\"captions\""
+    );
 
     assert_enum_round_trip!(PlaySortOrder, PlaySortOrder::Newest, "\"newest\"");
     assert_enum_round_trip!(PlaySortOrder, PlaySortOrder::Oldest, "\"oldest\"");
@@ -247,7 +259,10 @@ fn player_session_serializes_camel_case_field_names() {
     assert_eq!(obj["title"], "Sample Video");
     assert_eq!(obj["author"], "Sample Channel");
     assert_eq!(obj["mediaUrl"], "https://example.com/media.mp4");
-    assert_eq!(obj["sourcePageUrl"], "https://www.youtube.com/watch?v=abc123");
+    assert_eq!(
+        obj["sourcePageUrl"],
+        "https://www.youtube.com/watch?v=abc123"
+    );
     assert_eq!(
         obj["thumbnailUrl"],
         "https://i.ytimg.com/vi/abc123/hqdefault.jpg"
@@ -289,10 +304,9 @@ fn player_session_round_trips_and_reads_camel_case_json() {
 
     // The exact wire shape the frontend sends must deserialize, with
     // the defaulted fields filled in when omitted.
-    let minimal: PlayerSession = serde_json::from_str(
-        r#"{"title":"T","author":"A","mediaUrl":"m","sourcePageUrl":"p"}"#,
-    )
-    .unwrap();
+    let minimal: PlayerSession =
+        serde_json::from_str(r#"{"title":"T","author":"A","mediaUrl":"m","sourcePageUrl":"p"}"#)
+            .unwrap();
     assert_eq!(minimal.media_url, "m");
     assert_eq!(minimal.source_page_url, "p");
     assert_eq!(minimal.view_count, 0);
@@ -328,8 +342,7 @@ fn video_comment_serializes_camel_case_field_names() {
     assert_eq!(back, comment);
 
     // yt-dlp comment JSON without like/time text still parses.
-    let sparse: VideoComment =
-        serde_json::from_str(r#"{"author":"@a","text":"hi"}"#).unwrap();
+    let sparse: VideoComment = serde_json::from_str(r#"{"author":"@a","text":"hi"}"#).unwrap();
     assert_eq!(sparse.likes_text, "");
     assert_eq!(sparse.time_text, "");
 }
@@ -391,7 +404,10 @@ fn sniffed_media_link_and_large_file_item_round_trip() {
         label: "movie.mp4 (1080p)".to_string(),
     };
     let text = serde_json::to_string(&link).unwrap();
-    assert_eq!(serde_json::from_str::<SniffedMediaLink>(&text).unwrap(), link);
+    assert_eq!(
+        serde_json::from_str::<SniffedMediaLink>(&text).unwrap(),
+        link
+    );
 
     let item = LargeFileItem {
         path: "/downloads/big.iso".to_string(),

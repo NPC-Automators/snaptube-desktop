@@ -287,10 +287,7 @@ mod tests {
         let cues = parse_vtt(vtt).unwrap();
         assert_eq!(
             cues,
-            vec![
-                cue(1.0, 4.5, "Hello world"),
-                cue(5.0, 8.25, "Second line"),
-            ]
+            vec![cue(1.0, 4.5, "Hello world"), cue(5.0, 8.25, "Second line"),]
         );
     }
 
@@ -409,10 +406,7 @@ mod tests {
         let cues = parse_srt(srt).unwrap();
         assert_eq!(
             cues,
-            vec![
-                cue(1.0, 4.5, "Hello world"),
-                cue(5.0, 8.25, "Second line"),
-            ]
+            vec![cue(1.0, 4.5, "Hello world"), cue(5.0, 8.25, "Second line"),]
         );
     }
 
@@ -420,7 +414,10 @@ mod tests {
     fn srt_without_sequence_numbers_and_with_crlf() {
         let srt = "00:00:00,500 --> 00:00:01,000\r\nNo numbers\r\n\r\n00:00:02,000 --> 00:00:03,000\r\nNext\r\n";
         let cues = parse_srt(srt).unwrap();
-        assert_eq!(cues, vec![cue(0.5, 1.0, "No numbers"), cue(2.0, 3.0, "Next")]);
+        assert_eq!(
+            cues,
+            vec![cue(0.5, 1.0, "No numbers"), cue(2.0, 3.0, "Next")]
+        );
     }
 
     #[test]
@@ -493,10 +490,7 @@ mod tests {
     fn serialise_clamps_negative_and_handles_long_hours() {
         let cues = vec![cue(-3.0, 360_000.0 + 61.0, "x")];
         let vtt = to_vtt(&cues);
-        assert!(
-            vtt.contains("00:00:00.000 --> 100:01:01.000"),
-            "got: {vtt}"
-        );
+        assert!(vtt.contains("00:00:00.000 --> 100:01:01.000"), "got: {vtt}");
     }
 
     // ---------- conversions / round trips ----------

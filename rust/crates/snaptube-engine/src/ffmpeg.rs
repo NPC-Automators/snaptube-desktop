@@ -221,10 +221,8 @@ mod tests {
 
     #[test]
     fn embed_thumbnail_args_maps_audio_and_cover_to_tmp_output() {
-        let args = embed_thumbnail_args(
-            Path::new("/music/song.mp3"),
-            Path::new("/music/cover.jpg"),
-        );
+        let args =
+            embed_thumbnail_args(Path::new("/music/song.mp3"), Path::new("/music/cover.jpg"));
         assert_eq!(
             args,
             strings(&[

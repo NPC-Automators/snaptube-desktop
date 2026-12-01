@@ -159,11 +159,7 @@ impl DownloadManager {
     /// job left in `Running` state (the process died mid-download) is
     /// normalised to `Paused` and persisted, matching the Kotlin
     /// startup behaviour — it can be resumed explicitly.
-    pub fn new(
-        db_path: &Path,
-        tools: ToolPaths,
-        settings: AppSettings,
-    ) -> EngineResult<Self> {
+    pub fn new(db_path: &Path, tools: ToolPaths, settings: AppSettings) -> EngineResult<Self> {
         let conn = snaptube_db::conn::open_db(db_path)?;
 
         let mut jobs: HashMap<String, DownloadJob> = HashMap::new();
@@ -178,9 +174,7 @@ impl DownloadManager {
             jobs.insert(job.id.clone(), job);
         }
 
-        let semaphore = Arc::new(Semaphore::new(clamp_concurrency(
-            settings.concurrent_limit,
-        )));
+        let semaphore = Arc::new(Semaphore::new(clamp_concurrency(settings.concurrent_limit)));
         let (events, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
 
         Ok(Self {
@@ -227,9 +221,9 @@ impl DownloadManager {
         let mut job = self.require_job(id)?;
         self.abort_runner(id);
         match job.status {
-            DownloadStatus::Completed
-            | DownloadStatus::Failed
-            | DownloadStatus::Cancelled => Ok(()),
+            DownloadStatus::Completed | DownloadStatus::Failed | DownloadStatus::Cancelled => {
+                Ok(())
+            }
             _ => {
                 job.status = DownloadStatus::Paused;
                 job.speed_bps = None;
@@ -277,9 +271,7 @@ impl DownloadManager {
     pub fn cancel(&self, id: &str) -> EngineResult<()> {
         let mut job = self.require_job(id)?;
         self.abort_runner(id);
-        if job.status == DownloadStatus::Completed
-            || job.status == DownloadStatus::Cancelled
-        {
+        if job.status == DownloadStatus::Completed || job.status == DownloadStatus::Cancelled {
             return Ok(());
         }
         job.status = DownloadStatus::Cancelled;
@@ -325,8 +317,7 @@ impl DownloadManager {
 
     /// Fetch a job by id or fail with [`EngineError::NotFound`].
     fn require_job(&self, id: &str) -> EngineResult<DownloadJob> {
-        find_job(&self.inner, id)
-            .ok_or_else(|| EngineError::NotFound(id.to_string()))
+        find_job(&self.inner, id).ok_or_else(|| EngineError::NotFound(id.to_string()))
     }
 
     /// Abort the live runner for `id`, if any.
@@ -430,9 +421,7 @@ async fn run_job(inner: Arc<Inner>, id: String) {
     let Some(mut latest) = find_job(&inner, &id) else {
         return;
     };
-    if latest.status == DownloadStatus::Paused
-        || latest.status == DownloadStatus::Cancelled
-    {
+    if latest.status == DownloadStatus::Paused || latest.status == DownloadStatus::Cancelled {
         return;
     }
 
@@ -616,13 +605,10 @@ mod tests {
         assert_eq!(jobs[0].id, "queued-1");
 
         // Subscribers observe at least the initial queue activity.
-        let first = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            receiver.recv(),
-        )
-        .await
-        .expect("an event should arrive promptly")
-        .expect("the broadcast channel should be open");
+        let first = tokio::time::timeout(std::time::Duration::from_secs(5), receiver.recv())
+            .await
+            .expect("an event should arrive promptly")
+            .expect("the broadcast channel should be open");
         assert!(matches!(
             first,
             EngineEvent::JobUpdated(_) | EngineEvent::QueueChanged
@@ -641,7 +627,9 @@ mod tests {
 
         // Cancelling a known job always succeeds and is idempotent.
         manager.cancel("settle-1").expect("cancel should succeed");
-        manager.cancel("settle-1").expect("second cancel is a no-op");
+        manager
+            .cancel("settle-1")
+            .expect("second cancel is a no-op");
 
         let jobs = manager.list();
         assert_eq!(jobs.len(), 1);

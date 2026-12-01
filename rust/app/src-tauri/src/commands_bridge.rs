@@ -248,7 +248,11 @@ fn target_info(step: &InstallStep, home: &Path) -> BrowserTargetInfo {
 /// 127.0.0.1:`port` succeeds within [`BRIDGE_PROBE_TIMEOUT`].
 async fn probe_bridge(port: u16) -> bool {
     matches!(
-        timeout(BRIDGE_PROBE_TIMEOUT, TcpStream::connect(("127.0.0.1", port))).await,
+        timeout(
+            BRIDGE_PROBE_TIMEOUT,
+            TcpStream::connect(("127.0.0.1", port))
+        )
+        .await,
         Ok(Ok(_))
     )
 }
@@ -301,7 +305,8 @@ pub async fn supported_browsers() -> Result<Vec<BrowserTargetInfo>, String> {
 #[tauri::command]
 pub async fn install_extension(browser: String) -> Result<InstallStep, String> {
     let browser = parse_browser(&browser)?;
-    let home = home_dir().ok_or_else(|| "could not determine the user home directory".to_string())?;
+    let home =
+        home_dir().ok_or_else(|| "could not determine the user home directory".to_string())?;
 
     let step = install_plan(&[browser])
         .into_iter()
@@ -420,8 +425,9 @@ mod tests {
     #[test]
     fn config_dir_is_parent_of_native_messaging_hosts_dir() {
         let home = Path::new("/home/u");
-        let manifest =
-            Path::new("/home/u/.config/google-chrome/NativeMessagingHosts/com.snaptube.desktop.json");
+        let manifest = Path::new(
+            "/home/u/.config/google-chrome/NativeMessagingHosts/com.snaptube.desktop.json",
+        );
         if cfg!(target_os = "windows") {
             // Windows uses the Kotlin AppData config bases instead.
             assert_eq!(

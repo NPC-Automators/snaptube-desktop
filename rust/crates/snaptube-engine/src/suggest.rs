@@ -145,10 +145,7 @@ mod tests {
     #[test]
     fn preserves_unicode_and_whitespace_in_suggestions() {
         let body = "[\"বাংলা গান\",[\"বাংলা গান নতুন\",\"  padded  \"]]";
-        assert_eq!(
-            parse_suggestions(body),
-            vec!["বাংলা গান নতুন", "  padded  "]
-        );
+        assert_eq!(parse_suggestions(body), vec!["বাংলা গান নতুন", "  padded  "]);
     }
 
     #[tokio::test]

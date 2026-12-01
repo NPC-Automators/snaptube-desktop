@@ -195,7 +195,10 @@ pub async fn list_downloads(
     let jobs = state.manager.list();
     Ok(match filter {
         None => jobs,
-        Some(wanted) => jobs.into_iter().filter(|job| job.status == wanted).collect(),
+        Some(wanted) => jobs
+            .into_iter()
+            .filter(|job| job.status == wanted)
+            .collect(),
     })
 }
 

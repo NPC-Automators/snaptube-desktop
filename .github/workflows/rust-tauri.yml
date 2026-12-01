@@ -61,6 +61,52 @@ jobs:
         working-directory: rust
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+  bundle:
+    name: Linux installers (deb, rpm, AppImage)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libgtk-3-dev \
+            rpm \
+            libfuse2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build installers with Tauri CLI
+        working-directory: rust/app/src-tauri
+        env:
+          # linuxdeploy ships as an AppImage; runners have no FUSE.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          npm install --no-save @tauri-apps/cli@^2
+          npx tauri build --bundles deb,rpm,appimage
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: snaptube-linux-installers
+          path: |
+            rust/target/release/bundle/deb/*.deb
+            rust/target/release/bundle/rpm/*.rpm
+            rust/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
   frontend-check:
     name: Frontend JS syntax check
     runs-on: ubuntu-latest

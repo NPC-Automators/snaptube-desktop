@@ -379,7 +379,10 @@ mod tests {
 
     #[test]
     fn title_falls_back_to_host_without_path() {
-        assert_eq!(human_title_from_url("https://www.soundcloud.com/"), "Soundcloud");
+        assert_eq!(
+            human_title_from_url("https://www.soundcloud.com/"),
+            "Soundcloud"
+        );
         assert_eq!(human_title_from_url("https://vimeo.com"), "Vimeo");
     }
 
@@ -399,7 +402,10 @@ mod tests {
 
     #[test]
     fn title_handles_dotfile_and_multi_dot_names() {
-        assert_eq!(human_title_from_url("https://example.com/.hidden-file"), "Hidden File");
+        assert_eq!(
+            human_title_from_url("https://example.com/.hidden-file"),
+            "Hidden File"
+        );
         assert_eq!(
             human_title_from_url("https://example.com/archive.backup.tar.gz"),
             "Archive Backup Tar"

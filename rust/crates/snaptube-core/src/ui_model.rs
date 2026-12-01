@@ -714,7 +714,10 @@ mod tests {
             json["sourcePageUrl"],
             "https://www.youtube.com/watch?v=abc123"
         );
-        assert_eq!(json["thumbnailUrl"], "https://i.ytimg.com/vi/abc123/hqdefault.jpg");
+        assert_eq!(
+            json["thumbnailUrl"],
+            "https://i.ytimg.com/vi/abc123/hqdefault.jpg"
+        );
         assert_eq!(json["viewCount"], 1_234_567);
         assert_eq!(json["durationSec"], 212);
         assert_eq!(json["isAudioOnly"], false);
@@ -774,8 +777,7 @@ mod tests {
 
     #[test]
     fn video_comment_defaults_fill_omitted_fields() {
-        let comment: VideoComment =
-            serde_json::from_str(r#"{"author":"@a","text":"hi"}"#).unwrap();
+        let comment: VideoComment = serde_json::from_str(r#"{"author":"@a","text":"hi"}"#).unwrap();
         assert_eq!(comment.likes_text, "");
         assert_eq!(comment.time_text, "");
     }

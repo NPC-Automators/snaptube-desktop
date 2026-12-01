@@ -5,11 +5,11 @@
 
 pub mod detect;
 pub mod error;
-pub mod ids;
 pub mod feed_model;
 pub mod filename;
 pub mod format_utils;
 pub mod id3;
+pub mod ids;
 pub mod lang;
 pub mod model;
 pub mod playlist;

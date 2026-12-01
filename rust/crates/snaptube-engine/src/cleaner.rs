@@ -168,9 +168,8 @@ pub fn clean(junk: &[PathBuf], trash_dir: &Path) -> EngineResult<u64> {
             continue;
         };
         let destination = free_trash_destination(trash_dir, file_name);
-        let moved = fs::rename(source, &destination).or_else(|_| {
-            fs::copy(source, &destination).and_then(|_| fs::remove_file(source))
-        });
+        let moved = fs::rename(source, &destination)
+            .or_else(|_| fs::copy(source, &destination).and_then(|_| fs::remove_file(source)));
         if moved.is_ok() {
             freed = freed.saturating_add(metadata.len());
         } else {
@@ -226,20 +225,17 @@ mod tests {
 
         let result = scan(&dir, 1024);
 
-        assert_eq!(
-            result.junk_files,
-            {
-                let mut expected = vec![
-                    part.clone(),
-                    ytdl.clone(),
-                    tmp.clone(),
-                    temp.clone(),
-                    empty.clone(),
-                ];
-                expected.sort();
-                expected
-            }
-        );
+        assert_eq!(result.junk_files, {
+            let mut expected = vec![
+                part.clone(),
+                ytdl.clone(),
+                tmp.clone(),
+                temp.clone(),
+                empty.clone(),
+            ];
+            expected.sort();
+            expected
+        });
         assert!(!result.junk_files.contains(&keep));
         assert_eq!(
             result.cache_bytes,
@@ -401,8 +397,7 @@ mod tests {
         let first = write_file(&dir, "one/same.part", b"first");
         let second = write_file(&dir, "two/same.part", b"second!");
 
-        let freed =
-            clean(&[first, second], &trash).expect("clean with collisions succeeds");
+        let freed = clean(&[first, second], &trash).expect("clean with collisions succeeds");
 
         assert_eq!(freed, 5 + 7);
         assert_eq!(

@@ -116,8 +116,8 @@ fn validate_tag_and_parse_frames(tag: &[u8]) -> Vec<ParsedFrame> {
                 .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()),
             "frame id must be ASCII A-Z0-9: {id_bytes:?}"
         );
-        let size = u32::from_be_bytes([tag[pos + 4], tag[pos + 5], tag[pos + 6], tag[pos + 7]])
-            as usize;
+        let size =
+            u32::from_be_bytes([tag[pos + 4], tag[pos + 5], tag[pos + 6], tag[pos + 7]]) as usize;
         assert_eq!(&tag[pos + 8..pos + 10], &[0, 0], "frame flags must be 0");
         let body_start = pos + 10;
         assert!(body_start + size <= tag.len(), "frame body overruns tag");
@@ -331,7 +331,10 @@ fn vtt_srt_vtt_full_roundtrip_preserves_cues() {
         vtt.contains("00:00:01.000 --> 00:00:04.500"),
         "VTT timestamps use '.' milliseconds: {vtt}"
     );
-    assert!(!vtt.contains(','), "no SRT comma separators may leak into VTT");
+    assert!(
+        !vtt.contains(','),
+        "no SRT comma separators may leak into VTT"
+    );
     let back = parse_vtt(&vtt).unwrap();
     assert_eq!(back, original);
 }

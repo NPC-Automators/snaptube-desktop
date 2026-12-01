@@ -96,10 +96,7 @@ pub fn download_args(
         args.push("mp3".to_string());
         args.push("--audio-quality".to_string());
         args.push(format!("{mp3_bitrate}K"));
-    } else if descriptors
-        .iter()
-        .any(|d| d == "merge-output-format:mp4")
-    {
+    } else if descriptors.iter().any(|d| d == "merge-output-format:mp4") {
         args.push("--merge-output-format".to_string());
         args.push("mp4".to_string());
     }
@@ -323,7 +320,10 @@ mod tests {
         assert_eq!(args[pos("--sub-langs") + 1], "en,bn");
         assert_eq!(args[pos("--convert-subs") + 1], "srt");
         // The URL is always last, after the output template.
-        assert_eq!(args.last().unwrap(), "https://www.youtube.com/watch?v=abc123");
+        assert_eq!(
+            args.last().unwrap(),
+            "https://www.youtube.com/watch?v=abc123"
+        );
         assert_eq!(args[pos("-o") + 1], "/video/clip.%(ext)s");
     }
 
