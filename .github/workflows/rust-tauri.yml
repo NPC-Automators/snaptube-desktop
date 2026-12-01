@@ -1,0 +1,87 @@
+name: rust-tauri
+
+on:
+  push:
+    branches:
+      - rust-tauri
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust-tauri.yml"
+  pull_request:
+    branches:
+      - rust-tauri
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust-tauri.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test, release build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libgtk-3-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Run tests
+        working-directory: rust
+        run: cargo test --workspace
+
+      - name: Build release workspace
+        working-directory: rust
+        run: cargo build --workspace --release
+
+      # Wave 1: fmt/clippy are reported but non-blocking so one CI round
+      # surfaces test + build + lint signal together. They become hard
+      # gates in Wave 2 once the fix round lands.
+      - name: Check formatting (informational, Wave 1)
+        continue-on-error: true
+        working-directory: rust
+        run: cargo fmt --check
+
+      - name: Run Clippy (informational, Wave 1)
+        continue-on-error: true
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  frontend-check:
+    name: Frontend JS syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax-check frontend JavaScript
+        run: |
+          shopt -s nullglob
+          files=(rust/app/ui/js/*.js)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No JavaScript files found under rust/app/ui/js/" >&2
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            node --check "$file"
+          done

@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/snaptube-core",
+    "crates/snaptube-db",
+    "crates/snaptube-engine",
+    "app/src-tauri",
+]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

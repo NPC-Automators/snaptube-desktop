@@ -1,0 +1,861 @@
+/* ==========================================================================
+   Snaptube Desktop — player.css
+   Full player + floating mini-player + vinyl disc animation.
+
+   Port of the Kotlin Compose player:
+     ui/player/MediaPlayerView.kt — FullPlayerOverlay, LyricsSyncBox,
+                                    MiniPlayerBar
+     ui/components/SnaptubeComponents.kt — VinylAudioThumbnail
+   Vanilla CSS, no framework, no CDN. Tokens come from css/app.css
+   (dark default #0f0f0f, Snaptube orange accent #ff5722, light theme via
+   [data-theme="light"]); this file only adds player-specific tokens.
+   ========================================================================== */
+
+/* ------------------------------------------------------------- tokens */
+:root,
+:root[data-theme="dark"],
+body[data-theme="dark"] {
+  --player-stage-bg: #000000;
+  --player-audio-stage-bg: #121212;
+  --player-lyrics-bg: #1a1a1a;
+  --player-overlay-chip: rgba(0, 0, 0, 0.65);
+  --player-overlay-panel: rgba(0, 0, 0, 0.85);
+  --player-stage-height: 360px; /* Kotlin: stage height(360.dp) */
+  --vinyl-disc: #0e0e0e;
+  --vinyl-groove: #2b2b2b;
+  --vinyl-face: #1e1e1e;
+  --vinyl-label: var(--accent-soft);
+  --mini-player-shadow: 0 -6px 20px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="light"],
+body[data-theme="light"] {
+  --player-lyrics-bg: #f5f5f5;
+  --mini-player-shadow: 0 -6px 20px rgba(0, 0, 0, 0.14);
+  /* Stage, audio stage and vinyl stay dark in both themes (Kotlin uses
+     Color.Black / 0xFF121212 / 0xFF1E1E1E unconditionally). */
+}
+
+/* ============================================================ full player */
+/* FullPlayerOverlay: full-size column on the app background. */
+.player-root, #player-root { min-width: 0; }
+
+.player-overlay, .full-player, .player-page {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  outline: none; /* keyboard focus target (Kotlin focusRequester) */
+}
+.player-overlay[hidden], .full-player[hidden] { display: none !important; }
+
+/* --- Top header bar (Kotlin: bgElevated row, 12x8 padding) ------------- */
+.player-header, .player-topbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-soft);
+}
+.player-header .player-heading { flex: 1; min-width: 0; }
+.player-header .player-title,
+.player-heading .player-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-header .player-author,
+.player-heading .player-author {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sleep-timer countdown pill (Kotlin: brandBg surface, "Sleep 15m"). */
+.sleep-badge, .sleep-timer-badge {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  margin-right: 6px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.system-player-btn, .open-external-btn { font-size: 12px; color: var(--text-secondary); }
+
+/* --- Stage: video surface / audio-only mode --------------------------- */
+/* Kotlin: black box, 360dp tall, weight(1) when fullscreen. */
+.player-stage, .player-screen, .player-viewport {
+  position: relative;
+  width: 100%;
+  height: var(--player-stage-height);
+  background: var(--player-stage-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.player-stage video,
+.player-screen video,
+.player-stage .player-media,
+video.player-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+  object-fit: contain; /* Kotlin: ContentScale.Fit */
+}
+.player-stage audio, .player-screen audio { width: min(560px, 90%); }
+
+/* Audio-only stage (Kotlin: 0xFF121212 row, vinyl 168dp + lyrics). */
+.player-stage.audio-only, .player-stage.is-audio-only {
+  background: var(--player-audio-stage-bg);
+  padding: 0 24px;
+  gap: 8px;
+}
+.audio-stage-inner, .audio-only-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  width: 100%;
+  max-width: 880px;
+}
+.audio-stage-disc {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: center;
+}
+.audio-only-label, .audio-mode-label {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+/* Buffering chip (Kotlin: black 65% surface, spinner + label). */
+.player-buffering, .buffering-overlay {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--player-overlay-chip);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+}
+.player-buffering .spinner { width: 18px; height: 18px; border-width: 2px; }
+
+/* Playback error panel (Kotlin: black 85% surface, danger text). */
+.player-error, .playback-error {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  width: min(480px, calc(100% - 32px));
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--player-overlay-panel);
+  color: #fff;
+  text-align: center;
+}
+.player-error .error-message { color: var(--danger); font-size: 14px; }
+.player-error .error-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.player-error .error-actions .btn-ghost { color: #fff; }
+.player-error .error-actions .btn-ghost.accent { color: var(--accent); }
+
+/* Big centre play/pause flash button over the stage (HTML5 convenience). */
+.stage-play-btn, .player-big-play {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 64px; height: 64px;
+  border: none;
+  border-radius: 50%;
+  background: var(--player-overlay-chip);
+  color: #fff;
+  font-size: 26px;
+}
+.stage-play-btn:hover, .player-big-play:hover { background: rgba(0, 0, 0, 0.8); color: var(--accent); }
+
+/* ============================================================ vinyl disc */
+/* VinylAudioThumbnail: rounded-square face, black disc, two groove rings,
+   centre label = thumbnail image (52%) or accent music note.
+   Spin animation is the web counterpart of the playing state: apply
+   .playing / .is-playing (or data-playing="true") while audio plays. */
+.vinyl-disc, .vinyl-thumb, .vinyl-thumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px; height: 64px;
+  flex: 0 0 auto;
+  border-radius: var(--radius); /* Kotlin: RoundedCornerShape(10.dp) */
+  background: var(--vinyl-face);
+  border: 1px solid var(--border-soft);
+  overflow: hidden;
+}
+.vinyl-disc::before, .vinyl-thumb::before, .vinyl-thumbnail::before {
+  /* Disc + grooves, drawn like the Kotlin Canvas circles. */
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--vinyl-disc);
+  box-shadow:
+    inset 0 0 0 1.5px var(--vinyl-groove),
+    inset 0 0 0 7px var(--vinyl-disc),
+    inset 0 0 0 8.5px var(--vinyl-groove);
+}
+.vinyl-disc .vinyl-label-disc, .vinyl-disc .disc-label,
+.vinyl-thumb .vinyl-label-disc, .vinyl-thumbnail .vinyl-label-disc {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 52%; height: 52%;
+  border-radius: 50%;
+  background: var(--vinyl-label);
+  color: var(--accent);
+  font-size: 18px;
+  overflow: hidden;
+}
+.vinyl-disc img, .vinyl-thumb img, .vinyl-thumbnail img {
+  position: relative;
+  z-index: 1;
+  width: 52%; height: 52%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+/* Centre spindle hole. */
+.vinyl-disc::after, .vinyl-thumb::after, .vinyl-thumbnail::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 50%; top: 50%;
+  width: 6px; height: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--vinyl-face);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+/* Sizes: mini-player 42dp, list rows 48dp, audio stage 168dp. */
+.vinyl-disc.sm, .vinyl-thumb.sm { width: 42px; height: 42px; border-radius: 8px; }
+.vinyl-disc.sm .vinyl-label-disc, .vinyl-thumb.sm .vinyl-label-disc { font-size: 13px; }
+.vinyl-disc.md, .vinyl-thumb.md { width: 48px; height: 48px; }
+.vinyl-disc.lg, .vinyl-thumb.lg, .vinyl-disc.large {
+  width: 168px; height: 168px;
+  border-radius: var(--radius-xl);
+}
+.vinyl-disc.lg .vinyl-label-disc, .vinyl-thumb.lg .vinyl-label-disc { font-size: 44px; }
+.vinyl-disc.lg::before, .vinyl-thumb.lg::before {
+  box-shadow:
+    inset 0 0 0 1.5px var(--vinyl-groove),
+    inset 0 0 0 18px var(--vinyl-disc),
+    inset 0 0 0 19.5px var(--vinyl-groove),
+    inset 0 0 0 34px var(--vinyl-disc),
+    inset 0 0 0 35.5px var(--vinyl-groove);
+}
+.vinyl-disc.xl { width: 220px; height: 220px; border-radius: var(--radius-xl); }
+
+/* Rotating disc: only the disc layers spin; the square face stays put.
+   The rotating layer is an inner .disc element when the markup provides
+   one; otherwise the whole thumbnail rotates (small list/mini thumbs). */
+.vinyl-disc .disc, .vinyl-thumb .disc {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--vinyl-disc);
+  box-shadow:
+    inset 0 0 0 1.5px var(--vinyl-groove),
+    inset 0 0 0 7px var(--vinyl-disc),
+    inset 0 0 0 8.5px var(--vinyl-groove);
+}
+.vinyl-disc.playing .disc, .vinyl-disc.is-playing .disc,
+.vinyl-disc[data-playing="true"] .disc,
+.vinyl-thumb.playing .disc, .vinyl-thumb.is-playing .disc {
+  animation: vinyl-spin 3.6s linear infinite;
+}
+.vinyl-disc.playing:not(:has(.disc)), .vinyl-disc.is-playing:not(:has(.disc)),
+.vinyl-disc[data-playing="true"]:not(:has(.disc)),
+.vinyl-thumb.playing:not(:has(.disc)), .vinyl-thumb.is-playing:not(:has(.disc)),
+.vinyl.playing {
+  animation: vinyl-spin 3.6s linear infinite;
+}
+.vinyl-disc.paused .disc, .vinyl-thumb.paused .disc { animation-play-state: paused; }
+@keyframes vinyl-spin { to { transform: rotate(360deg); } }
+
+/* Equalizer bars shown on the currently playing vinyl card / row. */
+.now-playing-bars, .eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.now-playing-bars i, .eq-bars i {
+  display: block;
+  width: 3px;
+  background: var(--accent);
+  animation: eq-bounce 0.9s ease-in-out infinite;
+}
+.now-playing-bars i:nth-child(1), .eq-bars i:nth-child(1) { height: 60%; animation-delay: 0s; }
+.now-playing-bars i:nth-child(2), .eq-bars i:nth-child(2) { height: 100%; animation-delay: 0.25s; }
+.now-playing-bars i:nth-child(3), .eq-bars i:nth-child(3) { height: 45%; animation-delay: 0.5s; }
+.paused .now-playing-bars i, .paused .eq-bars i { animation-play-state: paused; }
+@keyframes eq-bounce {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(1); }
+}
+
+/* ====================================================== transport controls */
+/* Kotlin: bgElevated strip, seek slider on top, control row below. */
+.player-controls, .transport-controls, .player-transport {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 16px;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border-soft);
+}
+.player-controls-row, .transport-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.player-controls .spacer, .transport-row .spacer { flex: 1; }
+
+/* Play/pause is the accent hero button (Kotlin: 32dp brand icon). */
+.play-btn, .play-pause-btn, .transport-play {
+  display: inline-grid;
+  place-items: center;
+  width: 44px; height: 44px;
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  font-size: 26px;
+}
+.play-btn:hover, .play-pause-btn:hover, .transport-play:hover { background: var(--bg-hover); }
+.skip-btn, .seek-btn, .transport-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px; height: 36px;
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 17px;
+}
+.skip-btn { color: var(--text); font-size: 19px; }
+.skip-btn:hover, .seek-btn:hover, .transport-btn:hover { background: var(--bg-hover); }
+.transport-btn.active, .transport-btn[aria-pressed="true"],
+.loop-btn.active, .cc-btn.active, .sleep-btn.active {
+  color: var(--accent);
+}
+
+/* Time readout (Kotlin: "0:42 / 3:15", labelMedium, secondary). */
+.player-time, .time-label, .transport-time {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  margin-left: 6px;
+}
+
+/* --- Range inputs: seek + volume -------------------------------------- */
+/* Webkit/Firefox styling for the Kotlin Material sliders (accent thumb
+   and active track, border-coloured inactive track). */
+input[type="range"].seek-slider, input[type="range"].seek,
+input.seek-slider, .player-seek {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 26px; /* Kotlin slider row height(26.dp) */
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  --seek-fill: 0%;
+}
+input[type="range"].volume-slider, input.volume-slider, .player-volume {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 80px; /* Kotlin: width(80.dp) */
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  --seek-fill: 100%;
+}
+input[type="range"].seek-slider::-webkit-slider-runnable-track,
+input[type="range"].volume-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--accent) var(--seek-fill, 0%), var(--border) var(--seek-fill, 0%));
+}
+input[type="range"].seek-slider::-moz-range-track,
+input[type="range"].volume-slider::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+input[type="range"].seek-slider::-moz-range-progress,
+input[type="range"].volume-slider::-moz-range-progress {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+input[type="range"].seek-slider::-webkit-slider-thumb,
+input[type="range"].volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px; height: 14px;
+  margin-top: -5px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+input[type="range"].seek-slider::-moz-range-thumb,
+input[type="range"].volume-slider::-moz-range-thumb {
+  width: 14px; height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Speed readout button + popup menus (speed / sleep timer). */
+.speed-btn, .rate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.speed-btn:hover, .rate-btn:hover { background: var(--bg-hover); }
+
+.player-menu-wrap, .menu-anchor { position: relative; flex: 0 0 auto; }
+.player-menu, .dropdown-menu, .speed-menu, .sleep-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 80;
+  min-width: 168px;
+  padding: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.player-menu[hidden], .dropdown-menu[hidden] { display: none !important; }
+.player-menu button, .dropdown-menu button, .menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+.player-menu button:hover, .dropdown-menu button:hover, .menu-item:hover { background: var(--bg-hover); }
+.player-menu button.active, .dropdown-menu button.active, .menu-item.active,
+.player-menu button[aria-checked="true"], .menu-item[aria-checked="true"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* ======================================================== details + queue */
+/* Scrollable area under the transport strip (Kotlin LazyColumn). */
+.player-details, .player-info, .player-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 20px 18px;
+  overflow-y: auto;
+  background: var(--bg);
+}
+.player-details .player-title, .player-info-title {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text);
+}
+.player-meta-row, .player-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.player-meta-text, .player-meta .meta {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more-info-btn { color: var(--accent); font-size: 12px; flex: 0 0 auto; }
+.player-description, .description-box {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.player-description[hidden] { display: none !important; }
+
+/* Download pill + round audio-only toggle (Kotlin row under the meta). */
+.player-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.player-actions-row .btn-primary, .player-actions-row .pill-btn { flex: 1; min-height: 48px; }
+.audio-only-toggle, .audio-toggle-btn {
+  display: grid;
+  place-items: center;
+  width: 48px; height: 48px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 19px;
+}
+.audio-only-toggle:hover { background: var(--bg-hover); }
+.audio-only-toggle.active, .audio-only-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* --- Comments card (Kotlin: bgCard surface, top 8 comments) ----------- */
+.comments-card, .player-comments {
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+}
+.comments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.comments-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.comments-loading { display: flex; align-items: center; gap: 8px; padding-top: 6px; color: var(--text-secondary); font-size: 12px; }
+.comments-error { color: var(--danger); font-size: 11px; margin-top: 6px; }
+.comment, .comment-item { margin-top: 8px; }
+.comment-author, .comment .author {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.comment-text, .comment .text {
+  font-size: 13px;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.comments-empty { color: var(--text-secondary); font-size: 13px; margin-top: 6px; }
+
+/* --- Up Next queue ------------------------------------------------------ */
+.up-next, .player-queue { display: flex; flex-direction: column; gap: 10px; }
+.up-next-title, .queue-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.queue-item, .up-next-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid transparent;
+  cursor: pointer;
+  min-width: 0;
+}
+.queue-item:hover, .up-next-item:hover { border-color: var(--border-soft); }
+.queue-item.active, .up-next-item.active,
+.queue-item[aria-current="true"], .up-next-item[aria-current="true"] {
+  background: var(--accent-soft);
+}
+.queue-item .thumb {
+  width: 116px; /* Kotlin remote queue thumb: 116dp, 16:9 */
+  aspect-ratio: 16 / 9;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+}
+.queue-item .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.queue-item .main { flex: 1; min-width: 0; }
+.queue-item .title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.queue-item .meta { margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
+
+/* ============================================================== lyrics */
+/* LyricsSyncBox: dark panel beside the vinyl in audio-only mode; the
+   active cue is accent + bold and every cue click seeks (player_extras). */
+.lyrics-box, .lyrics-sync-box, .lyrics-panel {
+  flex: 1.2 1 0;
+  min-width: 0;
+  height: 290px; /* Kotlin: height(290.dp) */
+  padding: 14px;
+  border-radius: var(--radius-xl);
+  background: var(--player-lyrics-bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+.lyrics-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.lyrics-list, .lyrics-lines {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+.lyric-line, .lyrics-line, .cue-line {
+  padding: 3px 4px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.lyric-line:hover, .lyrics-line:hover, .cue-line:hover { background: var(--bg-hover); color: var(--text); }
+.lyric-line.active, .lyrics-line.active, .cue-line.active,
+.lyric-line[aria-current="true"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+.lyrics-empty { color: var(--text-secondary); font-size: 13px; }
+
+/* On-video subtitle / caption overlay text. */
+.player-captions, .caption-overlay, .subtitle-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 3;
+  max-width: 86%;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+.player-captions:empty, .caption-overlay:empty { display: none; }
+
+/* ============================================================ mini player */
+/* MiniPlayerBar: floating bar above the tab strip (root in index.html is
+   #player-bar-root / .player-bar-root). Kotlin: bgCard surface, tonal
+   elevation, 1dp border, 42dp vinyl, title + "pos / dur • author". */
+.player-bar-root, #player-bar-root { position: relative; z-index: 50; }
+.player-bar-root:empty, #player-bar-root:empty { display: none; }
+
+.mini-player, .miniplayer, .player-bar, .mini-player-bar {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: var(--tabbar-height, 52px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--mini-player-height, 64px);
+  padding: 8px 14px;
+  background: var(--bg-card);
+  color: var(--text);
+  border-top: 1px solid var(--border-soft);
+  box-shadow: var(--mini-player-shadow);
+  cursor: pointer;
+}
+.mini-player[hidden], .player-bar[hidden] { display: none !important; }
+/* When the bar lives inside a positioned root instead of the viewport. */
+.player-bar-root .mini-player, .player-bar-root .player-bar { position: relative; bottom: auto; }
+
+/* Thin progress line pinned to the top edge of the bar. */
+.mini-player .mini-progress, .player-bar .mini-progress,
+.mini-player-progress {
+  position: absolute;
+  left: 0; top: -1px;
+  width: 100%;
+  height: 3px;
+  background: var(--bg-active);
+  overflow: hidden;
+}
+.mini-player .mini-progress .fill, .player-bar .mini-progress .fill,
+.mini-player-progress .fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+
+.mini-player .mini-thumb, .player-bar .mini-thumb {
+  width: 42px; height: 42px; /* Kotlin vinyl size(42.dp); video uses .thumb in app.css */
+  flex: 0 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+}
+.mini-player .mini-thumb img, .player-bar .mini-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.mini-player .mini-main, .player-bar .mini-main { flex: 1; min-width: 0; padding-left: 6px; }
+.mini-player .mini-title, .player-bar .mini-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-player .mini-meta, .player-bar .mini-meta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mini-player .mini-btn, .player-bar .mini-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 38px; height: 38px;
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+}
+.mini-player .mini-btn:hover, .player-bar .mini-btn:hover { background: var(--bg-hover); }
+.mini-player .mini-btn.play, .player-bar .mini-btn.play { color: var(--accent); font-size: 21px; }
+.mini-player .mini-btn.close, .player-bar .mini-btn.close { color: var(--text-secondary); font-size: 15px; }
+
+/* ============================================================= fullscreen */
+/* Kotlin fullscreen: stage takes the remaining weight, details hidden. */
+.player-overlay:fullscreen, .full-player:fullscreen,
+.player-stage:fullscreen, .player-screen:fullscreen {
+  background: #000;
+  width: 100%;
+  height: 100%;
+}
+.player-overlay:fullscreen .player-stage,
+.full-player:fullscreen .player-stage { flex: 1; height: auto; }
+.player-overlay:fullscreen .player-details,
+.full-player:fullscreen .player-details { display: none; }
+.player-stage:fullscreen video, .player-screen:fullscreen video { height: 100%; }
+.player-overlay.is-fullscreen .player-stage { flex: 1; height: auto; min-height: 0; }
+.player-overlay.is-fullscreen { height: 100vh; }
+.player-overlay.is-fullscreen .player-details { display: none; }
+
+/* Collapsed / minimized full player (minimize goes to the mini bar). */
+.player-overlay.minimized, .full-player.minimized { display: none !important; }
+
+/* ============================================================== responsive */
+@media (max-width: 900px) {
+  :root { --player-stage-height: 300px; }
+  .queue-item .thumb { width: 96px; }
+}
+
+@media (max-width: 640px) {
+  :root { --player-stage-height: 220px; }
+  .player-details, .player-info, .player-scroll { padding: 10px 14px 16px; }
+  .player-controls, .transport-controls { padding: 8px 10px; }
+  input[type="range"].volume-slider, input.volume-slider, .player-volume { width: 56px; }
+  .player-time, .time-label { margin-left: 2px; }
+  /* Audio-only stage stacks: vinyl on top, lyrics below. */
+  .player-stage.audio-only, .player-stage.is-audio-only { height: auto; min-height: 320px; padding: 18px 14px; }
+  .audio-stage-inner, .audio-only-stage { flex-direction: column; gap: 14px; }
+  .lyrics-box, .lyrics-sync-box, .lyrics-panel { flex: none; width: 100%; height: 200px; }
+  .vinyl-disc.lg, .vinyl-thumb.lg { width: 132px; height: 132px; }
+  .mini-player .mini-title, .player-bar .mini-title { font-size: 13px; }
+  .mini-player, .player-bar { padding: 8px 10px; gap: 2px; }
+  .queue-item .thumb { width: 84px; }
+  .player-captions, .caption-overlay { font-size: 13px; bottom: 10px; }
+}
+
+@media (max-width: 420px) {
+  :root { --player-stage-height: 190px; }
+  .skip-btn.prev, .skip-btn.next { display: none; } /* keep ±10s + play */
+  .speed-btn .speed-label { display: none; }
+}
+
+/* --------------------------------------------------------- reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .vinyl-disc.playing, .vinyl-disc.is-playing, .vinyl-disc[data-playing="true"],
+  .vinyl-thumb.playing, .vinyl-thumb.is-playing, .vinyl.playing,
+  .vinyl-disc .disc, .vinyl-thumb .disc,
+  .now-playing-bars i, .eq-bars i {
+    animation: none !important;
+  }
+}

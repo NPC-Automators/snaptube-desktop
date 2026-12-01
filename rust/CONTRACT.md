@@ -1,0 +1,113 @@
+# Snaptube Desktop — Rust + Tauri Rewrite Contract (BINDING)
+
+Original: Kotlin + Compose Multiplatform, 21 Kotlin files / 12,038 lines, in `src/main/kotlin/com/snaptube/desktop/`.
+Rewrite lives in `rust/` on branch `rust-tauri`. Original Kotlin code and `extension/` stay untouched.
+The existing browser extension (JS) must keep working against the new bridge server unchanged.
+
+## Rules for every agent
+- Write ONLY your assigned file. Read this contract first. Implement EXACTLY the public API named for your file — no renamed/extra public items that other files would need to guess.
+- NO local builds: never run cargo, rustc, gradle, npm, git. Write code only. CI on GitHub verifies.
+- Memory safety: `#![forbid(unsafe_code)]` is in every crate root — no `unsafe` anywhere.
+- Pure logic files MUST include `#[cfg(test)]` unit tests covering the main cases.
+- Dependencies: only the ones declared in the crate's Cargo.toml (parent-written). Use them; do not invent others.
+- Errors: core uses `CoreError` (error.rs); db/engine use their own `DbError`/`EngineError` wrapping core where sensible, both `thiserror`.
+- All types crossing the Tauri boundary derive `Serialize, Deserialize` (serde) and use `#[serde(rename_all = "camelCase")]` where the Kotlin/JS side expects camelCase.
+- Async engine code uses tokio. Blocking sqlite calls in the Tauri app go through `tauri::async_runtime::spawn_blocking` or a Mutex<Connection> held in state — never block the UI thread in core/db themselves.
+- No shell invocation anywhere: external tools (yt-dlp, ffmpeg) are spawned as argv arrays via `tokio::process::Command` / `std::process::Command`.
+
+## Workspace layout
+```
+rust/
+  Cargo.toml                 (workspace; parent) members: crates/snaptube-core, crates/snaptube-db, crates/snaptube-engine, app/src-tauri
+  crates/snaptube-core/      pure logic, no I/O except id3/subtitle byte transforms
+  crates/snaptube-db/        rusqlite (bundled) persistence
+  crates/snaptube-engine/    yt-dlp/ffmpeg processes, download manager, axum bridge server
+  app/src-tauri/             Tauri 2 binary crate (package name: snaptube-app)
+  app/ui/                    vanilla HTML/CSS/JS frontend (NO build step; tauri frontendDist = "../ui")
+```
+
+## snaptube-core API (crate name `snaptube_core`)
+- `error.rs`: `pub enum CoreError { InvalidUrl(String), UnsupportedPlatform(String), Parse(String), Io(std::io::Error), Json(serde_json::Error) }`, `pub type CoreResult<T> = Result<T, CoreError>;`
+- `model.rs`: `MediaKind{Video,Audio,Playlist,Channel,Unknown}`, `MediaItem{id:String,url:String,title:String,platform:Platform,duration_secs:Option<f64>,thumbnail:Option<String>,uploader:Option<String>,kind:MediaKind,view_count:Option<u64>,is_live:bool}`, `MediaFormat{format_id:String,ext:String,height:Option<u32>,width:Option<u32>,fps:Option<f64>,vcodec:String,acodec:String,filesize:Option<u64>,tbr:Option<f64>,abr:Option<f64>,note:String}`, `ExtractResult{item:MediaItem,formats:Vec<MediaFormat>,subtitles:Vec<SubtitleTrack>,entries:Vec<MediaItem>}`, `SubtitleTrack{lang:String,name:String,ext:String,url:String}`, `DownloadStatus{Queued,Running,Paused,Completed,Failed,Cancelled}` (serde lowercase), `DownloadJob{id:String,url:String,title:String,platform:Platform,format_id:Option<String>,preset:PresetKind,output_path:String,status:DownloadStatus,progress:f64,speed_bps:Option<u64>,eta_secs:Option<u64>,filesize:Option<u64>,downloaded:u64,error:Option<String>,created_at:i64,updated_at:i64}`.
+- `site.rs`: `Platform` enum: `YouTube, Instagram, Facebook, Twitter, TikTok, Vimeo, Dailymotion, SoundCloud, Twitch, Reddit, Bilibili, Pinterest, Snapchat, LinkedIn, Tumblr, Mixcloud, Bandcamp, Generic` (serde lowercase names), with `Platform::display_name(&self)->&'static str`, `Platform::host_hints(&self)->&'static [&'static str]`, `SiteDefinition{platform:Platform,name:&'static str,base_url:&'static str,supports_search:bool,audio_focused:bool}`.
+- `sites.rs`: `pub fn catalog() -> Vec<SiteDefinition>` (all platforms from SiteCatalog.kt), `pub fn site_for(platform: Platform) -> SiteDefinition`.
+- `detect.rs`: `pub fn detect_platform(url:&str)->Platform`, `pub fn is_supported_url(url:&str)->bool`, `pub fn is_ad_or_tracker_url(url:&str)->bool` (blocklist hosts from DownloadTabScreen/More hub), `pub fn classify_input(input:&str)->InputKind` with `InputKind{Url(String),Search(String)}`, `pub fn normalize_url(url:&str)->CoreResult<String>` (adds https, strips tracking params utm_*/fbclid/si).
+- `format_utils.rs` (port of FormatUtils.kt): `format_filesize(bytes:u64)->String`, `format_duration(secs:f64)->String` (H:MM:SS / M:SS), `format_bitrate(kbps:f64)->String`, `format_speed(bps:u64)->String`, `format_eta(secs:u64)->String`, `format_count(n:u64)->String` (1.2K/3.4M), `parse_duration(s:&str)->Option<f64>`.
+- `filename.rs`: `sanitize_filename(name:&str)->String` (no /\\?%*:|"<> , max 180 chars, no trailing dot/space), `render_template(template:&str,item:&MediaItem)->String` (supports %(title)s %(id)s %(ext)s %(uploader)s), `dedupe_path(path:&Path, exists:impl Fn(&Path)->bool)->PathBuf`.
+- `presets.rs`: `PresetKind{FastAudio,ClassicMp3,Fast360,High720,Best}` (serde camelCase), `Preset{kind:PresetKind,label:&'static str,description:&'static str}`, `pub fn presets()->Vec<Preset>`, `pub fn format_selector(preset:PresetKind, mp3_bitrate:u32)->String` (yt-dlp -f selector string), `pub fn postprocessors(preset:PresetKind, mp3_bitrate:u32)->Vec<String>` (yt-dlp --postprocessor-args style keys, e.g. "ffmpeg:-b:a 192k" descriptors as data).
+- `quality.rs`: `sort_formats(formats:&mut Vec<MediaFormat>)` (height desc, fps desc, tbr desc), `best_audio(formats:&[MediaFormat])->Option<&MediaFormat>`, `best_video(formats:&[MediaFormat], max_height:u32)->Option<&MediaFormat>`, `merge_candidates(formats:&[MediaFormat])->Vec<MediaFormat>`.
+- `id3.rs`: `pub fn build_id3v2(title:&str,artist:&str,album:&str,cover_jpeg:Option<&[u8]>)->Vec<u8>` (valid ID3v2.3 header + TIT2/TPE1/TALB/APIC frames), `pub fn prepend_id3(mp3: &[u8], tag: &[u8]) -> Vec<u8>` (skips existing ID3).
+- `subtitle.rs`: `Cue{start_secs:f64,end_secs:f64,text:String}`, `parse_vtt(text:&str)->CoreResult<Vec<Cue>>`, `parse_srt(text:&str)->CoreResult<Vec<Cue>>`, `to_srt(cues:&[Cue])->String`, `to_vtt(cues:&[Cue])->String`.
+- `playlist.rs`: `flatten_entries(entries:Vec<MediaItem>)->Vec<MediaItem>` (drops ads/duplicates by id), `batch_jobs(items:&[MediaItem], preset:PresetKind, dir:&str, now:i64)->Vec<DownloadJob>`.
+- `feed_model.rs`: `FeedCategory{Trending,Music,Gaming,News,Tech,Bangla}` + `label()`, `search_query_for(category:FeedCategory)->&'static str`, `MusicShelf{title:&'static str,query:&'static str}`, `pub fn music_shelves()->Vec<MusicShelf>` (Trending Music, Bollywood & Indian Hits, Bangla Favorites, Chill & Lo-Fi Beats).
+- `lang.rs`: `pub fn subtitle_preferences(preferred:&[String], available:&[SubtitleTrack])->Vec<SubtitleTrack>` (exact lang, then prefix, then en fallback), `pub fn normalize_lang(code:&str)->String`.
+- `text.rs`: `truncate(s:&str,max:usize)->String` (char-safe, ellipsis), `slugify(s:&str)->String`, `human_title_from_url(url:&str)->String`.
+
+## snaptube-db API (crate `snaptube_db`, rusqlite bundled)
+Connection: single `rusqlite::Connection`, WAL mode. `DbError{Sql(rusqlite::Error), Core(CoreError), NotFound(String), Locked}`.
+- `schema.rs`: `pub const SCHEMA_VERSION: i32 = 1; pub fn migrate(conn:&Connection)->DbResult<()>` creating tables: downloads, library, settings, search_history, subscriptions, vault_items, trash_items, bookmarks, playlists, playlist_items (columns matching the core structs + noted extras).
+- `conn.rs`: `pub fn open_db(path:&Path)->DbResult<Connection>` (create dirs, pragmas: journal_mode=WAL, foreign_keys=ON, synchronous=NORMAL), `pub fn open_in_memory()->DbResult<Connection>`.
+- `downloads.rs`: `insert_job, update_job, get_job, list_jobs(status:Option<DownloadStatus>), delete_job, clear_finished` (conn + core::DownloadJob).
+- `library.rs`: `LibraryEntry{id,title,path,platform,kind,duration_secs,filesize,thumbnail,added_at,last_played_at,play_count,favorite:bool}` + `add_entry, list_entries(filter:&str,search:&str), get_entry, remove_entry, mark_played, toggle_favorite`.
+- `settings.rs`: `AppSettings{theme:String,download_dir:String,concurrent_limit:u32,mp3_bitrate:u32,clipboard_monitor:bool,cookies_path:Option<String>,language:String}` with `Default` matching Kotlin defaults (Dark theme, 3 concurrent, 192 kbps) + `load_settings(conn)->DbResult<AppSettings>`, `save_settings(conn,&AppSettings)`.
+- `history.rs`: `record_search, recent_searches(limit), clear_history` (dedupe, most-recent first).
+- `subscriptions.rs`: `Subscription{id,channel_url,title,platform,last_checked_at,last_seen_video_id:Option<String>}` + CRUD + `touch_checked`.
+- `vault.rs`: PIN never stored plain: argon2 hash. `set_pin(conn,&pin)`, `verify_pin(conn,&pin)->DbResult<bool>`, `is_pin_set`, `VaultItem{id,title,path,moved_from,added_at}` + `add_vault_item,list_vault_items,remove_vault_item`. (File moving itself lives in engine/app; db stores records.)
+- `trash.rs`: `TrashItem{id,title,original_path,trash_path,filesize,deleted_at}` + CRUD.
+- `bookmarks.rs`: `Bookmark{url,title,platform,added_at}` + CRUD by url.
+- `playlists.rs`: `Playlist{id,name,created_at}` + CRUD + `add_item, remove_item, list_items(playlist_id)->Vec<MediaItem-ish ids as String>`.
+- `stats.rs`: `DbStats{downloads_total,downloads_completed,library_count,total_library_bytes,vault_count,trash_bytes}` + `compute_stats(conn)`.
+
+## snaptube-engine API (crate `snaptube_engine`, tokio + axum)
+`EngineError{Core(CoreError), Db(DbError), Io, Process{tool:String,stderr:String}, Http(reqwest::Error), NotFound(String)}`.
+- `toolchain.rs`: `ToolPaths{ytdlp:Option<PathBuf>,ffmpeg:Option<PathBuf>,uv:Option<PathBuf>}`, `locate()->ToolPaths` (PATH via `which`-style manual PATH scan — no extra crate; ~/.local/bin; app dirs), `ytdlp_command(paths:&ToolPaths)->Option<CommandSpec>` where `CommandSpec{program:PathBuf,prefix_args:Vec<String>}` includes `uv tool run yt-dlp` fallback.
+- `ytdlp_args.rs`: pure builders returning `Vec<String>`: `extract_args(url:&str)`, `download_args(url:&str, preset:PresetKind, mp3_bitrate:u32, output_template:&str, cookies:Option<&Path>, subtitle_langs:&[String])`, `search_args(query:&str, limit:u32)`, `flat_playlist_args(url:&str, limit:u32)`.
+- `ytdlp_parse.rs`: `parse_extract_json(text:&str)->EngineResult<ExtractResult>` (serde structs over yt-dlp -J output), `parse_progress_line(line:&str)->Option<ProgressUpdate>` with `ProgressUpdate{percent:f64,downloaded:u64,total:Option<u64>,speed_bps:Option<u64>,eta_secs:Option<u64>}`, `parse_search_json_lines(text:&str)->Vec<MediaItem>`.
+- `extract.rs`: `pub async fn extract_info(tools:&ToolPaths, url:&str)->EngineResult<ExtractResult>`, `pub async fn search_youtube(tools:&ToolPaths, query:&str, limit:u32)->EngineResult<Vec<MediaItem>>`.
+- `download.rs`: `pub async fn run_download(tools:&ToolPaths, job:&DownloadJob, settings:&EngineSettings, tx:tokio::sync::mpsc::Sender<EngineEvent>)->EngineResult<PathBuf>` — spawns yt-dlp, streams stdout progress, then ffmpeg post-step for ClassicMp3 handled by yt-dlp postprocessors; resolves final path via --print after_move:filepath fallback to template path.
+- `manager.rs`: `DownloadManager` with `new(db_path, tools, settings)`, `enqueue(job)->EngineResult<()>`, `pause(id)`, `resume(id)`, `cancel(id)`, `retry(id)`, `list()->Vec<DownloadJob>`, internal semaphore = concurrent_limit, persists every state change to db, emits `EngineEvent` on a broadcast channel (`events()->broadcast::Receiver<EngineEvent>`).
+- `events.rs`: `EngineEvent{JobUpdated(DownloadJob), JobCompleted{id:String,path:String}, JobFailed{id:String,error:String}, QueueChanged}` (serde tagged, camelCase) + `event_name(&self)->&'static str` returning "download-event".
+- `ffmpeg.rs`: pure arg builders + async runners: `merge_args(video:&Path,audio:&Path,out:&Path)->Vec<String>`, `to_mp3_args(input:&Path,out:&Path,bitrate:u32)->Vec<String>`, `embed_thumbnail_args(mp3:&Path,img:&Path)->Vec<String>`, `pub async fn run_ffmpeg(tools:&ToolPaths,args:&[String])->EngineResult<()>`.
+- `bridge_model.rs`: DTOs for the extension bridge, EXACT paths the JS extension already calls: health, share/extract, download, queue. `ShareRequest{url:String,title:Option<String>}`, `BridgeDownloadRequest{url:String,preset:Option<String>,format_id:Option<String>}`, `BridgeHealth{ok:bool,app:String,version:String}`, `BridgeQueueItem{id,title,status,progress}` — all serde camelCase.
+- `bridge.rs`: `pub fn bridge_router(state:BridgeState)->axum::Router`, `pub async fn serve_bridge(state:BridgeState, port:u16)->EngineResult<()>` binding 127.0.0.1 only, default port 17420, permissive CORS for extension origins, routes: GET /health, POST /share, POST /extract, POST /download, GET /queue, POST /queue/{id}/pause, POST /queue/{id}/resume, DELETE /queue/{id}. BridgeState wraps Arc<DownloadManager> + ToolPaths.
+- `deeplink.rs`: `DeepLinkAction{OpenUrl(String), Download{url:String,preset:Option<String>}, Share(String)}`, `parse_deep_link(url:&str)->EngineResult<DeepLinkAction>` for `snaptube://download?url=..&preset=..`, `snaptube://open?url=..`, `snaptube://share?url=..` (url-decoded, validated via core detect).
+- `extinstall.rs`: `BrowserKind{Chromium,Chrome,Brave,Edge,Vivaldi,Firefox,LibreWolf}`, `native_host_manifest(browser:BrowserKind, host_path:&Path, extension_id:&str)->String` (JSON), `install_plan(browsers:&[BrowserKind])->Vec<InstallStep>` with `InstallStep{browser:BrowserKind,manifest_path:PathBuf,description:String}` — pure planning; file writes done by app layer calling `write_manifest(step, json)`.
+- `clipboard.rs`: `ClipboardMonitor{last_seen:String}` pure state machine: `observe(&mut self, text:&str)->Option<String>` returns URL when new supported URL appears (uses core detect), `reset()`.
+- `cleaner.rs`: `ScanResult{cache_bytes:u64,junk_files:Vec<PathBuf>,large_files:Vec<LargeFile>}`, `LargeFile{path:PathBuf,size:u64}`, `scan(dir:&Path, large_threshold:u64)->ScanResult` (walks dir, junk = .part/.tmp/.ytdl/zero-byte), `clean(junk:&[PathBuf])->u64` bytes freed (moves to trash dir param — signature `clean(junk:&[PathBuf], trash_dir:&Path)->EngineResult<u64>`).
+- `suggest.rs`: `pub async fn fetch_suggestions(query:&str)->EngineResult<Vec<String>>` (https://suggestqueries.google.com/complete/search?client=firefox&q=.. , parse JSON array), `parse_suggestions(body:&str)->Vec<String>` pure.
+- `feed.rs`: `pub async fn category_feed(tools:&ToolPaths, category:FeedCategory)->EngineResult<Vec<MediaItem>>` (ytsearch), `pub async fn music_shelf_items(tools:&ToolPaths, shelf:&MusicShelf)->EngineResult<Vec<MediaItem>>`.
+- `subscribe_update.rs`: `ChannelUpdate{subscription_id:String,new_items:Vec<MediaItem>}`, `pub async fn check_subscription(tools:&ToolPaths, sub:&Subscription)->EngineResult<ChannelUpdate>` (flat playlist, items after last_seen_video_id).
+- `thumbnail.rs`: `pub async fn fetch_thumbnail(url:&str, cache_dir:&Path)->EngineResult<PathBuf>` (filename = sha256 hex of url + .jpg; skip if exists), `thumbnail_filename(url:&str)->String` pure (sha2 crate).
+- `ratelimit.rs`: `Backoff{attempt:u32}` with `next_delay(&mut self)->Duration` (500ms * 2^attempt, cap 30s, full jitter via simple xorshift on attempt+time — no rand crate in engine; deterministic seed param), `should_retry(status:u16)->bool`.
+- `net.rs`: `pub fn http_client(cookies_path:Option<&Path>)->EngineResult<reqwest::Client>` (UA header "SnaptubeDesktop/1.0", timeouts 20s connect/60s total), `pub fn cookies_header(path:&Path)->EngineResult<Option<String>>` (parses Netscape cookies.txt for youtube.com domain).
+
+## Tauri app (app/src-tauri, package `snaptube-app`, Tauri 2)
+State: `AppState{db:Mutex<Connection>, tools:ToolPaths, manager:Arc<DownloadManager>, settings:Mutex<AppSettings>}`.
+Commands (exact JS invoke names):
+search: `search_videos(query,limit)`, `get_suggestions(query)`, `category_feed(category)`, `music_shelves()` -> shelves with items via `music_shelf_items(query)`, `extract_info(url)`, `detect_input(input)`.
+downloads: `enqueue_download(url,preset,format_id)`, `pause_download(id)`, `resume_download(id)`, `cancel_download(id)`, `retry_download(id)`, `list_downloads(status)`, `clear_finished_downloads()`.
+library: `list_library(filter,search)`, `remove_library_entry(id)`, `toggle_favorite(id)`, `mark_played(id)`, `open_file_location(path)` (opener), `play_file(path)` returns asset URL string.
+settings: `get_settings()`, `save_settings(settings)`, `pick_download_dir()` (dialog plugin, may return via frontend dialog instead — implement command using tauri-plugin-dialog blocking pick), `get_tool_status()` -> {ytdlp,ffmpeg,uv} booleans+paths.
+vault/trash/cleaner: `vault_status()`, `set_vault_pin(pin)`, `verify_vault_pin(pin)`, `list_vault()`, `move_to_vault(id)`, `restore_from_vault(id)`, `list_trash()`, `restore_trash(id)`, `empty_trash()`, `scan_cleaner()`, `run_cleaner()`.
+subs/bookmarks/history: `list_subscriptions()`, `add_subscription(url)`, `remove_subscription(id)`, `check_subscriptions()`, `list_bookmarks()`, `add_bookmark(url)`, `remove_bookmark(url)`, `recent_searches()`, `record_search(query)`, `clear_search_history()`.
+bridge: `bridge_status()` -> {running,port}, `install_extension(browser)` , `supported_browsers()`.
+All commands: `async fn` returning `Result<T, String>` (map errors with to_string).
+Plugins: tauri-plugin-deep-link, tauri-plugin-single-instance, tauri-plugin-dialog, tauri-plugin-opener. Deep links forward to frontend event "deep-link" and auto-enqueue on Download action.
+Events: manager EngineEvent forwarded as Tauri event "download-event".
+
+## Frontend (app/ui, vanilla, no build step)
+Dark theme default (#0f0f0f bg, Snaptube orange #ff5722 accent — match Kotlin SnaptubeTheme), light theme via [data-theme=light]. Tabs: Download | Play | Settings. Download tab sub-tabs: Search | YouTube | Music | More | Sub. Format sheet modal with presets + expandable all-formats + subtitle choices + filename. Play tab: library grid/list, vinyl audio cards, HTML5 player with speed 0.5–2.0, fullscreen, audio-only mode, floating mini-player bar. Settings: theme, download dir, concurrency, mp3 bitrate, clipboard monitor toggle, cookies path, vault, trash, cleaner, extension install. JS modules communicate ONLY through js/api.js invoke wrappers. No framework, no CDN, system font stack. All files plain .js ES modules, .css, index.html.
+
+## Performance / memory-safety requirements (all crates)
+- Workspace release profile (parent Cargo.toml): opt-level=3, lto="fat", codegen-units=1, strip=true.
+- No clone-heavy hot paths in parse code; progress parsing allocation-light; db uses prepared statements; manager uses Arc + tokio sync primitives, no busy loops.
+- PERF.md documents: binary size strategy, why vanilla JS (no framework runtime), WAL sqlite, semaphore-bounded downloads, zero unsafe.
+
+## Addendum — Library-for-library rewrite (user order 2026-12-01)
+Every library/module in the Kotlin/Java app must have a named Rust/Tauri counterpart — see `docs/LIBRARIES.md` for the full binding mapping (Gradle deps, JDK modules, internal modules, packaging). Additional modules beyond the original seat list:
+- core `ids.rs`: `pub fn new_id() -> String` (uuid v4, replaces java.util.UUID) + `pub fn new_job_id(url:&str, now:i64) -> String`.
+- core `ui_model.rs`: the MediaModels.kt types not in model.rs — enums `MainTab, DownloadSubTab, ThemeMode, SearchFilter, SearchDurationFilter, SearchSortOrder, PlaySubTab, PlayLibraryFilter, PlaySortOrder, SettingsScreen` (serde, label via `label()->&'static str` where Kotlin had one) and structs `PlayerSession, SniffedMediaLink, VideoComment, MediaProbeInfo, LargeFileItem` (serde camelCase).
+- engine `probe.rs`: `parse_ffmpeg_info(stderr:&str)->MediaProbeInfo` pure + `pub async fn probe_file(tools:&ToolPaths, path:&Path)->EngineResult<MediaProbeInfo>` (ffmpeg -i, parse stderr; no ffprobe dependency).
+- engine `comments.rs`: `parse_comments_json(text:&str)->Vec<VideoComment>` pure (yt-dlp -J `comments` array) + `pub async fn fetch_comments(tools:&ToolPaths, url:&str, limit:u32)->EngineResult<Vec<VideoComment>>`.
+- Frontend: `js/icons.js` (Material Icons replacement), `js/remote_image.js` (Coil replacement), `js/player_extras.js` (LyricsSyncBox + keyboard shortcuts: Space/K play-pause, arrows seek ±10 / volume, M mute, F fullscreen), `js/search_filters.js`, `js/play_filters.js`.
+- The Python native-host script (stdlib only) is bundled unchanged at `app/src-tauri/resources/snaptube-native-host.py`.

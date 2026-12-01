@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Snaptube Desktop</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/player.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- ================= App header: brand + main tabs ================= -->
+  <header class="app-header" id="app-header">
+    <div class="brand" aria-label="Snaptube Desktop">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">Snaptube</span>
+      <span class="brand-tag">Desktop</span>
+    </div>
+
+    <nav class="main-tabs" id="main-tabs" role="tablist" aria-label="Main">
+      <button type="button" class="main-tab is-active" id="tab-btn-download"
+              role="tab" aria-selected="true" aria-controls="tab-download"
+              data-tab="download">
+        <span class="tab-icon" aria-hidden="true">↓</span>
+        <span class="tab-label">Download</span>
+      </button>
+      <button type="button" class="main-tab" id="tab-btn-play"
+              role="tab" aria-selected="false" aria-controls="tab-play"
+              data-tab="play" tabindex="-1">
+        <span class="tab-icon" aria-hidden="true">▶</span>
+        <span class="tab-label">Play</span>
+        <span class="tab-badge" id="active-downloads-badge" hidden>0</span>
+      </button>
+      <button type="button" class="main-tab" id="tab-btn-settings"
+              role="tab" aria-selected="false" aria-controls="tab-settings"
+              data-tab="settings" tabindex="-1">
+        <span class="tab-icon" aria-hidden="true">⚙</span>
+        <span class="tab-label">Settings</span>
+      </button>
+    </nav>
+
+    <div class="header-actions" id="header-actions">
+      <!-- Filled by js/main.js (e.g. tool status / bridge status). -->
+    </div>
+  </header>
+
+  <main class="app-main" id="main">
+    <!-- ================= Download tab ================= -->
+    <section class="tab-panel is-active" id="tab-download"
+             role="tabpanel" aria-labelledby="tab-btn-download" data-panel="download">
+
+      <nav class="sub-tabs" id="download-subtabs" role="tablist" aria-label="Download">
+        <button type="button" class="sub-tab is-active" id="subtab-btn-search"
+                role="tab" aria-selected="true" aria-controls="subtab-search"
+                data-subtab="search">Search</button>
+        <button type="button" class="sub-tab" id="subtab-btn-youtube"
+                role="tab" aria-selected="false" aria-controls="subtab-youtube"
+                data-subtab="youtube" tabindex="-1">YouTube</button>
+        <button type="button" class="sub-tab" id="subtab-btn-music"
+                role="tab" aria-selected="false" aria-controls="subtab-music"
+                data-subtab="music" tabindex="-1">Music</button>
+        <button type="button" class="sub-tab" id="subtab-btn-more"
+                role="tab" aria-selected="false" aria-controls="subtab-more"
+                data-subtab="more" tabindex="-1">More</button>
+        <button type="button" class="sub-tab" id="subtab-btn-sub"
+                role="tab" aria-selected="false" aria-controls="subtab-sub"
+                data-subtab="sub" tabindex="-1">Sub</button>
+      </nav>
+
+      <!-- Search sub-tab: URL paste / text search, suggestions, results.
+           Filled by the search module. -->
+      <section class="subtab-panel is-active" id="subtab-search"
+               role="tabpanel" aria-labelledby="subtab-btn-search" data-subpanel="search">
+        <div class="panel-container" id="search-container"></div>
+      </section>
+
+      <!-- YouTube sub-tab: category feed (Trending/Music/Gaming/News/Tech/Bangla).
+           Filled by the feed module. -->
+      <section class="subtab-panel" id="subtab-youtube" hidden
+               role="tabpanel" aria-labelledby="subtab-btn-youtube" data-subpanel="youtube">
+        <div class="panel-container" id="youtube-container"></div>
+        <div class="panel-container" id="feed-container"></div>
+      </section>
+
+      <!-- Music sub-tab: music shelves. Filled by the music module. -->
+      <section class="subtab-panel" id="subtab-music" hidden
+               role="tabpanel" aria-labelledby="subtab-btn-music" data-subpanel="music">
+        <div class="panel-container" id="music-container"></div>
+      </section>
+
+      <!-- More sub-tab: site hub / bookmarks / history.
+           Filled by the More module. -->
+      <section class="subtab-panel" id="subtab-more" hidden
+               role="tabpanel" aria-labelledby="subtab-btn-more" data-subpanel="more">
+        <div class="panel-container" id="more-container"></div>
+      </section>
+
+      <!-- Sub sub-tab: channel subscriptions. Filled by the subscriptions module. -->
+      <section class="subtab-panel" id="subtab-sub" hidden
+               role="tabpanel" aria-labelledby="subtab-btn-sub" data-subpanel="sub">
+        <div class="panel-container" id="subscriptions-container"></div>
+      </section>
+    </section>
+
+    <!-- ================= Play tab ================= -->
+    <section class="tab-panel" id="tab-play" hidden
+             role="tabpanel" aria-labelledby="tab-btn-play" data-panel="play">
+      <!-- Full player view. Filled by the player module. -->
+      <div class="panel-container" id="player-root"></div>
+      <!-- Download queue. Filled by the downloads module. -->
+      <div class="panel-container" id="downloads-container"></div>
+      <!-- Library grid/list + vinyl audio cards. Filled by the library module. -->
+      <div class="panel-container" id="library-container"></div>
+    </section>
+
+    <!-- ================= Settings tab ================= -->
+    <section class="tab-panel" id="tab-settings" hidden
+             role="tabpanel" aria-labelledby="tab-btn-settings" data-panel="settings">
+      <!-- Theme, download dir, concurrency, mp3 bitrate, clipboard monitor,
+           cookies, vault, trash, cleaner, extension install.
+           Filled by the settings module. -->
+      <div class="panel-container" id="settings-container"></div>
+    </section>
+  </main>
+
+  <!-- ============ Floating mini-player bar root (player module) ============ -->
+  <div class="player-bar-root" id="player-bar-root"></div>
+
+  <!-- ============ Format sheet modal root (format sheet module) ============
+       Presets + expandable all-formats + subtitle choices + filename.
+       The module renders an overlay/dialog inside this root. -->
+  <div class="modal-root" id="format-sheet-root" hidden>
+    <div class="modal-backdrop" data-close-format-sheet></div>
+    <div class="modal-sheet format-sheet" role="dialog" aria-modal="true"
+         aria-labelledby="format-sheet-title" id="format-sheet">
+      <h2 class="format-sheet-title" id="format-sheet-title">Choose format</h2>
+      <div class="format-sheet-content" id="format-sheet-content"></div>
+    </div>
+  </div>
+
+  <!-- Generic modal root for other dialogs (vault PIN, confirmations, …). -->
+  <div class="modal-root" id="modal-root" hidden></div>
+
+  <!-- ================= Toast root (toast module) ================= -->
+  <div class="toast-root" id="toast-root" role="status" aria-live="polite"
+       aria-atomic="false"></div>
+
+  <noscript>
+    <p class="noscript-message">Snaptube Desktop needs JavaScript enabled.</p>
+  </noscript>
+</body>
+</html>
