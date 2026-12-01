@@ -196,12 +196,19 @@ fn video_preset_selectors_cap_height_except_best() {
     assert!(!best.contains("height<="), "{best}");
 
     // Every video preset merges a video stream with a separate audio
-    // stream first, and falls back to a single `best` format last.
-    for selector in [fast, high, best] {
+    // stream first, and falls back to a single `best` format last —
+    // plain `/best` only for the uncapped Best preset; the capped
+    // presets end in `/best[height<=…]`, exactly as the Kotlin
+    // DownloadManager/YtDlpService selectors do.
+    for selector in [&fast, &high, &best] {
         assert!(selector.contains("bestvideo"), "{selector}");
         assert!(selector.contains("+bestaudio"), "{selector}");
-        assert!(selector.ends_with("/best"), "{selector}");
+        assert!(
+            selector.ends_with("/best") || selector.contains("/best[height<="),
+            "{selector}"
+        );
     }
+    assert!(best.ends_with("/best"), "{best}");
 }
 
 #[test]
