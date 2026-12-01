@@ -152,13 +152,14 @@ pub fn batch_jobs(
     let mut jobs = Vec::with_capacity(items.len());
 
     for (index, item) in items.iter().enumerate() {
-        let mut base = sanitize_filename(&item.title);
-        if base.is_empty() {
-            base = sanitize_filename(&item.id);
-        }
-        if base.is_empty() {
-            base = "download".to_string();
-        }
+        // sanitize_filename never returns an empty string (it falls back
+        // to FALLBACK_FILENAME), so the id fallback must key off the raw
+        // title being blank, not the sanitized result.
+        let base = if item.title.trim().is_empty() {
+            sanitize_filename(&item.id)
+        } else {
+            sanitize_filename(&item.title)
+        };
 
         let mut file_name = format!("{base}.{ext}");
         let mut output_path = join_path(dir, &file_name);
