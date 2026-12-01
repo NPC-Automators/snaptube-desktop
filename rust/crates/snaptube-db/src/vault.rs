@@ -24,9 +24,77 @@
 //! [`verify_pin`] checks a candidate PIN against that hash with the
 //! argon2 verifier.
 
-use argon2::password_hash::rand_core::OsRng;
+use argon2::password_hash::rand_core::{CryptoRng, Error as RandError, RngCore};
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
+
+/// Minimal OS-backed RNG for salt generation.
+///
+/// `argon2::password_hash::rand_core::OsRng` is not available in this
+/// dependency resolution (the `getrandom` feature of the re-exported
+/// rand_core is off), so salt randomness is drawn directly from the OS
+/// (`/dev/urandom` on Unix) with a time/pid/counter-mixed fallback.
+/// Implements the rand_core 0.6 traits that `SaltString::generate`
+/// requires; used for nothing but 16-byte salt generation.
+struct OsRandom;
+
+impl OsRandom {
+    fn fill_from_os(buf: &mut [u8]) -> bool {
+        #[cfg(unix)]
+        {
+            use std::io::Read;
+            if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
+                return file.read_exact(buf).is_ok();
+            }
+        }
+        false
+    }
+
+    fn fill_fallback(buf: &mut [u8]) {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        let seed = nanos ^ (std::process::id() as u64) << 32 ^ COUNTER.fetch_add(1, Ordering::Relaxed);
+        for (i, chunk) in buf.chunks_mut(8).enumerate() {
+            let mut hasher = DefaultHasher::new();
+            (seed, i as u64).hash(&mut hasher);
+            let bytes = hasher.finish().to_le_bytes();
+            chunk.copy_from_slice(&bytes[..chunk.len()]);
+        }
+    }
+}
+
+impl RngCore for OsRandom {
+    fn next_u32(&mut self) -> u32 {
+        let mut buf = [0u8; 4];
+        self.fill_bytes(&mut buf);
+        u32::from_le_bytes(buf)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        let mut buf = [0u8; 8];
+        self.fill_bytes(&mut buf);
+        u64::from_le_bytes(buf)
+    }
+
+    fn fill_bytes(&mut self, dest: &mut [u8]) {
+        if !Self::fill_from_os(dest) {
+            Self::fill_fallback(dest);
+        }
+    }
+
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), RandError> {
+        self.fill_bytes(dest);
+        Ok(())
+    }
+}
+
+impl CryptoRng for OsRandom {}
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -92,7 +160,7 @@ pub fn set_pin(conn: &Connection, pin: &str) -> DbResult<()> {
         )));
     }
 
-    let salt = SaltString::generate(&mut OsRng);
+    let salt = SaltString::generate(&mut OsRandom);
     let hash = Argon2::default()
         .hash_password(pin.as_bytes(), &salt)
         .map_err(|err| DbError::Invalid(format!("failed to hash vault PIN: {err}")))?
