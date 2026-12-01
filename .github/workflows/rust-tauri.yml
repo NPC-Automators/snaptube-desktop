@@ -48,16 +48,13 @@ jobs:
         working-directory: rust
         run: cargo build --workspace --release
 
-      # Wave 1: fmt/clippy are reported but non-blocking so one CI round
-      # surfaces test + build + lint signal together. They become hard
-      # gates in Wave 2 once the fix round lands.
-      - name: Check formatting (informational, Wave 1)
-        continue-on-error: true
+      # Wave 2: fmt/clippy are hard gates — both verified clean
+      # workspace-wide in run 46773036773 (0 fmt diffs, 0 clippy errors).
+      - name: Check formatting
         working-directory: rust
         run: cargo fmt --check
 
-      - name: Run Clippy (informational, Wave 1)
-        continue-on-error: true
+      - name: Run Clippy
         working-directory: rust
         run: cargo clippy --workspace --all-targets -- -D warnings
 
