@@ -156,7 +156,16 @@ data class FormatOption(
     // because the SABR descriptor (vi9) serialises them as strings.
     // Blank = absent in the source format JSON.
     val sabrLastModified: String = "",
-    val sabrXtags: String = ""
+    val sabrXtags: String = "",
+    // Audio-track flags (Wave K4e, port of the wj6 q/r/t flags set by
+    // Parser.parseMediaItem / fillAudioTrackInfo, EXTRACTOR-RE.md §8.2):
+    // q = the format JSON carried an `audioTrack` object at all;
+    // r = that object's `audioIsDefault`; t = the track is original,
+    // derived by the parser from the format URL's track type
+    // (g3d.d(g3d.i(xtags, url))). All false for non-audio-track formats.
+    val audioTrackMember: Boolean = false,
+    val audioIsDefault: Boolean = false,
+    val audioIsOriginal: Boolean = false
 )
 
 @Serializable

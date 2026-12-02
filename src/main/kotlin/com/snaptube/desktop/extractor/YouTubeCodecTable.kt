@@ -20,6 +20,14 @@ import com.snaptube.desktop.model.MediaKind
  * no width and no vcodec/acodec fields, so those stay at their defaults
  * here rather than being guessed.
  *
+ * [sabrSupport] is the source `isSabrSupport` flag (Wave K4e): in
+ * `YoutubeCodec.java` it is the LAST parameter of the 11-arg
+ * constructor (`this.isSabrSupport = z2`); the 10-arg constructor
+ * delegates with `false`. Every 11-arg call site in the decompiled
+ * source passes the literal `true` and every other entry uses the
+ * 10-arg form, so the extraction is unambiguous for all 112 entries:
+ * 48 entries are SABR-supported. See docs/K4E-NOTES.md.
+ *
  * Values that could NOT be verified from the decompiled source (the
  * defining classes were not in the JADX filter set):
  * - `SnapAdConstants.SUCCESS_CODE`: the recommendBitrate of the 144P
@@ -41,7 +49,9 @@ data class YouTubeCodecInfo(
     val vcodec: String = "",
     val acodec: String = "",
     val needNativeMux: Boolean = false,
-    val playable: Boolean = true
+    val playable: Boolean = true,
+    /** Source `YoutubeCodec.isSabrSupport()` (Wave K4e, see class doc). */
+    val sabrSupport: Boolean = false
 )
 
 /**
@@ -55,25 +65,25 @@ object YouTubeCodecTable {
         // M4A_48K
         YouTubeCodecInfo("139", 139, MediaKind.AUDIO, "m4a", bitrateKbps = 48),
         // MP3_50K
-        YouTubeCodecInfo("webm_youtube_webm_mp3_50k", 249, MediaKind.AUDIO, "mp3", bitrateKbps = 50),
+        YouTubeCodecInfo("webm_youtube_webm_mp3_50k", 249, MediaKind.AUDIO, "mp3", bitrateKbps = 50, sabrSupport = true),
         // OPUS_50K
-        YouTubeCodecInfo("249", 249, MediaKind.AUDIO, "webm", bitrateKbps = 50),
+        YouTubeCodecInfo("249", 249, MediaKind.AUDIO, "webm", bitrateKbps = 50, sabrSupport = true),
         // MP3_70K
-        YouTubeCodecInfo("webm_youtube_webm_mp3_70k", 250, MediaKind.AUDIO, "mp3", bitrateKbps = 70),
+        YouTubeCodecInfo("webm_youtube_webm_mp3_70k", 250, MediaKind.AUDIO, "mp3", bitrateKbps = 70, sabrSupport = true),
         // OPUS_70K
-        YouTubeCodecInfo("250", 250, MediaKind.AUDIO, "webm", bitrateKbps = 70),
+        YouTubeCodecInfo("250", 250, MediaKind.AUDIO, "webm", bitrateKbps = 70, sabrSupport = true),
         // MP3_128K
-        YouTubeCodecInfo("_youtube_mp3_128k", 140, MediaKind.AUDIO, "mp3", bitrateKbps = 128),
+        YouTubeCodecInfo("_youtube_mp3_128k", 140, MediaKind.AUDIO, "mp3", bitrateKbps = 128, sabrSupport = true),
         // M4A_128K
-        YouTubeCodecInfo("140", 140, MediaKind.AUDIO, "m4a", bitrateKbps = 128),
+        YouTubeCodecInfo("140", 140, MediaKind.AUDIO, "m4a", bitrateKbps = 128, sabrSupport = true),
         // MP4_128K_MOCK
         YouTubeCodecInfo("webm_youtube_webm_mp3_128k", 171, MediaKind.AUDIO, "mp3", bitrateKbps = 128),
         // VORBIS_128K
         YouTubeCodecInfo("171", 171, MediaKind.AUDIO, "webm", bitrateKbps = 128),
         // MP3_160K
-        YouTubeCodecInfo("webm_youtube_webm_mp3_160k", 251, MediaKind.AUDIO, "mp3", bitrateKbps = 160),
+        YouTubeCodecInfo("webm_youtube_webm_mp3_160k", 251, MediaKind.AUDIO, "mp3", bitrateKbps = 160, sabrSupport = true),
         // OPUS_160K
-        YouTubeCodecInfo("251", 251, MediaKind.AUDIO, "webm", bitrateKbps = 160),
+        YouTubeCodecInfo("251", 251, MediaKind.AUDIO, "webm", bitrateKbps = 160, sabrSupport = true),
         // MP3_256K
         YouTubeCodecInfo("_youtube_mp3_256k", 141, MediaKind.AUDIO, "mp3", bitrateKbps = 256),
         // M4A_256K
@@ -99,15 +109,15 @@ object YouTubeCodecTable {
         // GP3_144P
         YouTubeCodecInfo("17", 17, MediaKind.VIDEO, "mp4", height = 144, playable = false),
         // MP4_144P_MUX
-        YouTubeCodecInfo("_youtube_hd_144p", 160, MediaKind.VIDEO, "mp4", height = 144, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_144p", 160, MediaKind.VIDEO, "mp4", height = 144, needNativeMux = true, sabrSupport = true),
         // M4V_144P_VIDEO_278_MUX
-        YouTubeCodecInfo("_youtube_webm_144P", 278, MediaKind.VIDEO, "webm", height = 144, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_144P", 278, MediaKind.VIDEO, "webm", height = 144, needNativeMux = true, sabrSupport = true),
         // M4V_144P_VIDEO_394_MUX
         YouTubeCodecInfo("_youtube_hd_144p", 394, MediaKind.VIDEO, "mp4", height = 144, needNativeMux = true),
         // M4V_144P_VIDEO_ONLY
-        YouTubeCodecInfo("160", 160, MediaKind.VIDEO, "mp4", height = 144, needNativeMux = true),
+        YouTubeCodecInfo("160", 160, MediaKind.VIDEO, "mp4", height = 144, needNativeMux = true, sabrSupport = true),
         // M4V_144P_VIDEO_278
-        YouTubeCodecInfo("278", 278, MediaKind.VIDEO, "webm", height = 144, needNativeMux = true),
+        YouTubeCodecInfo("278", 278, MediaKind.VIDEO, "webm", height = 144, needNativeMux = true, sabrSupport = true),
         // M4V_144P_VIDEO_394
         YouTubeCodecInfo("394", 394, MediaKind.VIDEO, "mp4", height = 144, needNativeMux = true),
         // GP3_180P
@@ -115,91 +125,91 @@ object YouTubeCodecTable {
         // GP3_240P
         YouTubeCodecInfo("36", 36, MediaKind.VIDEO, "mp4", height = 240),
         // MP4_240P_MUX
-        YouTubeCodecInfo("_youtube_hd_240p", 133, MediaKind.VIDEO, "mp4", height = 240, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_240p", 133, MediaKind.VIDEO, "mp4", height = 240, needNativeMux = true, sabrSupport = true),
         // M4V_240P_VIDEO_242_MUX
-        YouTubeCodecInfo("_youtube_webm_240P", 242, MediaKind.VIDEO, "webm", height = 240, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_240P", 242, MediaKind.VIDEO, "webm", height = 240, needNativeMux = true, sabrSupport = true),
         // M4V_240P_VIDEO_395_MUX
         YouTubeCodecInfo("_youtube_hd_240p", 395, MediaKind.VIDEO, "mp4", height = 240, needNativeMux = true),
         // M4V_240P_VIDEO_ONLY
-        YouTubeCodecInfo("133", 133, MediaKind.VIDEO, "mp4", height = 240, needNativeMux = true),
+        YouTubeCodecInfo("133", 133, MediaKind.VIDEO, "mp4", height = 240, needNativeMux = true, sabrSupport = true),
         // M4V_240P_VIDEO_242
-        YouTubeCodecInfo("242", 242, MediaKind.VIDEO, "webm", height = 240, needNativeMux = true),
+        YouTubeCodecInfo("242", 242, MediaKind.VIDEO, "webm", height = 240, needNativeMux = true, sabrSupport = true),
         // M4V_240P_VIDEO_395
         YouTubeCodecInfo("395", 395, MediaKind.VIDEO, "mp4", height = 240, needNativeMux = true),
         // MP4_360P
         YouTubeCodecInfo("18", 18, MediaKind.VIDEO, "mp4", height = 360, bitrateKbps = 750),
         // MP4_360P_MUX
-        YouTubeCodecInfo("_youtube_hd_360p", 134, MediaKind.VIDEO, "mp4", height = 360, bitrateKbps = 750, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_360p", 134, MediaKind.VIDEO, "mp4", height = 360, bitrateKbps = 750, needNativeMux = true, sabrSupport = true),
         // M4V_360P_VIDEO_243_MUX
-        YouTubeCodecInfo("_youtube_webm_360P", 243, MediaKind.VIDEO, "webm", height = 360, bitrateKbps = 750, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_360P", 243, MediaKind.VIDEO, "webm", height = 360, bitrateKbps = 750, needNativeMux = true, sabrSupport = true),
         // M4V_360P_VIDEO_ONLY
-        YouTubeCodecInfo("134", 134, MediaKind.VIDEO, "mp4", height = 360, bitrateKbps = 750, needNativeMux = true),
+        YouTubeCodecInfo("134", 134, MediaKind.VIDEO, "mp4", height = 360, bitrateKbps = 750, needNativeMux = true, sabrSupport = true),
         // M4V_360P_VIDEO_243
-        YouTubeCodecInfo("243", 243, MediaKind.VIDEO, "webm", height = 360, bitrateKbps = 750, needNativeMux = true),
+        YouTubeCodecInfo("243", 243, MediaKind.VIDEO, "webm", height = 360, bitrateKbps = 750, needNativeMux = true, sabrSupport = true),
         // M4V_360P_VIDEO_396
         YouTubeCodecInfo("396", 396, MediaKind.VIDEO, "mp4", height = 360, bitrateKbps = 750, needNativeMux = true),
         // MP4_480P
         YouTubeCodecInfo("43", 43, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000),
         // MP4_480P_MUX
-        YouTubeCodecInfo("_youtube_hd_480p", 135, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_480p", 135, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000, needNativeMux = true, sabrSupport = true),
         // MP4_480P_MUX_212
         YouTubeCodecInfo("_youtube_hd_480p", 212, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000, needNativeMux = true),
         // M4V_480P_VIDEO_ONLY_244_MUX
-        YouTubeCodecInfo("_youtube_webm_480P", 244, MediaKind.VIDEO, "webm", height = 480, bitrateKbps = 1000, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_480P", 244, MediaKind.VIDEO, "webm", height = 480, bitrateKbps = 1000, needNativeMux = true, sabrSupport = true),
         // M4V_480P_VIDEO_ONLY_397_MUX
         YouTubeCodecInfo("_youtube_hd_480p", 397, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000, needNativeMux = true),
         // M4V_480P_VIDEO_ONLY
-        YouTubeCodecInfo("135", 135, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000, needNativeMux = true),
+        YouTubeCodecInfo("135", 135, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000, needNativeMux = true, sabrSupport = true),
         // M4V_480P_VIDEO_ONLY_212
         YouTubeCodecInfo("212", 212, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000, needNativeMux = true),
         // M4V_480P_VIDEO_ONLY_244
-        YouTubeCodecInfo("244", 244, MediaKind.VIDEO, "webm", height = 480, bitrateKbps = 1000, needNativeMux = true),
+        YouTubeCodecInfo("244", 244, MediaKind.VIDEO, "webm", height = 480, bitrateKbps = 1000, needNativeMux = true, sabrSupport = true),
         // M4V_480P_VIDEO_ONLY_397
         YouTubeCodecInfo("397", 397, MediaKind.VIDEO, "mp4", height = 480, bitrateKbps = 1000, needNativeMux = true),
         // MP4_720P
         YouTubeCodecInfo("22", 22, MediaKind.VIDEO, "mp4", height = 720, bitrateKbps = 2500),
         // MP4_720P_MUX
-        YouTubeCodecInfo("_youtube_hd_720p", 136, MediaKind.VIDEO, "mp4", height = 720, bitrateKbps = 2500, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_720p", 136, MediaKind.VIDEO, "mp4", height = 720, bitrateKbps = 2500, needNativeMux = true, sabrSupport = true),
         // MP4_720P_HD_MUX
-        YouTubeCodecInfo("_youtube_webm_720P", 247, MediaKind.VIDEO, "webm", height = 720, bitrateKbps = 3500, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_720P", 247, MediaKind.VIDEO, "webm", height = 720, bitrateKbps = 3500, needNativeMux = true, sabrSupport = true),
         // M4V_720P_VIDEO_ONLY_398_MUX
         YouTubeCodecInfo("_youtube_hd_720p", 398, MediaKind.VIDEO, "mp4", height = 720, bitrateKbps = 3500, needNativeMux = true),
         // M4V_720P_VIDEO_ONLY
-        YouTubeCodecInfo("136", 136, MediaKind.VIDEO, "mp4", height = 720, bitrateKbps = 2500, needNativeMux = true),
+        YouTubeCodecInfo("136", 136, MediaKind.VIDEO, "mp4", height = 720, bitrateKbps = 2500, needNativeMux = true, sabrSupport = true),
         // MP4_720P_HD
-        YouTubeCodecInfo("247", 247, MediaKind.VIDEO, "webm", height = 720, bitrateKbps = 3500, needNativeMux = true),
+        YouTubeCodecInfo("247", 247, MediaKind.VIDEO, "webm", height = 720, bitrateKbps = 3500, needNativeMux = true, sabrSupport = true),
         // MP4_720P_HD_MP4
         YouTubeCodecInfo("398", 398, MediaKind.VIDEO, "mp4", height = 720, bitrateKbps = 3500, needNativeMux = true),
         // MP4_720P_60FPS
-        YouTubeCodecInfo("_youtube_hd_720p60fps", 298, MediaKind.VIDEO, "mp4", height = 720, fps = 60, bitrateKbps = 3500, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_720p60fps", 298, MediaKind.VIDEO, "mp4", height = 720, fps = 60, bitrateKbps = 3500, needNativeMux = true, sabrSupport = true),
         // M4V_720P_60FPS_VIDEO_ONLY
-        YouTubeCodecInfo("298", 298, MediaKind.VIDEO, "m4v", height = 720, fps = 60, bitrateKbps = 3500, needNativeMux = true),
+        YouTubeCodecInfo("298", 298, MediaKind.VIDEO, "m4v", height = 720, fps = 60, bitrateKbps = 3500, needNativeMux = true, sabrSupport = true),
         // WEBM_720P_60FPS_MUX
-        YouTubeCodecInfo("_youtube_webm_720p60fps", 302, MediaKind.VIDEO, "webm", height = 720, fps = 60, bitrateKbps = 3500, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_720p60fps", 302, MediaKind.VIDEO, "webm", height = 720, fps = 60, bitrateKbps = 3500, needNativeMux = true, sabrSupport = true),
         // WEBM_720P_60FPS_VIDEO_ONLY
-        YouTubeCodecInfo("302", 302, MediaKind.VIDEO, "webm", height = 720, fps = 60, bitrateKbps = 3500, needNativeMux = true),
+        YouTubeCodecInfo("302", 302, MediaKind.VIDEO, "webm", height = 720, fps = 60, bitrateKbps = 3500, needNativeMux = true, sabrSupport = true),
         // MP4_1080P
-        YouTubeCodecInfo("_youtube_hd_1080p", 137, MediaKind.VIDEO, "mp4", height = 1080, bitrateKbps = 4000, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_1080p", 137, MediaKind.VIDEO, "mp4", height = 1080, bitrateKbps = 4000, needNativeMux = true, sabrSupport = true),
         // MP4_1080P_MUXED
         YouTubeCodecInfo("37", 37, MediaKind.VIDEO, "mp4", height = 1080, bitrateKbps = 4000),
         // M4V_1080P_VIDEO_ONLY
-        YouTubeCodecInfo("137", 137, MediaKind.VIDEO, "m4v", height = 1080, bitrateKbps = 4000, needNativeMux = true),
+        YouTubeCodecInfo("137", 137, MediaKind.VIDEO, "m4v", height = 1080, bitrateKbps = 4000, needNativeMux = true, sabrSupport = true),
         // MP4_1080P_MUX
-        YouTubeCodecInfo("_youtube_webm_1080p", 248, MediaKind.VIDEO, "webm", height = 1080, bitrateKbps = 4000, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_1080p", 248, MediaKind.VIDEO, "webm", height = 1080, bitrateKbps = 4000, needNativeMux = true, sabrSupport = true),
         // WEBM_1080P_VIDEO_ONLY
-        YouTubeCodecInfo("248", 248, MediaKind.VIDEO, "webm", height = 1080, bitrateKbps = 4000, needNativeMux = true),
+        YouTubeCodecInfo("248", 248, MediaKind.VIDEO, "webm", height = 1080, bitrateKbps = 4000, needNativeMux = true, sabrSupport = true),
         // MP4_1080P_VIDEO_399_MUX
-        YouTubeCodecInfo("_youtube_hd_1080p", 399, MediaKind.VIDEO, "mp4", height = 1080, bitrateKbps = 4000, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_1080p", 399, MediaKind.VIDEO, "mp4", height = 1080, bitrateKbps = 4000, needNativeMux = true, sabrSupport = true),
         // MP4_1080P_VIDEO_399
-        YouTubeCodecInfo("399", 399, MediaKind.VIDEO, "mp4", height = 1080, bitrateKbps = 4000, needNativeMux = true),
+        YouTubeCodecInfo("399", 399, MediaKind.VIDEO, "mp4", height = 1080, bitrateKbps = 4000, needNativeMux = true, sabrSupport = true),
         // MP4_1080P_60FPS
-        YouTubeCodecInfo("_youtube_hd_1080p60fps", 299, MediaKind.VIDEO, "mp4", height = 1080, fps = 60, bitrateKbps = 7500, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_1080p60fps", 299, MediaKind.VIDEO, "mp4", height = 1080, fps = 60, bitrateKbps = 7500, needNativeMux = true, sabrSupport = true),
         // M4V_1080P_60FPS_VIDEO_ONLY
-        YouTubeCodecInfo("299", 299, MediaKind.VIDEO, "m4v", height = 1080, fps = 60, bitrateKbps = 7500, needNativeMux = true),
+        YouTubeCodecInfo("299", 299, MediaKind.VIDEO, "m4v", height = 1080, fps = 60, bitrateKbps = 7500, needNativeMux = true, sabrSupport = true),
         // MP4_1080P_60FPS_MUX
-        YouTubeCodecInfo("_youtube_webm_1080p60fps", 303, MediaKind.VIDEO, "webm", height = 1080, fps = 60, bitrateKbps = 7500, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_1080p60fps", 303, MediaKind.VIDEO, "webm", height = 1080, fps = 60, bitrateKbps = 7500, needNativeMux = true, sabrSupport = true),
         // WEBM_1080P_60FPS_VIDEO_ONLY
-        YouTubeCodecInfo("303", 303, MediaKind.VIDEO, "webm", height = 1080, fps = 60, bitrateKbps = 7500, needNativeMux = true),
+        YouTubeCodecInfo("303", 303, MediaKind.VIDEO, "webm", height = 1080, fps = 60, bitrateKbps = 7500, needNativeMux = true, sabrSupport = true),
         // MP4_2K
         YouTubeCodecInfo("_youtube_hd_2k", 264, MediaKind.VIDEO, "mp4", height = 1440, bitrateKbps = 10000, needNativeMux = true),
         // M4V_2K_VIDEO_ONLY
@@ -209,9 +219,9 @@ object YouTubeCodecTable {
         // WEBM_2K_VIDEO_ONLY
         YouTubeCodecInfo("271", 271, MediaKind.VIDEO, "webm", height = 1440, bitrateKbps = 10000, needNativeMux = true),
         // MP4_2K_60FPS_MUX
-        YouTubeCodecInfo("_youtube_webm_2k60fps", 308, MediaKind.VIDEO, "webm", height = 1440, fps = 60, bitrateKbps = 18000, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_2k60fps", 308, MediaKind.VIDEO, "webm", height = 1440, fps = 60, bitrateKbps = 18000, needNativeMux = true, sabrSupport = true),
         // WEBM_2K_60FPS_VIDEO_ONLY
-        YouTubeCodecInfo("308", 308, MediaKind.VIDEO, "webm", height = 1440, fps = 60, bitrateKbps = 18000, needNativeMux = true),
+        YouTubeCodecInfo("308", 308, MediaKind.VIDEO, "webm", height = 1440, fps = 60, bitrateKbps = 18000, needNativeMux = true, sabrSupport = true),
         // MP4_4K
         YouTubeCodecInfo("266", 266, MediaKind.VIDEO, "mp4", height = 2160, bitrateKbps = 25000, needNativeMux = true),
         // M4V_4K_VIDEO_ONLY
@@ -221,13 +231,13 @@ object YouTubeCodecTable {
         // WEBM_4K_VIDEO_ONLY
         YouTubeCodecInfo("313", 313, MediaKind.VIDEO, "webm", height = 2160, bitrateKbps = 25000, needNativeMux = true),
         // MP4_4K_60FPS_MUX
-        YouTubeCodecInfo("_youtube_webm_4k60fps", 315, MediaKind.VIDEO, "webm", height = 2160, fps = 60, bitrateKbps = 46000, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_webm_4k60fps", 315, MediaKind.VIDEO, "webm", height = 2160, fps = 60, bitrateKbps = 46000, needNativeMux = true, sabrSupport = true),
         // WEBM_4K_60FPS_VIDEO_ONLY
-        YouTubeCodecInfo("315", 315, MediaKind.VIDEO, "webm", height = 2160, fps = 60, bitrateKbps = 46000, needNativeMux = true),
+        YouTubeCodecInfo("315", 315, MediaKind.VIDEO, "webm", height = 2160, fps = 60, bitrateKbps = 46000, needNativeMux = true, sabrSupport = true),
         // MP4_8K
-        YouTubeCodecInfo("_youtube_hd_8K", 571, MediaKind.VIDEO, "mp4", height = 2880, bitrateKbps = 50000, needNativeMux = true),
+        YouTubeCodecInfo("_youtube_hd_8K", 571, MediaKind.VIDEO, "mp4", height = 2880, bitrateKbps = 50000, needNativeMux = true, sabrSupport = true),
         // MP4_8K_VIDEO_ONLY
-        YouTubeCodecInfo("571", 571, MediaKind.VIDEO, "mp4", height = 2880, bitrateKbps = 50000, needNativeMux = true),
+        YouTubeCodecInfo("571", 571, MediaKind.VIDEO, "mp4", height = 2880, bitrateKbps = 50000, needNativeMux = true, sabrSupport = true),
         // MP4_8K_60FPS
         YouTubeCodecInfo("_youtube_hd_8K", 702, MediaKind.VIDEO, "mp4", height = 2880, fps = 60, bitrateKbps = 50000, needNativeMux = true),
         // MP4_8K_60FPS_VIDEO_ONLY

@@ -51,8 +51,10 @@ fun interface ClientConfigGate {
  *    recovered by RE (§6.3) and cannot run on desktop.
  *  - Page-scrape pseudo-clients (YOUTUBEWEB_HTML_MOBILE / YOUTUBEWEB_HTML_PC /
  *    YOUTUBEAPI) are recorded as failures in K1; the sweep continues.
- *  - The `_original_track` grafting pass (§2.2 `z()`) is NOT implemented in
- *    K1 — see the TODO at the success path.
+ *  - The `_original_track` grafting pass (§2.2 `z()`) was implemented
+ *    in Wave K4e ([OriginalTrackGraft]) once EXTRACTOR-RE.md §8.2
+ *    recovered `g3d.j/d/e` + `m9d.J`; it runs at the extract() success
+ *    paths, over the winning result and the full candidate list.
  */
 class YouTubeExtractor(
     httpClient: HttpClient,
@@ -73,7 +75,16 @@ class YouTubeExtractor(
      * [com.snaptube.desktop.extractor.sabr.SabrFormatStrategy].
      */
     private val sabrForceFlag: Boolean = false,
-    private val sabrHostSupport: Boolean = false
+    private val sabrHostSupport: Boolean = false,
+    /**
+     * Truncated-format filter flag (Wave K4e, §8.2): the original's
+     * `kj3.b()` reads the remote-config key
+     * "key.is_ytb_truncated_format_filter_enabled" with DEFAULT TRUE.
+     * No remote-config carrier exists on desktop, so it is a
+     * constructor parameter defaulting to true - the original's
+     * default - and is passed to the SABR strategy's filter half.
+     */
+    private val truncatedFilterEnabled: Boolean = true
 ) : SiteExtractor {
 
     override val id: String = "youtube"
@@ -150,9 +161,12 @@ class YouTubeExtractor(
                 }
                 val kept = tvFallback
                 if (kept != null) {
-                    return kept.copy(title = info.title, channelName = info.channelName)
+                    return applyOriginalTrackGraft(
+                        kept.copy(title = info.title, channelName = info.channelName),
+                        candidates, videoId, context
+                    )
                 }
-                return info
+                return applyOriginalTrackGraft(info, candidates, videoId, context)
             }
 
             val failure = outcome.exceptionOrNull().toExtractionException()
@@ -174,7 +188,7 @@ class YouTubeExtractor(
         }
 
         // A kept TV fallback is still a success (§2.2 quirk).
-        tvFallback?.let { return it }
+        tvFallback?.let { return applyOriginalTrackGraft(it, candidates, videoId, context) }
 
         if (!attemptedAny && failures.isEmpty()) {
             throw ExtractionException(
@@ -272,7 +286,9 @@ class YouTubeExtractor(
         val sabrStrategy = com.snaptube.desktop.extractor.sabr.SabrFormatStrategy.resolve(
             config, info.serverAbrStreamingUrl, sabrForceFlag, sabrHostSupport
         )
-        info = sabrStrategy.filterMediaItems(info).first
+        info = sabrStrategy.filterMediaItems(
+            info, truncatedFilterEnabled = truncatedFilterEnabled
+        ).first
 
         // Sig/nsig deciphering (§2.4, Wave K2-A): when a decipherer is wired
         // and any format still carries a cipher or an `n` throttling param,
@@ -304,22 +320,40 @@ class YouTubeExtractor(
             }
         }
 
-        // TODO(K2, §2.2 z()): original-track grafting — if the winning result's
-        // first format lacks an original audio track, remaining
-        // supportMultiAudioTracks clients are tried solely to graft
-        // original-track URLs and the extractor type is suffixed
-        // "_original_track". Deliberately NOT faked in K1: the desktop
-        // FormatOption model does not yet carry per-track original flags, so
-        // there is nothing truthful to graft onto.
-        // K4c re-assessment (docs/K4C-NOTES.md): still blocked - the
-        // decompiled Parser's fillAudioTrackInfo / g3d track derivation
-        // (o.g3d was not in the filtered set) is the only place an
-        // "original" signal could come from; nothing in the format JSON
-        // keys the desktop parser reads (audioTrack.displayName / .id,
-        // xtags) is a recovered original-track flag, so there is still
-        // no truthful signal to graft on.
+        // The _original_track graft (§2.2 z(), Wave K4e) is NOT run
+        // here: z() operates on the WINNING result plus the full
+        // candidate client list, which only extract() owns. It runs
+        // at the extract() success paths via applyOriginalTrackGraft
+        // (see OriginalTrackGraft). Its re-extract lambda calls back
+        // into this attemptClient, so grafted source formats have
+        // been through the same decipher/SABR/POT pipeline as the
+        // winner's - see docs/K4E-NOTES.md for the ordering note.
 
         return info
+    }
+
+    /**
+     * The `_original_track` graft wiring (§2.2 `z()`, Wave K4e): the
+     * re-extract lambda re-runs one candidate client through the same
+     * gates the sweep applies (host gate, onesie, player-API only);
+     * a gated/unavailable client yields null, which the graft treats
+     * as a failed re-extract and moves on - matching the original's
+     * per-client Throwable catch.
+     */
+    private suspend fun applyOriginalTrackGraft(
+        winner: ExtractedMediaInfo,
+        candidates: List<YouTubeClientConfig>,
+        videoId: String,
+        context: PageContext
+    ): ExtractedMediaInfo = OriginalTrackGraft.apply(winner, candidates) { client ->
+        if (!clientConfigGate.isValid(client.name) ||
+            client.isOnesieRequest() ||
+            !client.isPlayerApi()
+        ) {
+            null
+        } else {
+            runCatching { attemptClient(client, videoId, context) }.getOrNull()
+        }
     }
 
     private val nParamPattern = Regex("""[?&]n=""")

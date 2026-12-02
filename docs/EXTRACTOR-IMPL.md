@@ -727,3 +727,45 @@ the original's per-format clen (1000) - recorded deviation; the field
 is informational for the data source and the SABR wire itself does
 not depend on it. Test reports are now uploaded as a CI artifact on
 failure (test-reports).
+
+## Wave K4e — faithful closure of the K4c approximations (2026-12-02)
+
+From the §8.2 RE pass (re-ci runs 46880497230 + 46881640361:
+o/g3d, o/y3d, o/oi9, o/wj6, o/uj6, o/m9d, o/kj3, o/vqb + AudioTrack +
+YoutubeCodec + Youtube.z/g0 all recovered verbatim). Full notes:
+docs/K4E-NOTES.md.
+- Codec table: YouTubeCodecInfo.sabrSupport added — isSabrSupport is
+  the original enum's last constructor parameter; mechanically
+  extracted for all 112 entries (zero ambiguity): 48 true.
+- SabrFormatStrategy.isSabrEligible is now exactly wj6.i()
+  (codec sabrSupport, tag-exact entry first). shouldDrop composes
+  the g3d.g truncated test BEFORE shouldRemove (clen <
+  (bitrate/8 * durationSec) * 0.1, all inputs > 0), gated by
+  kj3.b()'s flag — remote-config
+  "key.is_ytb_truncated_format_filter_enabled", default TRUE —
+  wired as YouTubeExtractor's truncatedFilterEnabled parameter.
+  Desktop mappings documented in code: clen := estimatedBytes (URL
+  clen param only when the field is <= 0), bitrate := abrKbps*1000,
+  duration := URL dur param (no per-format duration carrier),
+  wj6.o veto := false (no carrier).
+- Paired audio: oi9.d ported exactly (extractor/sabr/
+  SabrPairedAudio.kt) replacing the VideoAudioMuxPairing reuse:
+  SABR-supported audio candidates -> g3d.l subset (original-track
+  else default-track, only when non-empty) -> webm-ness container
+  match -> oi9.b keep (lastModified non-empty; not
+  member-without-xtags) -> max by bitrate. FormatOption gained
+  audioTrackMember/audioIsDefault/audioIsOriginal, populated by the
+  parser per Parser.java (q = audioTrack JSON present, r =
+  audioIsDefault, t = URL-xtags-derived original per g3d.i).
+- _original_track CLOSED: extractor/OriginalTrackGraft.kt ports
+  Youtube.z/g0/W with m9d.J/g3d.j/g3d.d in AudioTrackLogic (track
+  type = the acont value inside the format URL's xtags parameter;
+  "original" = AudioTrack.TYPE_ORIGINAL). Wired at all three
+  extract() success paths; re-extracts go through the normal client
+  sweep gates. TODO removed.
+- Still documented-unfaithful (K4E-NOTES.md): the g3d.p XTags-proto
+  fallback for track type (URL path ported, proto path not), g3d.a/c
+  audio-list reordering (no desktop carrier list), z()'s un4.t()
+  host gate, cipher-format truncation inputs.
+Tests: OriginalTrackAndPairingTests, 16 fixture/fake tests.
+LIVE-UNPROVEN boundary unchanged.

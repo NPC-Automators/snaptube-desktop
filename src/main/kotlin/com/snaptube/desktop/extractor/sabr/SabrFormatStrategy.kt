@@ -2,7 +2,6 @@ package com.snaptube.desktop.extractor.sabr
 
 import com.snaptube.desktop.extractor.ExtractError
 import com.snaptube.desktop.extractor.ExtractionException
-import com.snaptube.desktop.extractor.VideoAudioMuxPairing
 import com.snaptube.desktop.extractor.YouTubeClientConfig
 import com.snaptube.desktop.extractor.YouTubeCodecTable
 import com.snaptube.desktop.extractor.YouTubeExtractor
@@ -45,14 +44,18 @@ import com.snaptube.desktop.model.FormatOption
  *   numeric itag. The synthetic quick/MP3 choices the desktop parser
  *   adds have no original counterpart in that list and pass through
  *   untouched.
- * - `wj6.i()` (the per-format SABR-eligibility predicate) was not
- *   recovered; [isSabrEligible] is the desktop equivalent: a parsed
- *   format whose itag the codec table knows.
+ * - `wj6.i()` is `codec.isSabrSupport()` (recovered Wave K4e,
+ *   EXTRACTOR-RE.md section 8.2); [isSabrEligible] is exactly that:
+ *   the sabrSupport flag of the format's codec-table entry (see
+ *   [codecEntryFor]).
  * - `hasDownloadUrl(wj6)` tests `wj6.c`, which holds the direct URL
  *   OR the cipher's extracted base URL. The desktop equivalent is
  *   [hasDownloadUrl]: a non-blank downloadUrl or a pending cipher.
- * - The truncated test (`g3d.g(wj6)`) was not recovered; the desktop
- *   model carries no truncation signal, so it is always false here.
+ * - The truncated test (`g3d.g(wj6)`) is ported in Wave K4e as
+ *   [com.snaptube.desktop.extractor.AudioTrackLogic.isTruncatedFormat]
+ *   and wired into [shouldDrop] / [filterMediaItems] behind the
+ *   `kj3.b()` remote-config flag (default true), carried as a
+ *   parameter. Its field mappings are documented there.
  * - `wj6.e` (the format `type`, tested against
  *   "FORMAT_STREAM_TYPE_OTF") is not carried by the desktop model;
  *   that drop rule cannot fire on desktop.
@@ -87,11 +90,22 @@ enum class SabrFormatStrategy {
 
     /**
      * Port of `c(wj6, truncated)`: drop when the content length is
-     * zero, or per [shouldRemove]. (The unsupported-type and truncated
-     * branches have no desktop signal - see the class doc.)
+     * zero, or the format is truncated (`g3d.g`, computed here with
+     * the `kj3.b()` flag carried as [truncatedFilterEnabled],
+     * default true), or per [shouldRemove]. (The unsupported-type
+     * branch has no desktop signal - see the class doc.) The
+     * original's filterMediaItems computes `g3d.g` for every format
+     * BEFORE calling `c(...)`; the composition here is identical.
      */
-    fun shouldDrop(format: FormatOption): Boolean {
+    fun shouldDrop(
+        format: FormatOption,
+        truncatedFilterEnabled: Boolean = true,
+    ): Boolean {
         if (format.estimatedBytes == 0L) return true
+        if (com.snaptube.desktop.extractor.AudioTrackLogic.isTruncatedFormat(
+                format, truncatedFilterEnabled
+            )
+        ) return true
         return shouldRemove(format)
     }
 
@@ -111,6 +125,7 @@ enum class SabrFormatStrategy {
     fun filterMediaItems(
         info: ExtractedMediaInfo,
         allowOnly360pResult: Boolean = false,
+        truncatedFilterEnabled: Boolean = true,
     ): Pair<ExtractedMediaInfo, List<String>> {
         val parsed = info.allFormats.filter { isParsedFormat(it) }
         if (parsed.isEmpty()) {
@@ -123,7 +138,7 @@ enum class SabrFormatStrategy {
         val droppedTags = ArrayList<String>()
         val kept = ArrayList<FormatOption>()
         for (format in info.allFormats) {
-            if (isParsedFormat(format) && shouldDrop(format)) {
+            if (isParsedFormat(format) && shouldDrop(format, truncatedFilterEnabled)) {
                 droppedTags.add(format.codecStandard.ifBlank { format.formatId })
             } else {
                 kept.add(format)
@@ -193,9 +208,10 @@ enum class SabrFormatStrategy {
      * audio format's itag / lastModified / xtags triple.
      *
      * The paired audio is chosen by `oi9.d(mediaItem, items)` in the
-     * original (not recovered); the desktop reuses
-     * [VideoAudioMuxPairing], whose pick is the mux pair for a
-     * video-only format and null for anything else - the same role.
+     * original, ported in Wave K4e as [SabrPairedAudio] (the K4c
+     * approximation reused [VideoAudioMuxPairing]; that reuse is
+     * gone - VideoAudioMuxPairing remains only the section 4.4
+     * download-mux pairing).
      *
      * Field-source notes: the desktop FormatOption carries
      * averageBitrate only as abrKbps (x1000 restores the wire value
@@ -210,7 +226,7 @@ enum class SabrFormatStrategy {
         format: FormatOption,
         allParsedFormats: List<FormatOption>,
     ): String {
-        val paired = VideoAudioMuxPairing.pickAudioFormat(format, allParsedFormats)
+        val paired = SabrPairedAudio.pickPairedAudio(format, allParsedFormats)
         val descriptor = SabrDescriptor(
             itag = format.formatId,
             lastModified = format.sabrLastModified,
@@ -231,11 +247,33 @@ enum class SabrFormatStrategy {
         fun isParsedFormat(format: FormatOption): Boolean =
             format.formatId.toIntOrNull() != null
 
-        /** The desktop `wj6.i()` equivalent (see the class doc). */
-        fun isSabrEligible(format: FormatOption): Boolean {
-            val itag = format.formatId.toIntOrNull() ?: return false
-            return YouTubeCodecTable.forItag(itag) != null
+        /**
+         * The codec-table entry a format resolves to, mirroring how
+         * the parser resolved it: the parser sets
+         * [FormatOption.codecStandard] to the resolved entry's tag, so
+         * the tag-exact entry ([YouTubeCodecTable.forTag]) wins when
+         * the tag is present; otherwise (synthetic/test formats) the
+         * itag lookup ([YouTubeCodecTable.forItag]) is used.
+         */
+        fun codecEntryFor(format: FormatOption): com.snaptube.desktop.extractor.YouTubeCodecInfo? {
+            if (format.codecStandard.isNotBlank()) {
+                YouTubeCodecTable.forTag(format.codecStandard)?.let { return it }
+            }
+            val itag = format.formatId.toIntOrNull() ?: return null
+            return YouTubeCodecTable.forItag(itag)
         }
+
+        /** `wj6.i()` = the codec entry's `isSabrSupport()` (Wave K4e). */
+        fun isSabrEligible(format: FormatOption): Boolean =
+            codecEntryFor(format)?.sabrSupport == true
+
+        /** `g3d.g` over desktop carriers (Wave K4e; see AudioTrackLogic). */
+        fun isTruncatedFormat(
+            format: FormatOption,
+            truncatedFilterEnabled: Boolean = true,
+        ): Boolean = com.snaptube.desktop.extractor.AudioTrackLogic.isTruncatedFormat(
+            format, truncatedFilterEnabled
+        )
 
         /** The desktop `hasDownloadUrl(wj6)` equivalent (see the class doc). */
         fun hasDownloadUrl(format: FormatOption): Boolean =

@@ -240,8 +240,16 @@ class YouTubeStreamingParser {
                 is JsonPrimitive -> v.contentOrNull?.let { map[k] = it }
                 is JsonObject -> {
                     if (k == "audioTrack") {
+                        // Parser.java's flattened map keeps the raw
+                        // audioTrack JSON string under "audioTrack"
+                        // (parseMediaItem tests it for q and parses it
+                        // in fillAudioTrackInfo); the desktop additionally
+                        // flattens the fields it consumes (K4e: r =
+                        // audioIsDefault joins displayName / id).
+                        map["audioTrack"] = v.toString()
                         v.pstr("displayName")?.let { map["audioTrackName"] = it }
                         v.pstr("id")?.let { map["audioTrackId"] = it }
+                        v.pstr("audioIsDefault")?.let { map["audioIsDefault"] = it }
                     } else {
                         map[k] = v.toString()
                     }
@@ -353,7 +361,23 @@ class YouTubeStreamingParser {
             // (Format.Fields.LAST_MODIFIED), wj6.n = map "xtags", copied
             // verbatim as strings.
             sabrLastModified = map["lastModified"] ?: "",
-            sabrXtags = map["xtags"] ?: ""
+            sabrXtags = map["xtags"] ?: "",
+            // wj6 q/r/t (Wave K4e, §8.2): q = the flattened map carries
+            // an "audioTrack" entry at all; r = fillAudioTrackInfo's
+            // audioIsDefault out of that JSON; t = g3d.d(g3d.i(n, c)),
+            // set only when an audioTrack entry exists. Desktop
+            // mapping: g3d.i's URL half (m9d.J over the format's base
+            // URL - wj6.c, which the desktop keeps in baseUrl for both
+            // the direct and cipher branches) is ported; its fallback
+            // half (Base64-decoding the xtags field as an XTags proto,
+            // g3d.p) is NOT - the desktop has no XTags proto carrier,
+            // so t is URL-derived only (docs/K4E-NOTES.md).
+            audioTrackMember = map.containsKey("audioTrack"),
+            audioIsDefault = map["audioIsDefault"] == "true",
+            audioIsOriginal = map.containsKey("audioTrack") &&
+                AudioTrackLogic.isOriginalTrackType(
+                    AudioTrackLogic.trackTypeFromUrl(baseUrl)?.first
+                )
         )
     }
 
