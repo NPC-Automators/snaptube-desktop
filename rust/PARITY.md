@@ -13,13 +13,20 @@ mapped to the Rust/Tauri file(s) that implement it in this rewrite.
   0 failed**, `cargo build --workspace --release` success, frontend JS
   syntax job success.
 - **CI green is not runtime verification.** The app has not yet been run
-  on a desktop, no installer/bundle has been built (`cargo build` only,
-  no `tauri build`), and the browser extension has not yet been exercised
+  on a desktop and the browser extension has not yet been exercised
   live against the Rust bridge. Rows become "verified" only after those
-  runtime checks. Known Wave-2 gates: `cargo fmt --check` still reports
-  diffs and `cargo clippy -D warnings` still fails (17 clippy errors in
-  snaptube-core lib alone) — both steps are informational in Wave 1 and
-  become hard gates in Wave 2.
+  runtime checks.
+- **Wave 2 (2026-12-02):** `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` are now **hard
+  gates** (both verified clean workspace-wide in run **46773036773**:
+  0 fmt diffs, 0 clippy errors; gate flip confirmed green in run
+  **46774776691**). The CI `bundle` job builds the Linux installers —
+  `.deb`, `.rpm` and `.AppImage` — with the Tauri CLI on every push
+  (first success run **46764009259**, artifact `snaptube-linux-installers`,
+  ~102 MB total) — but no installer has been *installed* on a desktop
+  yet. The five Kotlin catalog brands Wave 1 left as Generic (OK.ru,
+  Rumble, SnackVideo, Audiomack, Kick) are now dedicated `Platform`
+  variants: the core catalog holds all 20 Kotlin entries 1:1.
 - Library-for-library parity (every Gradle dependency, JDK module, and
   internal Kotlin module) is tracked separately in
   [`docs/LIBRARIES.md`](docs/LIBRARIES.md); performance and memory-safety
@@ -61,7 +68,7 @@ Paths are relative to `rust/` unless they start with `extension/` (repo root).
 
 | README feature | Kotlin source | Rust implementation file(s) | Status |
 |---|---|---|---|
-| Platform downloader hub (YouTube, Instagram, Facebook, Twitter/X, TikTok, Vimeo, Dailymotion, SoundCloud, Twitch, Reddit, Bilibili, etc. — full catalog incl. Pinterest, Snapchat, LinkedIn, Tumblr, Mixcloud, Bandcamp, Generic) | `data/SiteCatalog.kt`, `ui/download/DownloadTabScreen.kt` | `crates/snaptube-core/src/sites.rs` (`catalog`, `site_for`), `crates/snaptube-core/src/site.rs` (`Platform`, `SiteDefinition`); UI in `app/ui/js/more.js` | implemented (CI green: compile+tests+release build) |
+| Platform downloader hub (YouTube, Instagram, Facebook, Twitter/X, TikTok, Vimeo, Dailymotion, SoundCloud, Twitch, Reddit, Bilibili, etc. — full catalog incl. Pinterest, Snapchat, LinkedIn, Tumblr, Mixcloud, Bandcamp, OK.ru, Rumble, SnackVideo, Audiomack, Kick, Generic) | `data/SiteCatalog.kt`, `ui/download/DownloadTabScreen.kt` | `crates/snaptube-core/src/sites.rs` (`catalog`, `site_for`), `crates/snaptube-core/src/site.rs` (`Platform`, `SiteDefinition`); UI in `app/ui/js/more.js` | implemented (CI green: compile+tests+release build) |
 | Ad/tracker URL filter | `ui/download/DownloadTabScreen.kt` | `crates/snaptube-core/src/detect.rs` (`is_ad_or_tracker_url`) | implemented (CI green: compile+tests+release build) |
 | Bookmarking of hub sites/pages | `data/SnaptubeDatabase.kt`, `ui/download/DownloadTabScreen.kt` | `crates/snaptube-db/src/bookmarks.rs`; commands `list_bookmarks` / `add_bookmark` / `remove_bookmark` in `app/src-tauri/src/commands_subs.rs`; UI in `app/ui/js/history_bookmarks.js`, `app/ui/js/more.js` | implemented (CI green: compile+tests+release build) |
 
@@ -171,14 +178,15 @@ extension depends on.
 | Thumbnail disk cache (sha256-named files) | `crates/snaptube-engine/src/thumbnail.rs` (`fetch_thumbnail`, `thumbnail_filename`); frontend loading/placeholder in `app/ui/js/remote_image.js` | implemented (CI green: compile+tests+release build) |
 | App version / info | `app/src-tauri/tauri.conf.json` version, surfaced in the bridge health payload (`BridgeHealth` in `crates/snaptube-engine/src/bridge_model.rs`) | implemented (CI green: compile+tests+release build) |
 | Unit tests (Kotlin: 12 `@Test` cases in `SnaptubeDesktopTests.kt`) | Inline `#[cfg(test)]` tests in pure-logic modules across `crates/snaptube-core`, plus integration tests under each crate's `tests/` (`crates/snaptube-core/tests/`, `crates/snaptube-db/tests/`, `crates/snaptube-engine/tests/`) | implemented (CI green: compile+tests+release build) |
-| Linux `.deb` / distributable packaging (was `./gradlew packageDeb createDistributable`) | Tauri bundler targets in `app/src-tauri/tauri.conf.json`, built by `.github/workflows/rust-tauri.yml` | implemented (CI green: compile+tests+release build) |
+| Linux `.deb` / distributable packaging (was `./gradlew packageDeb createDistributable`) | Tauri bundler targets in `app/src-tauri/tauri.conf.json`; CI `bundle` job in `.github/workflows/rust-tauri.yml` builds `.deb` + `.rpm` + `.AppImage` and uploads them as the `snaptube-linux-installers` artifact (Wave 2) | implemented (CI green: compile+tests+release build) |
 
 ## 14. Known gaps & unverified areas (honest list)
 
-- **No CI verdict yet.** Every row above is `implemented (CI green: compile+tests+release build)`. The
-  workspace has not been compiled or tested anywhere at the time of writing;
-  compile errors, failing tests, or contract mismatches may still surface in
-  the first CI run and demote individual rows.
+- **CI state (Wave 2, 2026-12-02).** Every row above is
+  `implemented (CI green: compile+tests+release build)`, now with fmt and
+  clippy as hard gates and the installer bundle job green alongside
+  (latest fully-green run at the time of writing: **46774776691**,
+  884 tests passed / 0 failed).
 - **Runtime behaviour is unverified everywhere**, including after CI goes
   green: live yt-dlp extraction/downloads against real sites, ffmpeg
   merge/MP3 conversion, HTML5 playback inside the webview (including
@@ -187,9 +195,10 @@ extension depends on.
 - **Extension end-to-end is unverified:** the extension code is unchanged and
   the bridge implements its documented paths/DTOs, but no browser has yet
   talked to the Rust bridge in a recorded test.
-- **Installer artefacts are unverified:** Tauri bundler targets are
-  configured, but no `.deb`/AppImage/rpm/nsis/dmg artefact from this rewrite
-  has been produced or installed yet.
+- **Installer artefacts are built but not yet installed:** the CI bundle
+  job produces `.deb`, `.rpm` and `.AppImage` on every push (Wave 2), but
+  none has been installed and run on a desktop yet; Windows/macOS bundles
+  (nsis/dmg) are configured in `tauri.conf.json` but have no CI job.
 - **GStreamer parity is by substitution, not equivalence:** codec support now
   depends on the user's system webview instead of a bundled GStreamer
   runtime; formats that played in the Kotlin app may not play on a minimal
