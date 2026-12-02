@@ -67,10 +67,14 @@ class AndroidPlayerPoTokenGeneratorTest {
 
     @Test
     fun base64FlagsAreTheOriginalsEleven() {
-        // NO_PADDING (2) | NO_WRAP (1) | URL_SAFE (8) = 11 (§2.5A).
+        // NO_PADDING (2) | NO_WRAP (1) | URL_SAFE (8) = 11 (§2.5A) — the
+        // bit decomposition of our own constant. (The framework values
+        // themselves cannot be asserted here: AGP's mockable android.jar
+        // zeroes field values, so reading android.util.Base64.NO_PADDING
+        // et al. under the JVM runner returns 0 — CI run 46879647742.)
         assertEquals(11, AndroidPlayerPoTokenGenerator.BASE64_FLAGS)
-        assertEquals(2, android.util.Base64.NO_PADDING)
-        assertEquals(1, android.util.Base64.NO_WRAP)
-        assertEquals(8, android.util.Base64.URL_SAFE)
+        assertEquals(2, AndroidPlayerPoTokenGenerator.BASE64_FLAGS and 2)
+        assertEquals(1, AndroidPlayerPoTokenGenerator.BASE64_FLAGS and 1)
+        assertEquals(8, AndroidPlayerPoTokenGenerator.BASE64_FLAGS and 8)
     }
 }
