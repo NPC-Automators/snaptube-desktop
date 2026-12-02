@@ -1,6 +1,7 @@
 name: rust-tauri
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - rust-tauri
