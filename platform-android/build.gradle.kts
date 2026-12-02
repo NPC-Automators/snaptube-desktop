@@ -19,7 +19,9 @@ android {
         // only on SDK >= 24 (below that it falls back to a host provider,
         // EXTRACTOR-RE.md §2.5B), so 24 is the floor for this module too.
         minSdk = 24
-        targetSdk = 35
+        // No targetSdk: AGP 9 removed it from the library defaultConfig
+        // DSL (unresolved reference in CI run 46878357749) — target SDK is
+        // the host app's decision, not a library's.
     }
 
     compileOptions {
