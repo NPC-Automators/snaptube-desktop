@@ -123,7 +123,10 @@ class AndroidWebViewBridge(context: Context) : WebViewBridge {
             registerBridgeOn(view, bridgeName)
             with(view.settings) {
                 javaScriptEnabled = true
-                blockNetworkLoads = blockNetworkLoads
+                // Explicit receiver: the seam parameter of the same name
+                // otherwise shadows this property and the assignment hits
+                // the val parameter (CI run 46879264601 compile error).
+                this.blockNetworkLoads = blockNetworkLoads
                 userAgentString = userAgent
                 disableSafeBrowsing()
             }
