@@ -440,3 +440,88 @@ version.
   runs with app privileges — verification authenticates, it does not
   sandbox). Loaded extractors are returned to the caller, which registers
   them into `ExtractorRegistry`; the loader never mutates the registry.
+
+## Wave K4a — SABR Square Wire layer (`extractor/sabr/wire/`)
+
+### Hand-written codecs decision
+
+The 59 SABR messages (46 top-level + 13 nested, ~313 fields,
+EXTRACTOR-RE.md §5.1) are implemented as hand-written Kotlin data classes
+in `com.snaptube.desktop.extractor.sabr.wire`, one `encode(): ByteArray` +
+companion `decode(ByteArray)` per message, over a minimal in-repo
+protobuf wire runtime (`WireCodec.kt`: varint, zigzag sint32/sint64,
+fixed32/fixed64 float/double, length-delimited bytes/string/message, tag
+read/write, unknown-field skipping with preservation). **No Square Wire
+runtime dependency was added** (build.gradle.kts untouched). Justification:
+the schema is transcribed as data classes, and the wire format Square Wire
+implements is the standard protobuf encoding — a runtime dependency would
+buy nothing but its generated-code model, which we reproduce directly.
+The bytes are pinned by hand-built golden fixtures in
+`SabrWireCodecTests.kt` (literal byte arrays derived from the wire format
+by hand, with the derivation in comments — never produced by calling the
+encoder under test).
+
+### Rules (also stated in the package header)
+
+- **PROTO_2 semantics:** every singular field is nullable so presence is
+  preserved; encode omits null fields; repeated fields default to empty.
+  Fields encode in ascending tag order, as the original adapters do.
+  Fields the original marks REQUIRED are modelled nullable too — a missing
+  required field decodes as null instead of throwing (Square Wire's decode
+  is equally lenient; its builders throw only on explicit build checks we
+  do not reproduce).
+- **Unknown fields** are preserved verbatim per message as
+  `unknownFields: ByteArray` (raw tag + value bytes, appended on encode),
+  mirroring Square Wire's `unknownFields` ByteString, so decode → encode
+  round-trips unknown data byte-exact. `equals`/`hashCode` compare
+  `unknownFields` and all BYTES fields by content (a plain Kotlin data
+  class would compare ByteArrays by reference).
+- **Unknown enum values** decode to a null field and are dropped on
+  re-encode (in repeated enum fields the unknown element is skipped).
+  This is a deliberate simplification and a documented divergence risk:
+  Square Wire's own handling keeps the numeric value reachable via the
+  message's unknown-fields machinery in some paths; ours loses that one
+  field rather than failing the message if a future server introduces a
+  new enum value.
+- **Packed vs unpacked:** checked against the decompiled adapters — no
+  adapter in the proto set uses a packed encoding; every repeated field
+  is written with `ProtoAdapter.asRepeated()` (unpacked), including the
+  two repeated-INT32 cases called out during the wave
+  (`StreamerContext.unsent_sabr_contexts`,
+  `SabrContextSendingPolicy.start/stop/discard_policy`) and the repeated
+  enum `DataParams.selectStreamTypes`. Our encoder therefore emits
+  unpacked, and our decoder accepts BOTH packed and unpacked forms for
+  repeated numeric/enum fields (pinned by tests).
+- **UMP varint** (`UmpVarint.kt`, §7.1): the custom `sqb` framing varint
+  is implemented exactly (1–4 byte little-endian-style branches chosen by
+  the first byte's leading bits; 5-byte branch = big-endian shift loop
+  over all 5 bytes with Int wrap). Encoder asymmetry, documented in the
+  file: values in [268435456, 0xF0000000) cannot be represented (above the
+  4-byte maximum, and their top byte would be < 240 so the decoder would
+  not select the 5-byte branch) and `encode` throws
+  `IllegalArgumentException` for them; the 5-byte form is emitted only
+  for negative Ints down to -268435456. In practice this port only
+  decodes server streams — UMP framing is never encoded by the client —
+  so the encoder exists for tests/fixtures.
+- **Types resolved from the adapters where §5.1 is silent or abbreviated:**
+  `ClientAbrState.last_manual_direction` (tag 14) is the schema's only
+  SINT32 (there is no SINT64 anywhere); `MediaHeader.header_id` is
+  UINT32 and its `lmt`/`start_data_range` are UINT64;
+  `OnesieHeader.last_modified` is UINT64 while
+  `expected_media_size_bytes` is signed INT64; `GLDeviceInfo` nests under
+  `StreamerContext` (adapter `StreamerContext$GLDeviceInfo`), not under
+  `ClientInfo`; enum constant names use the adapters' full prefixed forms
+  (`NETWORK_METERED_STATE_*`, `VIDEO_QUALITY_SETTING_*`,
+  `ONESIE_REQUEST_TARGET_*`) where §5.1/§5.2 abbreviate them.
+
+### Fixture-proven vs live-unproven boundary
+
+Everything in this wave is **fixture-proven only**: the golden fixtures
+are hand-built from the spec and the decompiled adapters — **no server
+bytes were captured**. Byte-level interop with a real SABR server (a live
+`VideoPlaybackAbrRequest` POST answered by googlevideo, UMP part streams
+decoded end-to-end) remains **live-unproven**, as does everything above
+this layer (UMP part dispatch §7.2, the request/retry ladder §5.3), which
+is later K4 work. The Onesie messages are schema carriers only — no
+encryption implementation exists here, exactly as in the original sources
+in scope (§5.2).
