@@ -5,7 +5,11 @@ plugins {
     // wrapper is Gradle 9.5.1). If the 9.0.0 plugin marker is unavailable in
     // the CI environment, the fallback is AGP 8.13.x.
     id("com.android.library") version "9.0.0"
-    kotlin("android") version "2.4.10"
+    // No version: AGP 9 carries the Kotlin Android plugin on its own
+    // classpath, and requesting an explicit version fails with "plugin is
+    // already on the classpath with an unknown version" (CI run
+    // 46876120702, both the test and android-host jobs).
+    kotlin("android")
 }
 
 android {
