@@ -58,6 +58,7 @@ class YouTubeExtractor(
     httpClient: HttpClient,
     private val parser: YouTubeStreamingParser = YouTubeStreamingParser(),
     private val poTokenProvider: PoTokenProvider? = null,
+    private val decipherer: SignatureDecipherer? = null,
     private val clientConfigGate: ClientConfigGate = ClientConfigGate.DEFAULT
 ) : SiteExtractor {
 
@@ -238,6 +239,18 @@ class YouTubeExtractor(
             signatureTimestamp = ytcfg?.signatureTimestamp ?: parsed.signatureTimestamp
         )
 
+        // Sig/nsig deciphering (§2.4, Wave K2-A): when a decipherer is wired
+        // and any format still carries a cipher or an `n` throttling param,
+        // decipher in place. A decipher failure (ERR_DECIPHER) fails this
+        // client attempt like the original's decipherLocal, and the sweep
+        // moves on to the next client.
+        val dec = decipherer
+        if (dec != null && (info.allFormats + info.quickVideoFormats + info.quickMusicFormats)
+                .any { it.requiresDecipher || hasNParam(it.downloadUrl) }
+        ) {
+            info = dec.decipherFormats(info)
+        }
+
         // GVS POT (§2.5B): append pot= to every format URL when required and a
         // provider is present; provider returning null = token-less success.
         // Live / post-live-DVR streams are excluded in the original; the model
@@ -261,6 +274,11 @@ class YouTubeExtractor(
 
         return info
     }
+
+    private val nParamPattern = Regex("""[?&]n=""")
+
+    private fun hasNParam(url: String?): Boolean =
+        url != null && nParamPattern.containsMatchIn(url)
 
     private fun appendPot(info: ExtractedMediaInfo, token: String): ExtractedMediaInfo {
         fun withPot(url: String?): String? {

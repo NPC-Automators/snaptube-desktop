@@ -12,7 +12,10 @@ import com.snaptube.desktop.model.LargeFileItem
 import com.snaptube.desktop.model.MediaKind
 import com.snaptube.desktop.model.SubscriptionEntry
 import com.snaptube.desktop.model.WebHistoryEntry
+import com.snaptube.desktop.extractor.VideoAudioMuxPairing
 import com.snaptube.desktop.util.FormatUtils
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -44,7 +50,8 @@ data class ProgressSnapshot(
 class DownloadManager(
     private val db: SnaptubeDatabase = SnaptubeDatabase(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val ytDlpService: YtDlpService = YtDlpService()
+    private val ytDlpService: YtDlpService = YtDlpService(),
+    private val httpClient: HttpClient = HttpClient(CIO)
 ) {
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
@@ -163,6 +170,16 @@ class DownloadManager(
     ): DownloadTask {
         val currentSettings = _settings.value
         val title = (customTitle?.trim()?.takeIf { it.isNotEmpty() } ?: media.title)
+        // Wave K2 native path: a format carrying its own direct URL is
+        // downloaded natively (MtDownloader / HlsDownloader) instead of via
+        // yt-dlp. A video-only format also records its paired audio track
+        // (§4.4 pairing) so the two can be muxed with ffmpeg after download.
+        val nativeDirectUrl = format.downloadUrl?.takeIf { it.isNotBlank() } ?: ""
+        val pairedAudio = if (nativeDirectUrl.isNotBlank()) {
+            VideoAudioMuxPairing.pairFor(media, format)
+        } else {
+            null
+        }
         val task = DownloadTask(
             id = UUID.randomUUID().toString().take(12),
             url = media.url,
@@ -181,7 +198,11 @@ class DownloadManager(
             customDir = customDir,
             referer = referer.trim(),
             durationSec = media.durationSec,
-            isVaulted = privateToVault
+            isVaulted = privateToVault,
+            directUrl = nativeDirectUrl,
+            directHeadersJson = if (nativeDirectUrl.isNotBlank()) encodeHeaders(format.headers) else "",
+            pairedAudioUrl = pairedAudio?.downloadUrl?.takeIf { it.isNotBlank() } ?: "",
+            pairedAudioHeadersJson = pairedAudio?.let { encodeHeaders(it.headers) } ?: ""
         )
         if (cookiesPathOverride.isNotBlank()) {
             taskCookiesOverrides[task.id] = cookiesPathOverride
@@ -523,7 +544,11 @@ class DownloadManager(
         }
     }
 
-    private fun executeDownload(taskId: String) {
+    // Suspend since Wave K2: the only call site is inside the coroutine
+    // launched by launchDownloadJob (scope.launch + withPermit), and the
+    // native branch below calls suspend downloaders. The yt-dlp body is
+    // unchanged (its process IO was already blocking in practice).
+    private suspend fun executeDownload(taskId: String) {
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
         val currentSettings = _settings.value
         val downloadDir = when {
@@ -531,6 +556,12 @@ class DownloadManager(
             task.customDir.isNotBlank() -> File(task.customDir)
             else -> File(currentSettings.downloadDir)
         }.apply { mkdirs() }
+
+        // Wave K2: tasks with a native direct URL bypass yt-dlp entirely.
+        if (task.directUrl.isNotBlank()) {
+            executeNativeDownload(taskId, downloadDir)
+            return
+        }
 
         val cmdPrefix = ToolchainLocator.findYtDlpCommand()
         if (cmdPrefix == null) {
@@ -712,6 +743,229 @@ class DownloadManager(
                 }
             }
         }
+    }
+
+    /**
+     * Wave K2 native download path (§4.1 mtdownload / §4.2 HLS / §4.4
+     * pairing + ffmpeg as the mux executor per §6.1).
+     *
+     * Subtitles are intentionally skipped on this path (documented in
+     * docs/EXTRACTOR-IMPL.md): native formats carry no subtitle files, and
+     * subtitle download stays a yt-dlp-path feature for now.
+     *
+     * Cancellation: pauseTask cancels the owning job, so a
+     * [CancellationException] out of the downloaders propagates and the
+     * status stays PAUSED, mirroring the yt-dlp path.
+     */
+    private suspend fun executeNativeDownload(taskId: String, downloadDir: File) {
+        val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
+        val currentSettings = _settings.value
+        updateTask(taskId) { it.copy(status = DownloadStatus.EXTRACTING, errorMessage = null) }
+        try {
+            val headers = decodeHeaders(task.directHeadersJson)
+            val safeBase = FormatUtils.sanitizeFileName(task.title)
+            val isHls = task.directUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+            // Extension from the direct URL's container, default mp4. (The
+            // task record has no container column; the URL extension is the
+            // desktop-faithful source — see EXTRACTOR-IMPL.md.)
+            val ext = task.directUrl.substringBefore('?').substringAfterLast('.', "")
+                .takeIf { it.isNotBlank() && it.length <= 5 && !isHls } ?: "mp4"
+            val finalExt = if (task.isClassicMp3) "mp3" else ext
+            val finalFile = File(downloadDir, "$safeBase [${task.formatId}].$finalExt")
+            val needsPairMux = task.pairedAudioUrl.isNotBlank()
+            val workingFile = if (needsPairMux || task.isClassicMp3) {
+                File(downloadDir, "$safeBase [${task.formatId}].video.$ext")
+            } else {
+                finalFile
+            }
+
+            updateTask(taskId) { it.copy(status = DownloadStatus.DOWNLOADING) }
+            if (isHls) {
+                val remuxer = ToolchainLocator.findFfmpegPath()?.let { FfmpegHlsRemuxer(it) }
+                HlsDownloader(httpClient, remuxer).download(
+                    playlistUrl = task.directUrl,
+                    headers = headers,
+                    outputFile = workingFile,
+                    workers = 4
+                ) { fraction ->
+                    updateTask(taskId) { latest ->
+                        if (latest.status == DownloadStatus.PAUSED) latest else latest.copy(
+                            status = DownloadStatus.DOWNLOADING,
+                            progress = fraction.coerceIn(0f, 1f),
+                            totalBytes = if (latest.totalBytes > 0) latest.totalBytes else 0L,
+                            downloadedBytes = if (latest.totalBytes > 0) {
+                                (latest.totalBytes * fraction).toLong()
+                            } else {
+                                latest.downloadedBytes
+                            }
+                        )
+                    }
+                }
+            } else {
+                MtDownloader(httpClient).download(
+                    MtDownloadRequest(
+                        url = task.directUrl,
+                        headers = headers,
+                        outputFile = workingFile,
+                        sectionsFile = File(downloadDir, workingFile.name + ".sections.json"),
+                        threads = 4,
+                        speedLimitKbps = currentSettings.speedLimitKbps
+                    )
+                ) { progress ->
+                    updateTask(taskId) { latest ->
+                        if (latest.status == DownloadStatus.PAUSED) latest else latest.copy(
+                            status = DownloadStatus.DOWNLOADING,
+                            progress = if (progress.totalBytes > 0) {
+                                (progress.downloadedBytes.toFloat() / progress.totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                latest.progress
+                            },
+                            totalBytes = if (progress.totalBytes > 0) progress.totalBytes else latest.totalBytes,
+                            downloadedBytes = progress.downloadedBytes,
+                            speedText = if (progress.bytesPerSecond > 0) {
+                                FormatUtils.formatBytes(progress.bytesPerSecond) + "/s"
+                            } else {
+                                ""
+                            },
+                            etaText = ""
+                        )
+                    }
+                }
+            }
+
+            var producedFile = workingFile
+
+            // §4.4 pairing, executed: mux the paired audio in with ffmpeg
+            // (the ffmpeg executor role per §6.1; pairing itself decided
+            // the URLs at enqueue time).
+            if (needsPairMux) {
+                val ffmpeg = ToolchainLocator.findFfmpegPath()
+                    ?: throw IllegalStateException("FFmpeg not found: required to mux the paired audio track")
+                val audioFile = File(downloadDir, "$safeBase [${task.formatId}].audio.tmp")
+                val audioHeaders = decodeHeaders(task.pairedAudioHeadersJson)
+                MtDownloader(httpClient).download(
+                    MtDownloadRequest(
+                        url = task.pairedAudioUrl,
+                        headers = audioHeaders,
+                        outputFile = audioFile,
+                        sectionsFile = File(downloadDir, audioFile.name + ".sections.json"),
+                        threads = 4,
+                        speedLimitKbps = currentSettings.speedLimitKbps
+                    )
+                ) { /* audio progress is not surfaced separately */ }
+                updateTask(taskId) {
+                    it.copy(status = DownloadStatus.PROCESSING, progress = it.progress.coerceAtLeast(0.95f), speedText = "Converting / Muxing...", etaText = "")
+                }
+                val muxTarget = if (task.isClassicMp3) {
+                    File(downloadDir, "$safeBase [${task.formatId}].muxed.$ext")
+                } else {
+                    finalFile
+                }
+                val muxCmd = listOf(
+                    ffmpeg,
+                    "-y",
+                    "-i", workingFile.absolutePath,
+                    "-i", audioFile.absolutePath,
+                    "-c", "copy",
+                    "-map", "0:v:0",
+                    "-map", "1:a:0",
+                    muxTarget.absolutePath
+                )
+                val muxLog = runFfmpegForNative(muxCmd)
+                if (!muxTarget.exists() || muxTarget.length() <= 0) {
+                    throw IllegalStateException("FFmpeg mux failed: ${muxLog.lineSequence().lastOrNull().orEmpty()}")
+                }
+                runCatching { workingFile.delete() }
+                runCatching { audioFile.delete() }
+                runCatching { File(downloadDir, audioFile.name + ".sections.json").delete() }
+                producedFile = muxTarget
+            }
+
+            // Classic MP3: mirror convertLocalVideoToMp3's ffmpeg shape.
+            if (task.isClassicMp3) {
+                val ffmpeg = ToolchainLocator.findFfmpegPath()
+                    ?: throw IllegalStateException("FFmpeg not found: required for Classic MP3 conversion")
+                updateTask(taskId) {
+                    it.copy(status = DownloadStatus.PROCESSING, progress = it.progress.coerceAtLeast(0.95f), speedText = "Converting / Muxing...", etaText = "")
+                }
+                val mp3Cmd = listOf(
+                    ffmpeg,
+                    "-y",
+                    "-i", producedFile.absolutePath,
+                    "-vn",
+                    "-codec:a", "libmp3lame",
+                    "-b:a", "${task.mp3BitrateKbps}k",
+                    "-map_metadata", "0",
+                    finalFile.absolutePath
+                )
+                val mp3Log = runFfmpegForNative(mp3Cmd)
+                if (!finalFile.exists() || finalFile.length() <= 0) {
+                    throw IllegalStateException("FFmpeg MP3 conversion failed: ${mp3Log.lineSequence().lastOrNull().orEmpty()}")
+                }
+                if (producedFile.absolutePath != finalFile.absolutePath) {
+                    runCatching { producedFile.delete() }
+                }
+                producedFile = finalFile
+            }
+
+            if (!producedFile.exists() || producedFile.length() <= 0) {
+                throw IllegalStateException("Native download produced no output file")
+            }
+            activeJobs.remove(taskId)
+            val latest = _tasks.value.firstOrNull { it.id == taskId } ?: return
+            if (latest.status == DownloadStatus.PAUSED) return
+            val finalSize = producedFile.length()
+            updateTask(taskId) {
+                it.copy(
+                    status = DownloadStatus.COMPLETED,
+                    progress = 1f,
+                    speedText = "",
+                    etaText = "",
+                    totalBytes = finalSize,
+                    downloadedBytes = finalSize,
+                    filePath = producedFile.absolutePath,
+                    errorMessage = null
+                )
+            }
+            if (currentSettings.desktopNotifications) {
+                sendDesktopNotification("Snaptube Desktop", "Downloaded: ${latest.title}")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            activeJobs.remove(taskId)
+            val latest = _tasks.value.firstOrNull { it.id == taskId }
+            if (latest != null && latest.status != DownloadStatus.PAUSED) {
+                val message = if (e is HlsDownloadException) "[${e.errno}] ${e.message}" else (e.message ?: "Unexpected native download error")
+                updateTask(taskId) {
+                    it.copy(
+                        status = DownloadStatus.FAILED,
+                        speedText = "",
+                        etaText = "",
+                        errorMessage = message
+                    )
+                }
+            }
+        }
+    }
+
+    private fun runFfmpegForNative(cmd: List<String>): String {
+        val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
+        val log = proc.inputStream.bufferedReader().readText()
+        proc.waitFor()
+        return log
+    }
+
+    private fun encodeHeaders(headers: Map<String, List<String>>): String {
+        if (headers.isEmpty()) return ""
+        return runCatching { Json.encodeToString(headers) }.getOrDefault("")
+    }
+
+    private fun decodeHeaders(json: String): Map<String, List<String>> {
+        if (json.isBlank()) return emptyMap()
+        return runCatching {
+            Json.decodeFromString<Map<String, List<String>>>(json)
+        }.getOrDefault(emptyMap())
     }
 
     private fun resolveFinalFile(

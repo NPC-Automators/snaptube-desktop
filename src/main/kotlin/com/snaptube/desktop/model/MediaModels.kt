@@ -216,7 +216,16 @@ data class DownloadTask(
     val isVaulted: Boolean = false,
     val isTrashed: Boolean = false,
     val errorMessage: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    // Native-download fields (Wave K2): direct URL + headers for the
+    // mtdownload/HLS native path, plus the paired audio track chosen by
+    // VideoAudioMuxPairing (§4.4). Headers are stored as JSON of
+    // Map<String, List<String>> (encoded/decoded by DownloadManager).
+    // Blank = no native path; the task routes to yt-dlp as before.
+    val directUrl: String = "",
+    val directHeadersJson: String = "",
+    val pairedAudioUrl: String = "",
+    val pairedAudioHeadersJson: String = ""
 )
 
 @Serializable

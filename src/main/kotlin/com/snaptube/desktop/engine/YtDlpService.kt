@@ -3,6 +3,9 @@ package com.snaptube.desktop.engine
 import com.snaptube.desktop.data.SiteCatalog
 import com.snaptube.desktop.extractor.ExtractorRegistry
 import com.snaptube.desktop.extractor.PageContext
+import com.snaptube.desktop.extractor.PlayerJsDecipherer
+import com.snaptube.desktop.extractor.PlayerJsManager
+import com.snaptube.desktop.extractor.RhinoJsEngine
 import com.snaptube.desktop.extractor.YouTubeDataAdapterClient
 import com.snaptube.desktop.extractor.YouTubeExtractor
 import com.snaptube.desktop.model.ExtractedMediaInfo
@@ -39,7 +42,24 @@ import java.util.concurrent.ConcurrentHashMap
 
 class YtDlpService(
     private val httpClient: HttpClient = HttpClient(CIO),
-    private val extractorRegistry: ExtractorRegistry = ExtractorRegistry(listOf(YouTubeExtractor(httpClient))),
+    private val extractorRegistry: ExtractorRegistry = ExtractorRegistry(
+        listOf(
+            YouTubeExtractor(
+                httpClient,
+                decipherer = PlayerJsDecipherer(
+                    PlayerJsManager(httpClient, RhinoJsEngine()) { videoId ->
+                        httpClient.get("https://www.youtube.com/watch?v=$videoId") {
+                            header(
+                                "User-Agent",
+                                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
+                                    "(KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
+                            )
+                        }.bodyAsText()
+                    }
+                )
+            )
+        )
+    ),
     private val youTubeDataAdapter: YouTubeDataAdapterClient = YouTubeDataAdapterClient(httpClient)
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }

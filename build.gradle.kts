@@ -56,6 +56,7 @@ dependencies {
 
     implementation("io.github.kdroidfilter:composemediaplayer:0.11.4")
     implementation("org.xerial:sqlite-jdbc:3.54.1.0")
+    implementation("org.mozilla:rhino:1.8.0")
 
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")

@@ -79,7 +79,11 @@ class SnaptubeDatabase(private val dbFile: File = AppPaths.defaultDbFile) {
                         is_vaulted INTEGER NOT NULL,
                         is_trashed INTEGER NOT NULL,
                         error_message TEXT,
-                        created_at INTEGER NOT NULL
+                        created_at INTEGER NOT NULL,
+                        direct_url TEXT NOT NULL DEFAULT '',
+                        direct_headers_json TEXT NOT NULL DEFAULT '',
+                        paired_audio_url TEXT NOT NULL DEFAULT '',
+                        paired_audio_headers_json TEXT NOT NULL DEFAULT ''
                     );
                     """.trimIndent()
                 )
@@ -89,6 +93,19 @@ class SnaptubeDatabase(private val dbFile: File = AppPaths.defaultDbFile) {
                 }
                 runCatching {
                     st.execute("ALTER TABLE download_tasks ADD COLUMN referer TEXT NOT NULL DEFAULT '';")
+                }
+                // Wave K2 native-download columns (older DBs).
+                runCatching {
+                    st.execute("ALTER TABLE download_tasks ADD COLUMN direct_url TEXT NOT NULL DEFAULT '';")
+                }
+                runCatching {
+                    st.execute("ALTER TABLE download_tasks ADD COLUMN direct_headers_json TEXT NOT NULL DEFAULT '';")
+                }
+                runCatching {
+                    st.execute("ALTER TABLE download_tasks ADD COLUMN paired_audio_url TEXT NOT NULL DEFAULT '';")
+                }
+                runCatching {
+                    st.execute("ALTER TABLE download_tasks ADD COLUMN paired_audio_headers_json TEXT NOT NULL DEFAULT '';")
                 }
                 st.execute(
                     """
@@ -158,8 +175,9 @@ class SnaptubeDatabase(private val dbFile: File = AppPaths.defaultDbFile) {
                     id, url, title, author, thumbnail_url, format_id, format_label, yt_dlp_selector,
                     media_kind, is_classic_mp3, mp3_bitrate_kbps, subtitle_lang, status, progress,
                     speed_text, eta_text, total_bytes, downloaded_bytes, file_path, subtitle_path,
-                    custom_dir, referer, duration_sec, is_vaulted, is_trashed, error_message, created_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    custom_dir, referer, duration_sec, is_vaulted, is_trashed, error_message, created_at,
+                    direct_url, direct_headers_json, paired_audio_url, paired_audio_headers_json
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET
                     title=excluded.title,
                     author=excluded.author,
@@ -184,7 +202,11 @@ class SnaptubeDatabase(private val dbFile: File = AppPaths.defaultDbFile) {
                     duration_sec=excluded.duration_sec,
                     is_vaulted=excluded.is_vaulted,
                     is_trashed=excluded.is_trashed,
-                    error_message=excluded.error_message;
+                    error_message=excluded.error_message,
+                    direct_url=excluded.direct_url,
+                    direct_headers_json=excluded.direct_headers_json,
+                    paired_audio_url=excluded.paired_audio_url,
+                    paired_audio_headers_json=excluded.paired_audio_headers_json;
             """.trimIndent()
             connection.prepareStatement(sql).use { ps ->
                 ps.setString(1, task.id)
@@ -214,6 +236,10 @@ class SnaptubeDatabase(private val dbFile: File = AppPaths.defaultDbFile) {
                 ps.setInt(25, if (task.isTrashed) 1 else 0)
                 ps.setString(26, task.errorMessage)
                 ps.setLong(27, task.createdAt)
+                ps.setString(28, task.directUrl)
+                ps.setString(29, task.directHeadersJson)
+                ps.setString(30, task.pairedAudioUrl)
+                ps.setString(31, task.pairedAudioHeadersJson)
                 ps.executeUpdate()
             }
         }
@@ -543,7 +569,11 @@ class SnaptubeDatabase(private val dbFile: File = AppPaths.defaultDbFile) {
             isVaulted = getInt("is_vaulted") == 1,
             isTrashed = getInt("is_trashed") == 1,
             errorMessage = getString("error_message"),
-            createdAt = getLong("created_at")
+            createdAt = getLong("created_at"),
+            directUrl = runCatching { getString("direct_url") }.getOrNull().orEmpty(),
+            directHeadersJson = runCatching { getString("direct_headers_json") }.getOrNull().orEmpty(),
+            pairedAudioUrl = runCatching { getString("paired_audio_url") }.getOrNull().orEmpty(),
+            pairedAudioHeadersJson = runCatching { getString("paired_audio_headers_json") }.getOrNull().orEmpty()
         )
     }
 }
