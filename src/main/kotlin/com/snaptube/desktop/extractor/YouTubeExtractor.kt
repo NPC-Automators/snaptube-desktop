@@ -1,0 +1,398 @@
+package com.snaptube.desktop.extractor
+
+import com.snaptube.desktop.model.ExtractedMediaInfo
+import io.ktor.client.HttpClient
+import java.net.URI
+
+/**
+ * PO-token provider seam (§2.5). Wave K3 supplies the real WebView minters
+ * (BotGuard / BaseJsPatch); Wave K1 ships with no provider, which means no
+ * player POT is attached and no GVS `pot=` is appended — clients that require
+ * tokens simply fail in the sweep and the next client is tried, mirroring the
+ * original's degradation (§2.5 failure summary).
+ */
+interface PoTokenProvider {
+    /** Player POT for `serviceIntegrityDimensions` (§2.5A). Null = unavailable. */
+    suspend fun playerPoToken(config: YouTubeClientConfig, visitorData: String): String?
+
+    /** GVS POT appended as `pot=` to media URLs (§2.5B). Null = token-less success. */
+    suspend fun gvsPoToken(config: YouTubeClientConfig, videoId: String): PoTokenResult?
+}
+
+data class PoTokenResult(
+    val token: String,
+    val visitorData: String?
+)
+
+/**
+ * Host-side client gate (§3.4: `ClientConfigHelper.isValid`). The default
+ * rejects the four clients marked @Deprecated in the original pluginlib
+ * ClientConfig: ANDROID_CREATOR, ANDROID_MUSIC_API, IOS_CREATOR, MEDIACONNECT.
+ */
+fun interface ClientConfigGate {
+    fun isValid(clientName: String): Boolean
+
+    companion object {
+        val DEFAULT: ClientConfigGate = ClientConfigGate { name ->
+            name != YouTubeClientConfig.ANDROID_CREATOR.name &&
+                name != YouTubeClientConfig.ANDROID_MUSIC_API.name &&
+                name != YouTubeClientConfig.IOS_CREATOR.name &&
+                name != YouTubeClientConfig.MEDIACONNECT.name
+        }
+    }
+}
+
+/**
+ * YouTube site extractor — EXTRACTOR-RE.md §2.2 client sweep.
+ *
+ * K1 scope notes (documented simplifications):
+ *  - Onesie clients (ONESIE_MWEB / ONESIE_TV_API / ONESIE_ANDROID_X86) are
+ *    recorded as failures: the Onesie/UMP transport (`o.vu7`) was not
+ *    recovered by RE (§6.3) and cannot run on desktop.
+ *  - Page-scrape pseudo-clients (YOUTUBEWEB_HTML_MOBILE / YOUTUBEWEB_HTML_PC /
+ *    YOUTUBEAPI) are recorded as failures in K1; the sweep continues.
+ *  - The `_original_track` grafting pass (§2.2 `z()`) is NOT implemented in
+ *    K1 — see the TODO at the success path.
+ */
+class YouTubeExtractor(
+    httpClient: HttpClient,
+    private val parser: YouTubeStreamingParser = YouTubeStreamingParser(),
+    private val poTokenProvider: PoTokenProvider? = null,
+    private val clientConfigGate: ClientConfigGate = ClientConfigGate.DEFAULT
+) : SiteExtractor {
+
+    override val id: String = "youtube"
+
+    private val innertubeClient = InnertubeClient(httpClient)
+    private val ytcfgProvider = YtcfgProvider(httpClient)
+    private val visitorDataProvider = VisitorDataProvider(httpClient)
+
+    /** Previously-successful client names, keyed by URL and URL#audio/#video (§2.2 step 5). */
+    private val successHistory = mutableMapOf<String, MutableSet<String>>()
+
+    override fun hostMatches(url: String): Boolean {
+        val host = runCatching { URI(url.trim()).host?.lowercase() }.getOrNull() ?: return false
+        return host == "youtu.be" ||
+            host == "youtube.com" ||
+            host.endsWith(".youtube.com") ||
+            host == "youtube-nocookie.com" ||
+            host.endsWith(".youtube-nocookie.com")
+    }
+
+    override suspend fun extract(context: PageContext): ExtractedMediaInfo {
+        val videoId = parseVideoId(context.url) ?: throw ExtractionException(
+            ExtractError.NOT_SUPPORTED,
+            ExtractionException.ERR_UNSUPPORTED_OPERATION,
+            "Not a YouTube video URL (caller should fall back): ${context.url}",
+            null
+        )
+
+        val candidates = buildCandidateList(context)
+        val remaining = ArrayDeque(candidates)
+        val failures = mutableListOf<Pair<YouTubeClientConfig, ExtractionException>>()
+        var tvFallback: ExtractedMediaInfo? = null
+        var attemptedAny = false
+
+        while (remaining.isNotEmpty()) {
+            val config = remaining.removeFirst()
+
+            // Host-side gate (§3.4): gated clients are skipped, not failed.
+            if (!clientConfigGate.isValid(config.name)) continue
+
+            // Onesie transport is unrecoverable on desktop (§6.3): record and move on.
+            if (config.isOnesieRequest()) {
+                failures += config to ExtractionException(
+                    ExtractError.OTHER,
+                    ExtractionException.ERR_ONESIE_REQUEST,
+                    "onesie transport unavailable on desktop",
+                    null
+                )
+                continue
+            }
+
+            // Page-scrape / official-API pseudo-clients are not implemented in K1.
+            if (!config.isPlayerApi()) {
+                failures += config to ExtractionException(
+                    ExtractError.OTHER,
+                    ExtractionException.ERR_EXTRACTOR_STRATEGY,
+                    "page-scrape pseudo-client ${config.name} not implemented in K1",
+                    null
+                )
+                continue
+            }
+
+            attemptedAny = true
+            val outcome = runCatching { attemptClient(config, videoId, context) }
+            val info = outcome.getOrNull()
+            if (info != null) {
+                recordSuccess(context, config)
+                // TV-empty-title quirk (§2.2): keep the TV result as fallback
+                // and keep sweeping; a later non-TV success only grafts
+                // title/author onto the kept TV result.
+                if (config.isTvClient() && info.title.isBlank()) {
+                    if (tvFallback == null) tvFallback = info
+                    continue
+                }
+                val kept = tvFallback
+                if (kept != null) {
+                    return kept.copy(title = info.title, channelName = info.channelName)
+                }
+                return info
+            }
+
+            val failure = outcome.exceptionOrNull().toExtractionException()
+            failures += config to failure
+
+            // Error 27 (ERR_CONTENT_INCOMPLETE) aborts the sweep immediately (§2.2).
+            if (failure.code == ExtractionException.ERR_CONTENT_INCOMPLETE) break
+
+            // After a 102 (age-gated) failure, promote WEB_EMBEDDED to the
+            // front of the remaining list (§2.2).
+            if (failure.code == ExtractionException.ERR_LOGIN_REQUIRED_AGE_GATED) {
+                val embedded = YouTubeClientConfig.WEB_EMBEDDED
+                if (remaining.remove(embedded)) {
+                    remaining.addFirst(embedded)
+                } else if (failures.none { it.first == embedded }) {
+                    remaining.addFirst(embedded)
+                }
+            }
+        }
+
+        // A kept TV fallback is still a success (§2.2 quirk).
+        tvFallback?.let { return it }
+
+        if (!attemptedAny && failures.isEmpty()) {
+            throw ExtractionException(
+                ExtractError.NOT_SUPPORTED,
+                ExtractionException.ERR_EXTRACTOR_STRATEGY,
+                "All YouTube clients were gated for ${context.url}",
+                null
+            )
+        }
+        throw pickSurfacedError(failures, context)
+    }
+
+    /** One client attempt: ytcfg -> visitorData -> player POT -> player POST -> parse -> GVS POT. */
+    private suspend fun attemptClient(
+        config: YouTubeClientConfig,
+        videoId: String,
+        context: PageContext
+    ): ExtractedMediaInfo {
+        // ytcfg only exists for embedded/TV/desktop/music clients (§2.2);
+        // YtcfgProvider falls back to DESKTOP for the rest.
+        val ytcfg = when (config) {
+            YouTubeClientConfig.WEB_EMBEDDED,
+            YouTubeClientConfig.TV_API,
+            YouTubeClientConfig.ONESIE_TV_API,
+            YouTubeClientConfig.DESKTOP,
+            YouTubeClientConfig.WEB_MUSIC_API -> runCatching { ytcfgProvider.fetch(videoId, config) }.getOrNull()
+            else -> null
+        }
+
+        val visitorData = visitorDataProvider.obtainVisitorData(config, ytcfg)
+
+        // Player POT (§2.5A): only when required/recommended AND a provider
+        // exists. Required failure aborts this client (code 24); recommended
+        // failure is logged/skipped and the request proceeds without a token.
+        var poToken: String? = null
+        val provider = poTokenProvider
+        if ((config.playerPotRequired || config.playerPotRecommended) && provider != null) {
+            poToken = runCatching { provider.playerPoToken(config, visitorData ?: "") }
+                .getOrElse { e ->
+                    if (config.playerPotRequired) {
+                        throw ExtractionException(
+                            ExtractError.OTHER,
+                            ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
+                            "player pot failed for ${config.name}: ${e.message}",
+                            e
+                        )
+                    }
+                    null // recommended: skip player pot, proceed token-less
+                }
+            if (poToken == null && config.playerPotRequired) {
+                throw ExtractionException(
+                    ExtractError.OTHER,
+                    ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
+                    if (visitorData.isNullOrBlank()) "visitorData is empty" else "player pot unavailable for ${config.name}",
+                    null
+                )
+            }
+        }
+
+        val response = innertubeClient.fetchPlayer(videoId, config, context, ytcfg, visitorData, poToken)
+
+        // Parser throws 11 on an empty format map; at the extract level a
+        // broken/empty format list is code 23 (§2.2/§2.3).
+        val parsed = try {
+            parser.parsePlayerResponse(response, context.url, config)
+        } catch (e: ExtractionException) {
+            if (e.code == ExtractionException.ERR_VIDEO_STRICT) {
+                throw ExtractionException(e.error, ExtractionException.ERR_POTOKEN_EXPERIMENTS_BROKEN_FORMAT, "format is broken", e)
+            }
+            throw e
+        }
+
+        var info = parsed.copy(
+            extractorType = config.extractorType,
+            visitorData = visitorData ?: parsed.visitorData,
+            signatureTimestamp = ytcfg?.signatureTimestamp ?: parsed.signatureTimestamp
+        )
+
+        // GVS POT (§2.5B): append pot= to every format URL when required and a
+        // provider is present; provider returning null = token-less success.
+        // Live / post-live-DVR streams are excluded in the original; the model
+        // has no live flag here, so the append is applied to all parsed
+        // formats. Subtitle URLs are not carried in the desktop model, so
+        // subtitle pot append is skipped (noted in the K1 report).
+        if (config.gvsPotRequired && provider != null) {
+            val gvs = runCatching { provider.gvsPoToken(config, videoId) }.getOrNull()
+            if (gvs != null && gvs.token.isNotBlank()) {
+                info = appendPot(info, gvs.token)
+            }
+        }
+
+        // TODO(K2, §2.2 z()): original-track grafting — if the winning result's
+        // first format lacks an original audio track, remaining
+        // supportMultiAudioTracks clients are tried solely to graft
+        // original-track URLs and the extractor type is suffixed
+        // "_original_track". Deliberately NOT faked in K1: the desktop
+        // FormatOption model does not yet carry per-track original flags, so
+        // there is nothing truthful to graft onto.
+
+        return info
+    }
+
+    private fun appendPot(info: ExtractedMediaInfo, token: String): ExtractedMediaInfo {
+        fun withPot(url: String?): String? {
+            if (url.isNullOrBlank() || url.contains("pot=")) return url
+            val sep = if (url.contains('?')) "&" else "?"
+            return "$url${sep}pot=$token"
+        }
+        fun formats(list: List<com.snaptube.desktop.model.FormatOption>) = list.map { f ->
+            f.copy(downloadUrl = withPot(f.downloadUrl), playUrl = withPot(f.playUrl))
+        }
+        return info.copy(
+            quickMusicFormats = formats(info.quickMusicFormats),
+            quickVideoFormats = formats(info.quickVideoFormats),
+            allFormats = formats(info.allFormats),
+            directPlayUrl = withPot(info.directPlayUrl),
+            directAudioUrl = withPot(info.directAudioUrl)
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // Candidate list construction + reordering (§2.2, Youtube.l())
+    // ------------------------------------------------------------------
+
+    internal fun buildCandidateList(context: PageContext): List<YouTubeClientConfig> {
+        // (1) Remote pin via PageContext extras: a single named client only.
+        val pinned = context.extras["youtubeExtractorClient"]
+            ?.let { name -> runCatching { YouTubeClientConfig.valueOf(name) }.getOrNull() }
+        if (pinned != null) return listOf(pinned)
+
+        // (2) Music/premium mode: [MWEB] only.
+        if (context.musicMode) return listOf(YouTubeClientConfig.MWEB)
+
+        // (3) Default order.
+        val list = mutableListOf<YouTubeClientConfig>()
+        list += YouTubeClientConfig.VISIONOS
+        if (context.loggedIn) list += YouTubeClientConfig.WEB_CREATOR
+        list += YouTubeClientConfig.TV_SAMSUNG
+        list += YouTubeClientConfig.ONESIE_MWEB
+        list += YouTubeClientConfig.WEB_EMBEDDED
+        list += YouTubeClientConfig.WEB_MUSIC_API
+        // YOUTUBEAPI would sit here, gated by a host flag (§2.2); the desktop
+        // build has no such flag, so it is omitted from the K1 sweep.
+        list += YouTubeClientConfig.YOUTUBEWEB_HTML_MOBILE
+        list += YouTubeClientConfig.MWEB
+        list += YouTubeClientConfig.REEL_API_ANDROID
+
+        // (4) Reordering (if / else-if chain, §2.2).
+        if (!context.localDecipherAvailable || context.jsManagerSucceededOnce) {
+            // First two clients with requireJsPlayer == false move to the front, order preserved.
+            val nonJs = list.filter { !it.requireJsPlayer }.take(2)
+            list.removeAll(nonJs)
+            list.addAll(0, nonJs)
+        } else if (isMusicUrl(context.url)) {
+            promote(list, listOf(YouTubeClientConfig.WEB_MUSIC_API))
+        } else if (context.extractPosition == "play") {
+            promote(list, listOf(YouTubeClientConfig.TV_SAMSUNG, YouTubeClientConfig.WEB_EMBEDDED))
+        }
+
+        // (5) On download_retry / play_retry, previously-successful clients for
+        // this URL (and its #audio/#video keys) move to the end.
+        val extractFrom = context.extras["extractFrom"] ?: context.from
+        if (extractFrom.contains("download_retry") || extractFrom.contains("play_retry")) {
+            val keys = listOf(context.url, context.url + "#audio", context.url + "#video")
+            val succeeded = keys.flatMap { successHistory[it].orEmpty() }.toSet()
+            val toEnd = list.filter { it.name in succeeded }
+            list.removeAll(toEnd)
+            list.addAll(toEnd)
+        }
+        return list
+    }
+
+    private fun promote(list: MutableList<YouTubeClientConfig>, front: List<YouTubeClientConfig>) {
+        val present = front.filter { it in list }
+        list.removeAll(present)
+        list.addAll(0, present)
+    }
+
+    private fun isMusicUrl(url: String): Boolean =
+        url.contains("music.youtube.com") || url.contains("youtube.com/music")
+
+    private fun recordSuccess(context: PageContext, config: YouTubeClientConfig) {
+        successHistory.getOrPut(context.url) { mutableSetOf() }.add(config.name)
+    }
+
+    /**
+     * h0() error surfacing (§2.2): first, any MWEB failure whose code is
+     * >= 100 or == 10; if not logged in, the first failure overall; if logged
+     * in, the first failure with code < 100, else the first.
+     */
+    private fun pickSurfacedError(
+        failures: List<Pair<YouTubeClientConfig, ExtractionException>>,
+        context: PageContext
+    ): ExtractionException {
+        if (failures.isEmpty()) {
+            return ExtractionException(
+                ExtractError.OTHER,
+                ExtractionException.ERR_UNKNOWN,
+                "YouTube extraction failed with no client attempts",
+                null
+            )
+        }
+        failures.firstOrNull { (cfg, e) ->
+            cfg == YouTubeClientConfig.MWEB && (e.code >= 100 || e.code == ExtractionException.ERR_NOT_PLAYABLE)
+        }?.let { return it.second }
+        if (!context.loggedIn) return failures.first().second
+        return failures.firstOrNull { it.second.code < 100 }?.second ?: failures.first().second
+    }
+
+    private fun Throwable?.toExtractionException(): ExtractionException = when (this) {
+        is ExtractionException -> this
+        null -> ExtractionException(ExtractError.OTHER, ExtractionException.ERR_UNKNOWN, "unknown extraction failure", null)
+        else -> ExtractionException(
+            ExtractError.IO_EXCEPTION,
+            ExtractionException.ERR_NETWORK,
+            message ?: "network failure",
+            this
+        )
+    }
+
+    companion object {
+        private val VIDEO_ID_PATTERNS = listOf(
+            Regex("""[?&]v=([A-Za-z0-9_-]{11})"""),
+            Regex("""youtu\.be/([A-Za-z0-9_-]{11})"""),
+            Regex("""/(?:shorts|live|embed|reel|v)/([A-Za-z0-9_-]{11})""")
+        )
+
+        /** Video id from watch / youtu.be / shorts / live / embed / reel URLs; null for non-video URLs. */
+        fun parseVideoId(url: String): String? {
+            for (pattern in VIDEO_ID_PATTERNS) {
+                pattern.find(url)?.let { return it.groupValues[1] }
+            }
+            return null
+        }
+    }
+}

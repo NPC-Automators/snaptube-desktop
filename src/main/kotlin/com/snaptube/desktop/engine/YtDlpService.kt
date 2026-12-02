@@ -1,6 +1,10 @@
 package com.snaptube.desktop.engine
 
 import com.snaptube.desktop.data.SiteCatalog
+import com.snaptube.desktop.extractor.ExtractorRegistry
+import com.snaptube.desktop.extractor.PageContext
+import com.snaptube.desktop.extractor.YouTubeDataAdapterClient
+import com.snaptube.desktop.extractor.YouTubeExtractor
 import com.snaptube.desktop.model.ExtractedMediaInfo
 import com.snaptube.desktop.model.FormatOption
 import com.snaptube.desktop.model.MediaItem
@@ -34,7 +38,9 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 class YtDlpService(
-    private val httpClient: HttpClient = HttpClient(CIO)
+    private val httpClient: HttpClient = HttpClient(CIO),
+    private val extractorRegistry: ExtractorRegistry = ExtractorRegistry(listOf(YouTubeExtractor(httpClient))),
+    private val youTubeDataAdapter: YouTubeDataAdapterClient = YouTubeDataAdapterClient(httpClient)
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val feedCache = ConcurrentHashMap<String, List<MediaItem>>()
@@ -61,6 +67,13 @@ class YtDlpService(
     ): Result<List<MediaItem>> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext Result.success(emptyList())
+        if (filter == SearchFilter.ALL) {
+            // Native data-adapter search first; any failure or empty result falls back to yt-dlp below.
+            val nativeItems = runCatching { youTubeDataAdapter.search(trimmed) }.getOrNull()
+            if (!nativeItems.isNullOrEmpty()) {
+                return@withContext Result.success(nativeItems.take(limit))
+            }
+        }
         val searchTerm = when (filter) {
             SearchFilter.MUSIC -> "$trimmed official audio song"
             SearchFilter.PLAYLISTS -> "$trimmed playlist mix"
@@ -144,6 +157,15 @@ class YtDlpService(
 
     suspend fun extractInfo(url: String, cookiesPath: String = ""): Result<ExtractedMediaInfo> =
         withContext(Dispatchers.IO) {
+            // Native extraction first for YouTube single-video URLs; any native failure
+            // falls through to the yt-dlp implementation below, unchanged.
+            if (isNativeYouTubeVideoUrl(url)) {
+                runCatching {
+                    extractorRegistry.extract(PageContext(url = url, cookiesPath = cookiesPath))
+                }.getOrNull()?.let { nativeInfo ->
+                    return@withContext Result.success(nativeInfo)
+                }
+            }
             val cmdPrefix = ToolchainLocator.findYtDlpCommand()
                 ?: return@withContext Result.failure(
                     IllegalStateException("yt-dlp executable was not found. Install yt-dlp or uv to extract formats.")
@@ -176,6 +198,42 @@ class YtDlpService(
                 res
             }
         }
+
+    /**
+     * True only for YouTube single-video URLs that the native extractor can handle:
+     * a youtube.com / youtu.be host plus a non-blank video id from `watch?v=`,
+     * `/shorts/<id>`, `/live/<id>`, or a youtu.be short link. Playlist-only URLs
+     * (`/playlist?list=...` with no video id), channel pages, and non-YouTube
+     * URLs return false and keep going through yt-dlp. A `watch` URL that also
+     * carries a `list=` parameter is still a single-video URL and returns true.
+     */
+    internal fun isNativeYouTubeVideoUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        val withoutScheme = trimmed.substringAfter("://", trimmed)
+        val host = withoutScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+            .substringBefore(':').lowercase()
+        val isShortHost = host == "youtu.be"
+        val isYouTubeHost = host == "youtube.com" || host.endsWith(".youtube.com")
+        if (!isShortHost && !isYouTubeHost) return false
+
+        val lower = trimmed.lowercase()
+        if (isShortHost) {
+            val shortId = lower.substringAfter("youtu.be/", "")
+                .substringBefore('/').substringBefore('?').substringBefore('&').substringBefore('#')
+            return shortId.isNotBlank()
+        }
+        if (lower.contains("/playlist")) return false
+        val watchId = lower.substringAfter("watch?v=", "")
+            .substringBefore('&').substringBefore('#')
+        if (watchId.isNotBlank()) return true
+        val shortsId = lower.substringAfter("/shorts/", "")
+            .substringBefore('/').substringBefore('?').substringBefore('&').substringBefore('#')
+        if (shortsId.isNotBlank()) return true
+        val liveId = lower.substringAfter("/live/", "")
+            .substringBefore('/').substringBefore('?').substringBefore('&').substringBefore('#')
+        return liveId.isNotBlank()
+    }
 
     internal fun isDirectStreamUrl(url: String): Boolean {
         val clean = url.substringBefore('?').substringBefore('#').lowercase()

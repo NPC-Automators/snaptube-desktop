@@ -133,7 +133,24 @@ data class FormatOption(
     val isClassicMp3: Boolean = false,
     val isQuickOption: Boolean = false,
     val ytDlpSelector: String = formatId,
-    val audioLanguage: String = ""
+    val audioLanguage: String = "",
+    // Native-extractor fields (EXTRACTOR-RE.md §1.1 Format model / §6.4 item 1):
+    // a native extraction result carries its own URLs and request headers,
+    // which the yt-dlp path never needed.
+    val downloadUrl: String? = null,
+    val playUrl: String? = null,
+    val headers: Map<String, List<String>> = emptyMap(),
+    val cookies: String = "",
+    val mimeType: String = "",
+    val originTag: Int = 0,
+    val codecStandard: String = "",
+    val expireTimeEpochSec: Long = -1,
+    val signatureCipher: String = "",
+    val signatureParameter: String = "",
+    val encryptedSignature: String = "",
+    val playerUrl: String = "",
+    val requiresDecipher: Boolean = false,
+    val nativeExtractorType: String = ""
 )
 
 @Serializable
@@ -161,7 +178,14 @@ data class ExtractedMediaInfo(
     val directPlayUrl: String? = null,
     val directAudioUrl: String? = null,
     val isPlaylist: Boolean = false,
-    val playlistEntries: List<MediaItem> = emptyList()
+    val playlistEntries: List<MediaItem> = emptyList(),
+    // Native-extractor fields (EXTRACTOR-RE.md §1.1 VideoInfo model, §2.1, §2.3).
+    val extractorType: String = "",
+    val visitorData: String = "",
+    val signatureTimestamp: Long? = null,
+    val serverAbrStreamingUrl: String = "",
+    val dashManifestUrl: String = "",
+    val hlsManifestUrl: String = ""
 )
 
 @Serializable
