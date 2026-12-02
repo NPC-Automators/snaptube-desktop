@@ -14,18 +14,9 @@ import com.snaptube.desktop.model.ExtractedMediaInfo
 import com.snaptube.desktop.model.FormatOption
 import com.snaptube.desktop.model.MediaKind
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.HttpClientEngineBase
-import io.ktor.client.engine.HttpClientEngineCapability
-import io.ktor.client.engine.HttpClientEngineConfig
-import io.ktor.client.engine.HttpResponseData
-import io.ktor.client.request.HttpRequestData
-import io.ktor.http.Headers
-import io.ktor.http.HttpProtocolVersion
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
-import io.ktor.util.date.GMTDate
-import io.ktor.utils.io.ByteReadChannel
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,30 +65,11 @@ class SignatureDeciphererTests {
         }
     }
 
-    /** Minimal Ktor engine that serves one fixed body for any request. */
-    private class FakeHttpEngine(private val body: String) : HttpClientEngineBase("fake-player-js") {
-        override val config: HttpClientEngineConfig = HttpClientEngineConfig()
-        override val dispatcher: CoroutineDispatcher = Dispatchers.Default
-        override val supportedCapabilities: Set<HttpClientEngineCapability<*>> = emptySet()
-
-        override suspend fun execute(data: HttpRequestData): HttpResponseData =
-            HttpResponseData(
-                HttpStatusCode.OK,
-                GMTDate(),
-                Headers.Empty,
-                HttpProtocolVersion.HTTP_1_1,
-                ByteReadChannel(body.toByteArray(Charsets.UTF_8)),
-                data.executionContext
-            )
-
-        override fun close() = Unit
-    }
-
     private fun managerWith(
         jsEngine: JsEngine,
         resolver: NFunctionNameResolver = NFunctionNameResolver { _, _ -> "NF" }
     ): PlayerJsManager = PlayerJsManager(
-        httpClient = HttpClient(FakeHttpEngine(baseJs)),
+        httpClient = HttpClient(MockEngine { respond(content = baseJs, status = HttpStatusCode.OK) }),
         jsEngine = jsEngine,
         watchPageFetcher = { "" },
         nFunctionNameResolver = resolver
