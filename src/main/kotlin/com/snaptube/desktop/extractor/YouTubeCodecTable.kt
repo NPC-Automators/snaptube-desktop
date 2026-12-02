@@ -278,7 +278,7 @@ object YouTubeCodecTable {
 
     // First match wins, like the source `queryCodec` scan over values().
     private val byTag: Map<String, YouTubeCodecInfo> = buildMap {
-        for (entry in entries) {
+        for (entry in this@YouTubeCodecTable.entries) {
             if (!containsKey(entry.tag)) put(entry.tag, entry)
         }
     }

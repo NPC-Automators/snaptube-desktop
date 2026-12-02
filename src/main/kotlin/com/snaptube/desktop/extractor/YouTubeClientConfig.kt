@@ -247,7 +247,7 @@ enum class YouTubeClientConfig(
         "ANDROID", "20.51", "m.youtube.com",
         false, false, false, 3, false, true, false, false, false,
         "YAHIAQHwBAH4BAGiBhUBRjgLxeEsOtiCEU04oesIlhrQEA8%3D",
-        null, "com.google.android.youtube/20.51 (Linux; U; Android 14) gzip", mapOf(
+        "com.google.android.youtube/20.51 (Linux; U; Android 14) gzip", mapOf(
             "osVersion" to "14",
             "osName" to "Android",
             "deviceMake" to "Google",

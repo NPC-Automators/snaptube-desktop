@@ -148,10 +148,10 @@ class YouTubeStreamingParser {
         if (status == "LOGIN_REQUIRED") {
             // Bot detection: errorScreen subreason with > 1 runs on a
             // BOT_DETECT_TYPES client, or a bot-matching reason (§2.2).
-            val subreasonRuns = ((ps["errorScreen"] as? JsonObject)
-                ?.get("playerErrorMessageRenderer") as? JsonObject)
-                ?.get("subreason") as? JsonObject
-                ?.get("runs") as? JsonArray
+            val errorScreen = ps["errorScreen"] as? JsonObject
+            val errorRenderer = errorScreen?.get("playerErrorMessageRenderer") as? JsonObject
+            val subreasonObj = errorRenderer?.get("subreason") as? JsonObject
+            val subreasonRuns = subreasonObj?.get("runs") as? JsonArray
             val botByRuns = (subreasonRuns?.size ?: 0) > 1 && config.isBotDetectType()
             val botByReason = reason.contains("not a bot", ignoreCase = true) ||
                 reason.contains("Sign in to confirm", ignoreCase = true)
