@@ -117,7 +117,7 @@ class MtDownloader(private val httpClient: HttpClient) {
             }
         } catch (e: CancellationException) {
             // Pause support: persist sections before propagating cancellation.
-            withContext(Noncancellable) { engine.persist() }
+            withContext(NonCancellable) { engine.persist() }
             throw e
         } catch (e: StopRequestException) {
             engine.persist()
