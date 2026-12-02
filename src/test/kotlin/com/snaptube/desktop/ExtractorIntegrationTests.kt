@@ -73,20 +73,25 @@ class ExtractorIntegrationTests {
     }
 
     @Test
-    fun extractorRegistryDispatchesToMatchingExtractorAndThrowsOtherwise() = runBlocking {
-        val registry = ExtractorRegistry(listOf(FakeSiteExtractor()))
+    fun extractorRegistryDispatchesToMatchingExtractorAndThrowsOtherwise() {
+        // Block body (not `= runBlocking { ... }`): the expression form
+        // would infer Throwable from assertFails as the return type,
+        // which JUnit rejects with InvalidTestClassError.
+        runBlocking {
+            val registry = ExtractorRegistry(listOf(FakeSiteExtractor()))
 
-        val found = registry.find("https://fake.example/watch/1")
-        assertNotNull(found)
-        assertEquals("fake", found.id)
-        assertNull(registry.find("https://other.example/watch/1"))
+            val found = registry.find("https://fake.example/watch/1")
+            assertNotNull(found)
+            assertEquals("fake", found.id)
+            assertNull(registry.find("https://other.example/watch/1"))
 
-        val info = registry.extract(PageContext(url = "https://fake.example/watch/1"))
-        assertEquals("Fake Result", info.title)
-        assertEquals("https://fake.example/watch/1", info.url)
+            val info = registry.extract(PageContext(url = "https://fake.example/watch/1"))
+            assertEquals("Fake Result", info.title)
+            assertEquals("https://fake.example/watch/1", info.url)
 
-        assertFails {
-            registry.extract(PageContext(url = "https://other.example/watch/1"))
+            assertFails {
+                registry.extract(PageContext(url = "https://other.example/watch/1"))
+            }
         }
     }
 
