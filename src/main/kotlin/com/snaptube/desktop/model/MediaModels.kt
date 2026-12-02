@@ -150,7 +150,13 @@ data class FormatOption(
     val encryptedSignature: String = "",
     val playerUrl: String = "",
     val requiresDecipher: Boolean = false,
-    val nativeExtractorType: String = ""
+    val nativeExtractorType: String = "",
+    // SABR descriptor fields (Wave K4c, EXTRACTOR-RE.md §2.3/§8.1): the
+    // format JSON's lastModified / xtags, carried verbatim as strings
+    // because the SABR descriptor (vi9) serialises them as strings.
+    // Blank = absent in the source format JSON.
+    val sabrLastModified: String = "",
+    val sabrXtags: String = ""
 )
 
 @Serializable
@@ -185,7 +191,11 @@ data class ExtractedMediaInfo(
     val signatureTimestamp: Long? = null,
     val serverAbrStreamingUrl: String = "",
     val dashManifestUrl: String = "",
-    val hlsManifestUrl: String = ""
+    val hlsManifestUrl: String = "",
+    // SABR ustreamer config (Wave K4c, §2.3): playerConfig.mediaCommonConfig
+    // .mediaUstreamerRequestConfig.videoPlaybackUstreamerConfig, the
+    // base64 proto the UMP request helper decodes into its request body.
+    val sabrUstreamerConfig: String = ""
 )
 
 @Serializable

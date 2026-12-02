@@ -20,7 +20,9 @@ import kotlin.math.ceil
  * Formats come from `streamingData.formats[]` then `streamingData.adaptiveFormats[]`,
  * concatenated in that order. Format identity (resolution/codec/container) is
  * decided by the itag table ([YouTubeCodecTable]); unknown itags are dropped.
- * SABR is recorded only (`serverAbrStreamingUrl`) in Wave K1 — no conversion.
+ * SABR inputs are recorded (`serverAbrStreamingUrl`, the playerConfig
+ * ustreamer config, and per-format lastModified/xtags) — the conversion
+ * itself is SabrFormatStrategy's, applied by YouTubeExtractor (K4c).
  */
 class YouTubeStreamingParser {
 
@@ -112,10 +114,12 @@ class YouTubeStreamingParser {
             extractorType = config.extractorType,
             serverAbrStreamingUrl = streamingData?.pstr("serverAbrStreamingUrl") ?: "",
             dashManifestUrl = streamingData?.pstr("dashManifestUrl") ?: "",
-            hlsManifestUrl = streamingData?.pstr("hlsManifestUrl") ?: ""
+            hlsManifestUrl = streamingData?.pstr("hlsManifestUrl") ?: "",
+            // §2.3: qf5.j(response, "playerConfig", "mediaCommonConfig",
+            // "mediaUstreamerRequestConfig", "videoPlaybackUstreamerConfig").
+            sabrUstreamerConfig = parseUstreamerConfig(response)
             // signatureTimestamp / visitorData are grafted by YouTubeExtractor,
-            // which owns the ytcfg snapshot; playerConfig ustreamer config is
-            // intentionally ignored in K1 (§2.3 SABR note).
+            // which owns the ytcfg snapshot.
         )
     }
 
@@ -344,8 +348,21 @@ class YouTubeStreamingParser {
             encryptedSignature = if (hasCipher) encSig ?: "" else "",
             playerUrl = playerUrl,
             requiresDecipher = hasCipher,
-            nativeExtractorType = config.extractorType
+            nativeExtractorType = config.extractorType,
+            // §2.3 parseMediaItem: wj6.g = map "lastModified"
+            // (Format.Fields.LAST_MODIFIED), wj6.n = map "xtags", copied
+            // verbatim as strings.
+            sabrLastModified = map["lastModified"] ?: "",
+            sabrXtags = map["xtags"] ?: ""
         )
+    }
+
+    /** playerConfig.mediaCommonConfig.mediaUstreamerRequestConfig.videoPlaybackUstreamerConfig (§2.3). */
+    private fun parseUstreamerConfig(response: JsonObject): String {
+        val playerConfig = response["playerConfig"] as? JsonObject ?: return ""
+        val mediaCommonConfig = playerConfig["mediaCommonConfig"] as? JsonObject ?: return ""
+        val requestConfig = mediaCommonConfig["mediaUstreamerRequestConfig"] as? JsonObject ?: return ""
+        return requestConfig.pstr("videoPlaybackUstreamerConfig") ?: ""
     }
 
     // ------------------------------------------------------------------

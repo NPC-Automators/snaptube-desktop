@@ -558,8 +558,14 @@ class DownloadManager(
         }.apply { mkdirs() }
 
         // Wave K2: tasks with a native direct URL bypass yt-dlp entirely.
+        // Wave K4c: a SABR URL (carrying a __sabr descriptor) routes to
+        // the SABR data source instead of Mt/HLS.
         if (task.directUrl.isNotBlank()) {
-            executeNativeDownload(taskId, downloadDir)
+            if (com.snaptube.desktop.extractor.sabr.SabrUrl.isSabrUrl(task.directUrl)) {
+                executeSabrDownload(taskId, downloadDir)
+            } else {
+                executeNativeDownload(taskId, downloadDir)
+            }
             return
         }
 
@@ -947,6 +953,187 @@ class DownloadManager(
                 }
             }
         }
+    }
+
+    /**
+     * Wave K4c SABR download path: the task's direct URL is a SABR URL
+     * (see SabrFormatStrategy), so the bytes come from a
+     * [com.snaptube.desktop.extractor.sabr.SabrPlaybackDataSource]
+     * session over a Ktor transport instead of Mt/HLS. The paired-audio
+     * mux and Classic MP3 steps are the same ffmpeg steps as the native
+     * path; a SABR failure fails the task with the data source's
+     * exception message, mirroring the native path's failure behaviour
+     * (no silent yt-dlp fallback mid-task).
+     *
+     * PO token callback choice (documented in docs/K4C-NOTES.md):
+     * DownloadManager has no PoTokenProvider in reach (YtDlpService
+     * wires its YouTubeExtractor without one), so the callback returns
+     * null - a protect-code refresh then fails in the helper with
+     * UmpException -11, exactly as the original behaves without a
+     * provider. The session's initial token is the URL's own pot=
+     * parameter, read by the data source itself.
+     */
+    private suspend fun executeSabrDownload(taskId: String, downloadDir: File) {
+        val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
+        val currentSettings = _settings.value
+        updateTask(taskId) { it.copy(status = DownloadStatus.EXTRACTING, errorMessage = null) }
+        try {
+            val safeBase = FormatUtils.sanitizeFileName(task.title)
+            val ext = "mp4"
+            val finalExt = if (task.isClassicMp3) "mp3" else ext
+            val finalFile = File(downloadDir, "$safeBase [${task.formatId}].$finalExt")
+            val needsPairMux = task.pairedAudioUrl.isNotBlank()
+            val workingFile = if (needsPairMux || task.isClassicMp3) {
+                File(downloadDir, "$safeBase [${task.formatId}].video.$ext")
+            } else {
+                finalFile
+            }
+
+            updateTask(taskId) { it.copy(status = DownloadStatus.DOWNLOADING) }
+            downloadViaSabr(task.directUrl, workingFile) { downloaded ->
+                updateTask(taskId) { latest ->
+                    if (latest.status == DownloadStatus.PAUSED) latest else latest.copy(
+                        status = DownloadStatus.DOWNLOADING,
+                        progress = if (latest.totalBytes > 0) {
+                            (downloaded.toFloat() / latest.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            latest.progress
+                        },
+                        downloadedBytes = downloaded
+                    )
+                }
+            }
+
+            var producedFile = workingFile
+
+            if (needsPairMux) {
+                val ffmpeg = ToolchainLocator.findFfmpegPath()
+                    ?: throw IllegalStateException("FFmpeg not found: required to mux the paired audio track")
+                val audioFile = File(downloadDir, "$safeBase [${task.formatId}].audio.tmp")
+                if (com.snaptube.desktop.extractor.sabr.SabrUrl.isSabrUrl(task.pairedAudioUrl)) {
+                    downloadViaSabr(task.pairedAudioUrl, audioFile) { /* audio progress is not surfaced separately */ }
+                } else {
+                    val audioHeaders = decodeHeaders(task.pairedAudioHeadersJson)
+                    MtDownloader(httpClient).download(
+                        MtDownloadRequest(
+                            url = task.pairedAudioUrl,
+                            headers = audioHeaders,
+                            outputFile = audioFile,
+                            sectionsFile = File(downloadDir, audioFile.name + ".sections.json"),
+                            threads = 4,
+                            speedLimitKbps = currentSettings.speedLimitKbps
+                        )
+                    ) { /* audio progress is not surfaced separately */ }
+                    runCatching { File(downloadDir, audioFile.name + ".sections.json").delete() }
+                }
+                updateTask(taskId) {
+                    it.copy(status = DownloadStatus.PROCESSING, progress = it.progress.coerceAtLeast(0.95f), speedText = "Converting / Muxing...", etaText = "")
+                }
+                val muxTarget = if (task.isClassicMp3) {
+                    File(downloadDir, "$safeBase [${task.formatId}].muxed.$ext")
+                } else {
+                    finalFile
+                }
+                val muxCmd = listOf(
+                    ffmpeg,
+                    "-y",
+                    "-i", workingFile.absolutePath,
+                    "-i", audioFile.absolutePath,
+                    "-c", "copy",
+                    "-map", "0:v:0",
+                    "-map", "1:a:0",
+                    muxTarget.absolutePath
+                )
+                val muxLog = runFfmpegForNative(muxCmd)
+                if (!muxTarget.exists() || muxTarget.length() <= 0) {
+                    throw IllegalStateException("FFmpeg mux failed: ${muxLog.lineSequence().lastOrNull().orEmpty()}")
+                }
+                runCatching { workingFile.delete() }
+                runCatching { audioFile.delete() }
+                producedFile = muxTarget
+            }
+
+            if (task.isClassicMp3) {
+                val ffmpeg = ToolchainLocator.findFfmpegPath()
+                    ?: throw IllegalStateException("FFmpeg not found: required for Classic MP3 conversion")
+                updateTask(taskId) {
+                    it.copy(status = DownloadStatus.PROCESSING, progress = it.progress.coerceAtLeast(0.95f), speedText = "Converting / Muxing...", etaText = "")
+                }
+                val mp3Cmd = listOf(
+                    ffmpeg,
+                    "-y",
+                    "-i", producedFile.absolutePath,
+                    "-vn",
+                    "-codec:a", "libmp3lame",
+                    "-b:a", "${task.mp3BitrateKbps}k",
+                    "-map_metadata", "0",
+                    finalFile.absolutePath
+                )
+                val mp3Log = runFfmpegForNative(mp3Cmd)
+                if (!finalFile.exists() || finalFile.length() <= 0) {
+                    throw IllegalStateException("FFmpeg MP3 conversion failed: ${mp3Log.lineSequence().lastOrNull().orEmpty()}")
+                }
+                if (producedFile.absolutePath != finalFile.absolutePath) {
+                    runCatching { producedFile.delete() }
+                }
+                producedFile = finalFile
+            }
+
+            if (!producedFile.exists() || producedFile.length() <= 0) {
+                throw IllegalStateException("SABR download produced no output file")
+            }
+            activeJobs.remove(taskId)
+            val latest = _tasks.value.firstOrNull { it.id == taskId } ?: return
+            if (latest.status == DownloadStatus.PAUSED) return
+            val finalSize = producedFile.length()
+            updateTask(taskId) {
+                it.copy(
+                    status = DownloadStatus.COMPLETED,
+                    progress = 1f,
+                    speedText = "",
+                    etaText = "",
+                    totalBytes = finalSize,
+                    downloadedBytes = finalSize,
+                    filePath = producedFile.absolutePath,
+                    errorMessage = null
+                )
+            }
+            if (currentSettings.desktopNotifications) {
+                sendDesktopNotification("Snaptube Desktop", "Downloaded: ${latest.title}")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            activeJobs.remove(taskId)
+            val latest = _tasks.value.firstOrNull { it.id == taskId }
+            if (latest != null && latest.status != DownloadStatus.PAUSED) {
+                updateTask(taskId) {
+                    it.copy(
+                        status = DownloadStatus.FAILED,
+                        speedText = "",
+                        etaText = "",
+                        errorMessage = e.message ?: "Unexpected SABR download error"
+                    )
+                }
+            }
+        }
+    }
+
+    /** One SABR session: open [url] on a fresh data source and drain it into [outputFile]. */
+    private suspend fun downloadViaSabr(
+        url: String,
+        outputFile: File,
+        onProgress: (Long) -> Unit
+    ) {
+        val dataSource = com.snaptube.desktop.extractor.sabr.SabrPlaybackDataSource(
+            transport = com.snaptube.desktop.extractor.sabr.KtorSabrTransport(httpClient),
+            poTokenCallback = object : com.snaptube.desktop.extractor.sabr.SabrPoTokenCallback {
+                override suspend fun refreshPoToken(bypassCache: Boolean): String? = null
+            },
+            scope = scope
+        )
+        dataSource.open(url)
+        dataSource.downloadTo(outputFile, onProgress)
     }
 
     private fun runFfmpegForNative(cmd: List<String>): String {

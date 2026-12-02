@@ -59,7 +59,21 @@ class YouTubeExtractor(
     private val parser: YouTubeStreamingParser = YouTubeStreamingParser(),
     private val poTokenProvider: PoTokenProvider? = null,
     private val decipherer: SignatureDecipherer? = null,
-    private val clientConfigGate: ClientConfigGate = ClientConfigGate.DEFAULT
+    private val clientConfigGate: ClientConfigGate = ClientConfigGate.DEFAULT,
+    /**
+     * SABR strategy host values (Wave K4c, §2.3): in the original,
+     * `SabrFormatStrategy.resolve(client, serverAbrStreamingUrl)` reads
+     * a host-set static force flag (`ClientConfig.Companion.b`, default
+     * false, also the entirety of `isForceSabrLinkType()`) and a
+     * host-side SABR-support check behind `ClientConfig.f()`. Neither
+     * carrier exists on desktop, so both are constructor parameters
+     * defaulting to the original's defaults (false), which resolves
+     * every client to DISABLED - the original's behaviour with an
+     * unset host flag and no host SABR support. See
+     * [com.snaptube.desktop.extractor.sabr.SabrFormatStrategy].
+     */
+    private val sabrForceFlag: Boolean = false,
+    private val sabrHostSupport: Boolean = false
 ) : SiteExtractor {
 
     override val id: String = "youtube"
@@ -239,6 +253,27 @@ class YouTubeExtractor(
             signatureTimestamp = ytcfg?.signatureTimestamp ?: parsed.signatureTimestamp
         )
 
+        // SABR strategy, filter half (§2.3, Wave K4c): the original's
+        // Parser.parse() order is filterMediaItems -> tryConvert ->
+        // decipher -> addPoToken. The filter runs here, at the original
+        // position (on the parsed info, before decipher). The convert
+        // half runs after decipher below - a documented desktop
+        // divergence: the desktop decipherer rebuilds a cipher format's
+        // URL from the cipher's own base URL, which would silently
+        // discard a SABR URL written before it, while the original's
+        // decipher operates on the single wj6.c field in place. The
+        // observable end state is the same: SABR URLs are written once,
+        // after deciphering, and the GVS pot append below still runs
+        // last, exactly as the original's addPoToken appends pot= to
+        // every format URL including converted SABR ones (Parser.java:
+        // addPoToken iterates uj6.i and appends the pot query parameter
+        // to wj6.c unconditionally) - which is where a SABR URL's pot=
+        // comes from (esb.g() reads it back out).
+        val sabrStrategy = com.snaptube.desktop.extractor.sabr.SabrFormatStrategy.resolve(
+            config, info.serverAbrStreamingUrl, sabrForceFlag, sabrHostSupport
+        )
+        info = sabrStrategy.filterMediaItems(info).first
+
         // Sig/nsig deciphering (§2.4, Wave K2-A): when a decipherer is wired
         // and any format still carries a cipher or an `n` throttling param,
         // decipher in place. A decipher failure (ERR_DECIPHER) fails this
@@ -250,6 +285,11 @@ class YouTubeExtractor(
         ) {
             info = dec.decipherFormats(info)
         }
+
+        // SABR strategy, convert half (§2.3, Wave K4c): see the filter
+        // note above for the ordering divergence. Under the default
+        // strategy (DISABLED) this is a no-op.
+        info = sabrStrategy.tryConvert(info)
 
         // GVS POT (§2.5B): append pot= to every format URL when required and a
         // provider is present; provider returning null = token-less success.
@@ -271,6 +311,13 @@ class YouTubeExtractor(
         // "_original_track". Deliberately NOT faked in K1: the desktop
         // FormatOption model does not yet carry per-track original flags, so
         // there is nothing truthful to graft onto.
+        // K4c re-assessment (docs/K4C-NOTES.md): still blocked - the
+        // decompiled Parser's fillAudioTrackInfo / g3d track derivation
+        // (o.g3d was not in the filtered set) is the only place an
+        // "original" signal could come from; nothing in the format JSON
+        // keys the desktop parser reads (audioTrack.displayName / .id,
+        // xtags) is a recovered original-track flag, so there is still
+        // no truthful signal to graft on.
 
         return info
     }

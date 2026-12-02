@@ -642,3 +642,75 @@ with server-chosen field combinations), the actual protectCode
 cadence, redirect behaviour, PO-token acceptance of the request
 shape, and the K4c pieces that consume this layer (Ktor transport,
 data source / media queueing, PO-token minting).
+
+## Wave K4c — SABR playback source + integration (2026-12-02)
+
+Full agent notes: git history (docs/K4C-NOTES.md, merged here in
+summary). SabrDescriptor (vi9 JSON port, §8.1 keys, optString ""
+semantics preserved) + SabrUrl (esb port: baseUrl strips only __sabr
+and pot; audioFormatId; streamTypes) in extractor/sabr/.
+SabrPlaybackDataSource: §5.3-faithful port — queue capacity 10,
+seen-sequence dedup, blocking enqueue, 20 s read timeout as the
+constructor parameter readTimeoutMs (the one deliberate
+configurability divergence), both read() quirks reproduced (ignored
+block-copy return; seek-at-block-end fall-through), exact error
+messages, SabrPlaybackTerminalException with the original's ErrorInfo
+regexes. KtorSabrTransport over the existing Ktor client.
+Model/parser: FormatOption.sabrLastModified/sabrXtags and
+ExtractedMediaInfo.sabrUstreamerConfig populated from the player
+response (§2.3 paths verified in Parser.java).
+SabrFormatStrategy: resolve() = the original's decision table —
+dispatch = host force flag OR (client useSabrLink AND host SABR
+support); the two host values have no desktop carrier and are
+YouTubeExtractor constructor parameters defaulting to false (the
+original's defaults), so the desktop default strategy is DISABLED.
+POT finding: the original appends pot= AFTER conversion, to every
+format URL — the desktop appendPot GVS step already does exactly
+this, so SABR URLs get their pot= from the existing step (which is
+what esb.g() reads back). Desktop ordering divergence (documented in
+code): filter at the original position, convert AFTER decipher
+(the desktop decipherer rebuilds URLs from the cipher base and would
+discard a pre-written SABR URL). Unrecovered pieces replaced by
+documented desktop equivalents: wj6.i() eligibility (numeric itag +
+known codec), oi9.d pairing (VideoAudioMuxPairing reuse), truncated /
+OTF tests inert (no desktop signal).
+DownloadManager: native branch dispatches on __sabr= to
+executeSabrDownload (data source downloadTo, paired-audio SABR or
+MtDownloader, existing ffmpeg mux; container fixed mp4; PO-token
+refresh callback returns null — no provider in reach — so a protect
+refresh fails as the original's -11 "refresh poToken empty"; the
+session's initial token is the URL's own pot=).
+_original_track TODO: LEFT OPEN, precisely blocked — the original
+signal is g3d.d(g3d.j(downloadUrl)) and neither o.g3d nor o.y3d was
+ever in a filtered artifact set; the parser's audioTrack fields are
+not a substitute and guessing a suffix rule would invent the
+predicate. One targeted JADX pass over o/g3d + o/y3d unblocks it.
+Tests: SabrPlaybackIntegrationTests, 22 fixture/fake-transport tests
+(descriptor/URL round trips, scripted-UMP end-to-end reads, dedup,
+SabrError terminal + ErrorInfo parsing, seek incl. fall-through,
+timeout, unsupported itag, MockEngine transport, strategy at parser
+level). LIVE-UNPROVEN: any real serverAbrStreamingUrl session.
+
+## Wave K4d — Android actuals for the platform-bound seams (2026-12-02)
+
+Per the user's platform-routing order (desktop-infeasible but
+mobile-possible ⇒ real Android implementation). Full record:
+docs/K4D-ANDROID.md. WebViewBridge moved verbatim into the new
+:platform-seams JVM module (same package; the root app depends on
+it). platform-android/ is a STANDALONE Gradle build (own settings +
+wrapper; composite-includes platform-seams) — inside the root build,
+four CI runs failed on AGP/Kotlin plugin-classpath conflicts, and
+AGP 9's built-in Kotlin (2.2.0) additionally needs
+-Xskip-metadata-version-check against the project's Kotlin 2.4.10
+metadata; both facts are documented in the module's build files.
+AndroidWebViewBridge: real android.webkit.WebView host (main-thread
+marshalling, JS dispatcher with the providers' exact bridge method
+names/arities, base.js request interception, "Uncaught" console
+rule, close() teardown). AndroidPlayerPoTokenGenerator: the §2.5A
+split — flags-11 Base64 container encoding implemented; the Google
+device-side attestation stays an injectable PlayerPotDelegate
+(never faked; null delegate ⇒ token-less, K3 PReq/PRec semantics).
+23 JVM unit tests (dispatcher, encoding, eval unwrap, POT routing).
+CI: the android-host job runs the module's own wrapper
+(assembleDebug + testDebugUnitTest). Device behaviour (a real
+WebView minting on a phone) remains UNPROVEN — no device run exists.
