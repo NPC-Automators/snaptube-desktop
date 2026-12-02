@@ -13,7 +13,12 @@ plugins {
     // runs 46876409290 / 46876684143). AGP 8.13 is the last line with
     // the legacy API the Kotlin plugin decorates against.
     id("com.android.library") version "8.13.2"
-    kotlin("android") version "2.4.10"
+    // No version: the Kotlin plugin classes are already on this build's
+    // classpath from the root project's versioned Kotlin plugins, and a
+    // versioned request is rejected with "already on the classpath with
+    // an unknown version" (runs 46876120702 / 46877030706). The version
+    // that lands is therefore the root's Kotlin 2.4.10.
+    kotlin("android")
 }
 
 android {
