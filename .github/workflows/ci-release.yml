@@ -94,6 +94,22 @@ jobs:
       - name: Run Kotlin unit & bridge tests
         run: ./gradlew test -PappVersion="${{ needs.prepare.outputs.version }}"
 
+  android-host:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build & unit-test the Android platform actuals (K4d)
+        run: ./gradlew :platform-android:assembleDebug :platform-android:testDebugUnitTest -PappVersion="${{ needs.prepare.outputs.version }}"
+
   build-linux:
     needs: [prepare, test]
     if: needs.prepare.outputs.should_release == 'true'

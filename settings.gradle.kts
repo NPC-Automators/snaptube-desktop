@@ -14,3 +14,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "snaptube-desktop"
+
+include(":platform-seams")
+include(":platform-android")

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Minimal library manifest for the Android platform actuals (Wave K4d).
+
+  No permissions are declared here: a WebView needs android.permission.INTERNET,
+  and that permission belongs to the HOST APP's manifest (a library must not
+  silently grant itself network access). See docs/K4D-ANDROID.md.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
