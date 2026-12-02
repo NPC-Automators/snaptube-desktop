@@ -46,8 +46,8 @@ import java.util.jar.JarFile
  * entry must carry signing certificates, all entries must share **one**
  * identical signer-certificate set, and every certificate in that set must
  * have its SHA-256 fingerprint pinned in the trusted set. Directory entries
- * and the standard signature files themselves (`META-INF/*.SF`, `*.RSA`,
- * `*.DSA`, `*.EC`, `META-INF/MANIFEST.MF`) carry no code and are exempt
+ * and the standard signature files themselves (the .SF, .RSA, .DSA and
+ * .EC files under META-INF, plus META-INF/MANIFEST.MF) carry no code and are exempt
  * from the per-entry certificate requirement — the manifest is covered by
  * the signature file's digest chain, which `JarFile` verification checks.
  *
