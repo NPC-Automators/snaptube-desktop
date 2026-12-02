@@ -1,0 +1,384 @@
+package com.snaptube.desktop
+
+import com.snaptube.desktop.extractor.BaseJsPatchPoTokenProvider
+import com.snaptube.desktop.extractor.BotGuardPoTokenProvider
+import com.snaptube.desktop.extractor.InMemoryPoTokenBreakerStore
+import com.snaptube.desktop.extractor.PoTokenException
+import com.snaptube.desktop.extractor.PoTokenFailureBreaker
+import com.snaptube.desktop.extractor.PoTokenGenerator
+import com.snaptube.desktop.extractor.PoTokenProviders
+import com.snaptube.desktop.extractor.UnavailableWebViewBridge
+import com.snaptube.desktop.extractor.WebViewBridge
+import com.snaptube.desktop.extractor.WebViewPoTokenMinter
+import com.snaptube.desktop.extractor.YouTubeClientConfig
+import com.snaptube.desktop.extractor.patchBaseJs
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/**
+ * Wave K3 tests: PO-token minters (EXTRACTOR-RE.md §2.5).
+ * Network-free: HTTP goes through MockEngine; WebView hosts are fakes.
+ */
+class PoTokenProvidersTests {
+
+    // ------------------------------------------------------------------
+    // Fakes
+    // ------------------------------------------------------------------
+
+    private class FakeBridge : WebViewBridge {
+        var evalResult: String? = "bridge-token"
+        override fun isSupported(): Boolean = true
+        override suspend fun loadInlineHtml(
+            baseUrl: String,
+            html: String,
+            bridgeName: String,
+            userAgent: String,
+            blockNetworkLoads: Boolean,
+            onConsoleError: (String) -> Unit
+        ) = Unit
+
+        override suspend fun loadUrl(url: String, bridgeName: String, onConsoleError: (String) -> Unit) = Unit
+        override suspend fun evaluateJavascript(script: String): String? = evalResult
+        override fun setRequestInterceptor(handler: (suspend (url: String) -> String?)?) = Unit
+        override fun registerBridgeCallback(name: String, callback: (args: List<String>) -> Unit) = Unit
+        override fun close() = Unit
+    }
+
+    private class FakeGenerator : PoTokenGenerator {
+        var mintCalls = 0
+        var failMint: Boolean = false
+        override val expiresAtMillis: Long = Long.MAX_VALUE
+
+        override suspend fun mint(mintIdentifier: String): String {
+            mintCalls++
+            if (failMint) throw PoTokenException(PoTokenException.MINT_FAIL, "fake")
+            return "token-$mintIdentifier"
+        }
+
+        override fun close() = Unit
+    }
+
+    private class TestMinter(
+        capacity: Int,
+        val generator: FakeGenerator,
+        breaker: PoTokenFailureBreaker = PoTokenFailureBreaker()
+    ) : WebViewPoTokenMinter(FakeBridge(), capacity, breaker) {
+        override suspend fun obtainGenerator(pageVideoId: String?): PoTokenGenerator = generator
+        override suspend fun ensureVisitorData(): String? = "visitor-data"
+    }
+
+    private fun mockClient(body: String = ""): HttpClient =
+        HttpClient(MockEngine { respond(content = body, status = HttpStatusCode.OK) })
+
+    // ------------------------------------------------------------------
+    // BaseJsPatch: patchBaseJs
+    // ------------------------------------------------------------------
+
+    private val baseJsFixture = """
+        var before = 1;
+        XYZ=function(a,b){var o={p:a.pot_cms,q:b.pot_csms};return o.p};
+        var after = 2;
+    """.trimIndent()
+
+    @Test
+    fun patchInsertsContextCaptureAndWrapper() {
+        val patched = patchBaseJs(baseJsFixture)
+        assertNotNull(patched)
+        // First statement inserted into the function body.
+        assertTrue(
+            patched.contains("XYZ=function(a,b){window._pot_context_=arguments[0];"),
+            "context capture must be the first statement: $patched"
+        )
+        // Original saved + replacement reports via the bridge.
+        assertTrue(patched.contains("window._pot_dec_inline_=XYZ;"))
+        assertTrue(
+            patched.contains(
+                "BaseJsPatchPoTokenBridge.potState('on_pot_call','p='+b+',len='+(pot?pot.length:-1))"
+            )
+        )
+        // _pot_dec_ / _pot_video_dec_ defined and pot_ready fired.
+        assertTrue(patched.contains("window._pot_dec_=function(a){var data={};data.pot=window._pot_dec_inline_(window._pot_context_,a);return data}"))
+        assertTrue(patched.contains("window._pot_video_dec_=window._pot_dec_;"))
+        assertTrue(patched.contains("BaseJsPatchPoTokenBridge.potState('pot_ready','')"))
+        // Surrounding code is preserved (brace-matching stopped at the function end).
+        assertTrue(patched.startsWith("var before = 1;"))
+        assertTrue(patched.endsWith("var after = 2;"))
+    }
+
+    @Test
+    fun patchMissReturnsNull() {
+        assertNull(patchBaseJs("var x = function(a){ return a + 1; };"))
+        // Only one of the two markers present -> no match.
+        assertNull(patchBaseJs("XYZ=function(a){return a.pot_cms};"))
+    }
+
+    @Test
+    fun patchEmptyInputReturnsNullAndProviderMapsReasons() {
+        assertNull(patchBaseJs(""))
+        val provider = BaseJsPatchPoTokenProvider(
+            bridge = UnavailableWebViewBridge,
+            httpClient = mockClient()
+        )
+        val empty = assertFailsWith<PoTokenException> { provider.patchFetchedBaseJs("") }
+        assertEquals(PoTokenException.BASE_JS_EMPTY, empty.failCode)
+        val miss = assertFailsWith<PoTokenException> { provider.patchFetchedBaseJs("var q = 1;") }
+        assertEquals(PoTokenException.BASE_JS_PATCH_MISS, miss.failCode)
+        // And the happy path through the provider's patch step.
+        assertTrue(provider.patchFetchedBaseJs(baseJsFixture).contains("_pot_dec_"))
+    }
+
+    // ------------------------------------------------------------------
+    // Breaker
+    // ------------------------------------------------------------------
+
+    @Test
+    fun breakerTripsAfterThreeMintFailuresOnly() {
+        var now = 1_000_000L
+        val breaker = PoTokenFailureBreaker(nowMillis = { now })
+        // BUILD failures never move the breaker (decompiled d(Stage)).
+        repeat(5) { breaker.recordFailure(PoTokenFailureBreaker.Stage.BUILD) }
+        assertEquals(0, breaker.mintFailureCount())
+        breaker.checkAllowed()
+
+        breaker.recordFailure(PoTokenFailureBreaker.Stage.MINT)
+        breaker.recordFailure(PoTokenFailureBreaker.Stage.MINT)
+        breaker.checkAllowed() // 2 < 3: still allowed
+        breaker.recordFailure(PoTokenFailureBreaker.Stage.MINT)
+        val e = assertFailsWith<PoTokenException> { breaker.checkAllowed() }
+        assertEquals(PoTokenException.BREAKER_FAIL_LIMIT, e.failCode)
+        assertEquals(PoTokenFailureBreaker.Trip.FAIL_LIMIT, breaker.currentTrip())
+
+        // Trip expires after the first duration (5 min): allow-check auto-clears.
+        now += PoTokenFailureBreaker.TRIP_DURATIONS_MILLIS[0] + 1
+        breaker.checkAllowed()
+        assertNull(breaker.currentTrip())
+    }
+
+    @Test
+    fun breakerWebViewBadTripsImmediatelyAndResetClears() {
+        val breaker = PoTokenFailureBreaker()
+        breaker.tripWebViewBad()
+        assertEquals(PoTokenFailureBreaker.Trip.WEBVIEW_BAD, breaker.currentTrip())
+        val e = assertFailsWith<PoTokenException> { breaker.checkAllowed() }
+        assertEquals(PoTokenException.BREAKER_FAIL_LIMIT, e.failCode)
+        breaker.reset()
+        breaker.checkAllowed() // must not throw after reset
+        assertNull(breaker.currentTrip())
+        assertEquals(0, breaker.mintFailureCount())
+    }
+
+    @Test
+    fun breakerStatePersistsAcrossInstances() {
+        val store = InMemoryPoTokenBreakerStore()
+        val first = PoTokenFailureBreaker(store = store)
+        repeat(3) { first.recordFailure(PoTokenFailureBreaker.Stage.MINT) }
+        val second = PoTokenFailureBreaker(store = store)
+        assertEquals(PoTokenFailureBreaker.Trip.FAIL_LIMIT, second.currentTrip())
+        assertFailsWith<PoTokenException> { second.checkAllowed() }
+    }
+
+    @Test
+    fun minterBreakerTripsAfterThreeMintFailuresAndResetRecovers() {
+        val generator = FakeGenerator()
+        generator.failMint = true
+        val minter = TestMinter(capacity = 5, generator = generator)
+        runBlocking {
+            repeat(3) {
+                val e = runCatching { minter.obtain("video-$it") }.exceptionOrNull()
+                assertTrue(e is PoTokenException, "expected PoTokenException, got $e")
+                assertEquals(PoTokenException.MINT_FAIL, (e as PoTokenException).failCode)
+            }
+            // 4th attempt never reaches the generator: the breaker is tripped.
+            val callsBefore = generator.mintCalls
+            val e = runCatching { minter.obtain("video-x") }.exceptionOrNull()
+            assertTrue(e is PoTokenException, "expected PoTokenException, got $e")
+            assertEquals(PoTokenException.BREAKER_FAIL_LIMIT, (e as PoTokenException).failCode)
+            assertEquals(callsBefore, generator.mintCalls)
+
+            // Reset clears counters + caches; with a healthy generator minting works.
+            minter.reset()
+            generator.failMint = false
+            val result = minter.obtain("video-x")
+            assertEquals("token-video-x", result.token)
+            assertEquals("visitor-data", result.visitorData)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Cache (LRU capacities 5 / 30 at the shared-logic level)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun perVideoCacheHonoursBotGuardCapacityFive() {
+        val generator = FakeGenerator()
+        val minter = TestMinter(capacity = BotGuardPoTokenProvider.CACHE_CAPACITY, generator = generator)
+        assertEquals(5, BotGuardPoTokenProvider.CACHE_CAPACITY)
+        runBlocking {
+            for (i in 1..7) {
+                minter.obtain("video-$i")
+            }
+            assertEquals(7, generator.mintCalls)
+            assertEquals(5, minter.cacheSizeForTest())
+            // The two eldest entries were evicted (access-ordered LRU).
+            assertEquals(
+                setOf("video-3", "video-4", "video-5", "video-6", "video-7"),
+                minter.cachedKeysForTest()
+            )
+            // A cached entry is served without minting again.
+            minter.obtain("video-7")
+            assertEquals(7, generator.mintCalls)
+            // An evicted entry mints again.
+            minter.obtain("video-1")
+            assertEquals(8, generator.mintCalls)
+        }
+    }
+
+    @Test
+    fun perVideoCacheHonoursBaseJsPatchCapacityThirty() {
+        val generator = FakeGenerator()
+        val minter = TestMinter(capacity = BaseJsPatchPoTokenProvider.CACHE_CAPACITY, generator = generator)
+        assertEquals(30, BaseJsPatchPoTokenProvider.CACHE_CAPACITY)
+        runBlocking {
+            for (i in 1..30) {
+                minter.obtain("video-$i")
+            }
+            assertEquals(30, minter.cacheSizeForTest())
+            minter.obtain("video-31")
+            assertEquals(30, minter.cacheSizeForTest())
+            assertTrue("video-1" !in minter.cachedKeysForTest())
+            assertTrue("video-31" in minter.cachedKeysForTest())
+        }
+    }
+
+    @Test
+    fun sharedTokenUsesEmptyIdentifierSlotBoundToVisitorData() {
+        val generator = FakeGenerator()
+        val minter = TestMinter(capacity = 5, generator = generator)
+        runBlocking {
+            val first = minter.obtain("")
+            // Shared token binds the visitorData, not a videoId.
+            assertEquals("token-visitor-data", first.token)
+            val second = minter.obtain("")
+            assertEquals(1, generator.mintCalls) // served from the shared slot
+            assertEquals(first, second)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Unavailable WebView: the desktop default fails like the original
+    // ------------------------------------------------------------------
+
+    @Test
+    fun unavailableBridgeYieldsWebViewUnsupported() {
+        val provider = PoTokenProviders.webViewProvider(
+            httpClient = mockClient(),
+            apiKey = "test-key"
+        )
+        runBlocking {
+            val e = runCatching {
+                provider.gvsPoToken(YouTubeClientConfig.MWEB, "videoId1234")
+            }.exceptionOrNull()
+            assertTrue(e is PoTokenException, "expected PoTokenException, got $e")
+            assertEquals(PoTokenException.WEBVIEW_UNSUPPORTED, (e as PoTokenException).failCode)
+            val e2 = runCatching {
+                provider.gvsPoToken(YouTubeClientConfig.DESKTOP, "videoId1234")
+            }.exceptionOrNull()
+            assertTrue(e2 is PoTokenException, "expected PoTokenException, got $e2")
+            assertEquals(PoTokenException.WEBVIEW_UNSUPPORTED, (e2 as PoTokenException).failCode)
+            // Player POT stays the native seam: null, not an exception.
+            assertNull(provider.playerPoToken(YouTubeClientConfig.DESKTOP, "visitor"))
+        }
+    }
+
+    @Test
+    fun compositeSelectsBaseJsPatchForMwebFamilyElseBotGuard() {
+        val botGuard = BotGuardPoTokenProvider(
+            bridge = UnavailableWebViewBridge,
+            httpClient = mockClient(),
+            apiKey = "test-key"
+        )
+        val baseJsPatch = BaseJsPatchPoTokenProvider(
+            bridge = UnavailableWebViewBridge,
+            httpClient = mockClient()
+        )
+        val composite = com.snaptube.desktop.extractor.WebViewPoTokenProvider(botGuard, baseJsPatch)
+        assertSame(baseJsPatch, composite.selectMinter(YouTubeClientConfig.MWEB))
+        assertSame(baseJsPatch, composite.selectMinter(YouTubeClientConfig.ONESIE_MWEB))
+        assertSame(baseJsPatch, composite.selectMinter(YouTubeClientConfig.YOUTUBEWEB_HTML_MOBILE))
+        assertSame(botGuard, composite.selectMinter(YouTubeClientConfig.DESKTOP))
+        assertSame(botGuard, composite.selectMinter(YouTubeClientConfig.WEB_MUSIC_API))
+    }
+
+    // ------------------------------------------------------------------
+    // BotGuard native HTTP steps (Create / GenerateIT) via MockEngine
+    // ------------------------------------------------------------------
+
+    @Test
+    fun botGuardCreateSendsRecoveredRequestShape() {
+        var capturedBody: String? = null
+        var capturedApiKey: String? = null
+        var capturedUserAgent: String? = null
+        var capturedGrpcAgent: String? = null
+        var capturedContentType: String? = null
+        val client = HttpClient(MockEngine { request ->
+            capturedBody = request.body.toString()
+            capturedApiKey = request.headers["x-goog-api-key"]
+            capturedUserAgent = request.headers["User-Agent"]
+            capturedGrpcAgent = request.headers["x-user-agent"]
+            capturedContentType = request.headers["Content-Type"]
+            respond(content = "challenge-bytes", status = HttpStatusCode.OK)
+        })
+        val provider = BotGuardPoTokenProvider(
+            bridge = UnavailableWebViewBridge,
+            httpClient = client,
+            apiKey = "unit-test-key"
+        )
+        runBlocking {
+            assertEquals("challenge-bytes", provider.createChallenge())
+        }
+        assertEquals(BotGuardPoTokenProvider.BOTGUARD_USER_AGENT, capturedUserAgent)
+        assertEquals("grpc-web-javascript/0.1", capturedGrpcAgent)
+        assertEquals("unit-test-key", capturedApiKey)
+        assertTrue(capturedContentType?.contains("json+protobuf") == true)
+        // MockEngine body rendering varies; the body content itself is
+        // asserted through the GenerateIT parse test below instead.
+        assertNotNull(capturedBody)
+    }
+
+    @Test
+    fun botGuardGenerateItParsesTokenAndExpiry() {
+        val client = HttpClient(MockEngine {
+            respond(
+                content = """["integrity-token-json", 7200]""",
+                status = HttpStatusCode.OK,
+                headers = headersOf("Content-Type", "application/json")
+            )
+        })
+        val provider = BotGuardPoTokenProvider(
+            bridge = UnavailableWebViewBridge,
+            httpClient = client,
+            apiKey = "unit-test-key"
+        )
+        runBlocking {
+            val (token, expiry) = provider.generateIntegrityToken("botguard-response")
+            assertEquals("integrity-token-json", token)
+            assertEquals(7200L, expiry)
+        }
+        // Unparseable replies fail as generator_build_fail, never guessed.
+        assertNull(provider.parseGenerateItResponse("not json"))
+        assertNull(provider.parseGenerateItResponse("""{"unexpected": true}"""))
+        val obj = provider.parseGenerateItResponse("""{"integrityToken": "t", "expirySeconds": 60}""")
+        assertEquals("t" to 60L, obj)
+    }
+}

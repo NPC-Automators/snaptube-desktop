@@ -75,10 +75,11 @@ port comes only after the main repo is complete. Verification is CI-only
 | Area | Status |
 |---|---|
 | Signature (`sig`) / `nsig` deciphering | **IMPLEMENTED (standalone path) — Wave K2 Part A.** `PlayerJsDecipherer` deciphers cipher formats and rewrites `n`; not yet wired into the extractor by default (Part C passes a real decipherer). Known gaps: URL_HELPER sigs refused (WebView-only in the original too), n-function name resolution (`o.l9d`) unrecovered — see the K2-A section below. |
-| PO token | **Interface seam only — Wave K3.** No token is generated yet. |
+| PO token | **Wave K3 — seams + desktop-possible logic implemented; no working mint on desktop.** The full provider logic (caches, breaker, timeouts), the BotGuard Create/GenerateIT HTTP steps and the BaseJsPatch base.js patch are implemented behind the `WebViewBridge` host seam; desktop ships no WebView host, so minting fails `webview_unsupported` exactly like the original on an unsupported device. See the Wave K3 section. |
 | SABR | **Inventory only — later wave.** The recovered Square Wire surface (59 messages) is catalogued; no SABR streaming is implemented. |
 | `mtdownload` / HLS native download path | **Wave K2.** |
-| Plugin loader | **Wave K3**, with **signature verification as a deliberate hardening divergence**: the original loader performs no signature verification; ours will. |
+| Plugin loader | **Wave K3 — implemented**, with **mandatory pinned-certificate signature verification as a deliberate hardening divergence**: the original loader performs no signature verification at all; ours refuses unsigned/untrusted JARs with no bypass. See the Wave K3 section. |
+| Online config / availability | **Wave K3 — implemented, OPT-IN.** Nothing calls them by default; the desktop app does not phone home to thejeu.com unless a host enables it. See the Wave K3 section. |
 | `server_extract` | **Intentionally NOT implemented** — dead in the reverse-engineered build; reproducing it would be fiction, not parity. |
 
 ## Wave K2 (Parts B/C) — native downloaders, pairing, DownloadManager integration
@@ -286,3 +287,156 @@ version.
   is replaced by the verbatim extracted function definition; if real
   players turn out to need the preamble/helpers, failures will surface as
   ERR_DECIPHER and degrade to the fallback, not as wrong signatures.
+
+## Wave K3 — platform seams: PO tokens, online config / availability, plugin loader
+
+### PO tokens (`extractor/PoTokenProviders.kt`, §2.5)
+
+- **`WebViewBridge` host seam.** PO minting needs DOM/WebView semantics, so
+  it does NOT go through the K2 `JsEngine`/Rhino seam (the original likewise
+  refuses to mint through its standalone engine). The bridge is the minimal
+  host capability the minters need: support probe, inline-HTML and URL page
+  loads with a named native JS bridge, JS evaluation returning a string,
+  request interception, bridge callbacks, close. Desktop has no WebView, so
+  the shipped default is `UnavailableWebViewBridge` (`isSupported() == false`,
+  everything else throws `webview_unsupported`). A future host (JCEF / JavaFX
+  WebView embedding) plugs in here and the providers below become functional
+  without changes. Nothing wires a provider into `YtDlpService` by default;
+  `PoTokenProviders.webViewProvider(...)` is a documented opt-in factory.
+- **Shared provider logic** (`WebViewPoTokenMinter`), faithful to §2.5C and
+  to the decompiled providers: non-empty identifier = videoId → per-video
+  LRU cache (BotGuard **5**, BaseJsPatch **30**; no TTL of its own — validity
+  is bounded by generator expiry); empty identifier → the shared "web" token
+  slot, bound to the visitorData (per-video tokens bind the videoId).
+  Pre-check order is the original's: cache → WebView probe
+  (`webview_unsupported`) → breaker (`breaker_fail_limit`). Generation lock
+  3 000 ms (`generator_busy`); provider-level mint timeout 7 s
+  (`mint_timeout`); BotGuard generator-obtain build timeout 3 s.
+- **`PoTokenFailureBreaker`** is ported from the decompiled class, including
+  the parts the summary omits: only **MINT**-stage failures count (the
+  decompiled `d(Stage)` ignores BUILD), 3 MINT failures trip `FAIL_LIMIT`,
+  a bad-WebView signal trips `WEBVIEW_BAD` immediately, trips escalate
+  5 min / 30 min / 2 h / 6 h per consecutive trip, an expired trip
+  auto-clears on the allow-check, and the persisted state format is the
+  original's `mintFailures|tripCount|tripUntilMillis|tripName` behind a
+  store seam (in-memory default). While tripped, the allow-check throws
+  `PoTokenException("breaker_fail_limit")` for both trip kinds, as in the
+  original. `PoTokenException` carries the original's failCode strings
+  (`webview_unsupported`, `breaker_fail_limit`, `generator_busy`,
+  `generator_build_fail`, `base_js_patch_miss`, `base_js_empty`,
+  `pot_invalid`, `mint_fail`/`closed`, `mint_timeout`, `binding_empty`).
+- **BotGuard provider**: the desktop-possible native steps are implemented —
+  `POST https://www.youtube.com/api/jnn/v1/Create` with body
+  `[ "O43z0dpjhgX20SCx4KAo" ]` and `POST …/api/jnn/v1/GenerateIT` with body
+  `[ "O43z0dpjhgX20SCx4KAo", "<botguardResponse>" ]`, headers per §2.5C
+  (Chrome/131 UA verbatim incl. `Safari/537.3`, `Accept: application/json`,
+  `Content-Type: application/json+protobuf`,
+  `x-user-agent: grpc-web-javascript/0.1`). The **`x-goog-api-key` value was
+  REDACTED in extraction and is a constructor parameter** (`apiKey`) — no
+  value is invented. Generator expiry = `now + (expirySeconds − 600) s`;
+  pre-mint signal refresh has an 8 s timeout; the WebView-future mint
+  timeout is 5 s. The GenerateIT response parser is a documented
+  reconstruction: the original parses via the obfuscated `o.xf5.i`, which is
+  not in the tree, so the parser accepts a JSON array `[token, expiry, …]`
+  or an object with the conventional field names and fails
+  `generator_build_fail` on anything else rather than guessing further.
+- **BaseJsPatch provider**: the **patch transformation is fully implemented**
+  as the pure function `patchBaseJs(baseJs)` — ported line-for-line from the
+  decompiled `BaseJsPatchPoTokenWebView.l`/`.k`: find the single line
+  matching `^(?=.*pot_cms)(?=.*pot_csms).*$` (MULTILINE), brace-match the
+  function body, insert `window._pot_context_=arguments[0];` as the first
+  statement, and append the wrapper saving `window._pot_dec_inline_`,
+  replacing the function with one reporting
+  `BaseJsPatchPoTokenBridge.potState('on_pot_call','p='+b+',len='+(pot?pot.length:-1))`,
+  defining `window._pot_dec_` / `window._pot_video_dec_`, and firing
+  `potState('pot_ready','')`. The function name is recovered as the original
+  does (patched text up to the first `=`). Patch miss → `base_js_patch_miss`;
+  empty input → `base_js_empty`. Provider: embed-page build timeout 20 s,
+  missing page videoId → `generator_build_fail`/`no_page_video_id`,
+  generator expiry fixed at 6 h, mint timeout 5 s, base.js intercepted via
+  the bridge with `&_base_cache=1` appended to the native fetch. Token
+  validation failure sleeps 1 000 ms and retries once before `pot_invalid`
+  (with `len=…` detail). The original's length/format check itself
+  (`o.qk8.j`) is obfuscated and unrecovered; the desktop validation only
+  requires a non-empty token and invents no threshold.
+- **Native player POT** (`NativePlayerPoTokenProvider`, §2.5A) is an
+  **EXPERIMENTAL interface seam only**: `playerPoToken` returns null, GVS
+  delegates. The native generator is device/Google-side
+  (SafetyNet/DroidGuard-class) and statically unrecoverable.
+- **Composite** (`WebViewPoTokenProvider`): player POT → native seam (null);
+  GVS → BaseJsPatch for {ONESIE_MWEB, YOUTUBEWEB_HTML_MOBILE, MWEB}, else
+  BotGuard — the original's `usesBaseJsPatchPoToken` / SDK ≥ 24 selection;
+  desktop always takes the ≥ 24 branch (there is no SDK < 24 host fallback).
+
+#### Desktop-infeasible for PO tokens (cannot be implemented on desktop, by construction)
+
+- **Native player POT generator** (`AndroidPoTokenGenerator`) — runs
+  device/Google-side; only the protobuf type name survives.
+- **BotGuard VM / snapshot semantics** — the VM program is server-issued
+  opaque bytecode delivered per-session by `api/jnn/v1/Create`; it exists
+  only inside a real WebView at runtime.
+- **BaseJsPatch mint snippet** — the in-page mint evaluation is obfuscated
+  and not in the tree (only its evidenced shape: it calls
+  `window._pot_dec_`/`_pot_video_dec_` and the returned JSON's `pot` field
+  is parsed). The patch itself IS implemented (above).
+- **WebView host** — desktop ships none; until a host is embedded, every
+  mint fails `webview_unsupported`, which is the original's own behaviour
+  on an unsupported device (not a desktop-specific degradation).
+
+### Online config + availability (`platform/OnlineConfig.kt`, `platform/AvailabilityChecker.kt`, §3.4 / §3.3)
+
+- **OPT-IN — no phone-home by default.** Nothing in the app constructs or
+  calls either client unless a host explicitly enables it; constructing
+  them performs no network I/O. The desktop app does not contact
+  thejeu.com on its own.
+- **OnlineConfigClient** fetches the ONE live document
+  (`android_extractor_site_replacement_rules.json` under
+  `https://api.thejeu.com/onlineConfig/`; staging
+  `http://staging.api.snaptube.app/onlineConfig/` selectable) and applies
+  the original's `updatePreference` semantics: `_version` vs the stored
+  version (absent reads as the literal default `"_old_version"`) — equal ⇒
+  skip; on apply, `key.enable_rewrite_locations` (root boolean, default
+  true) and the `config[]` entry `key.webview_url_rewrites`
+  (`{urls:[{location, rewrite}]}`) become a `SiteReplacementRules` model,
+  and `content_update_time` is stored. `rewriteLocation(location)` honours
+  the master switch. Storage is a tiny key-value seam with an in-memory
+  impl; persistence is deliberately not wired. `RemoteSwitches` carries
+  the §3.4 PageContext switch set with the original defaults
+  (`is_remove_unplayable` plugin-side default true; `is_play_mux_enabled`
+  is host-side with no default in the filtered code — false is used and is
+  flagged as a desktop choice, not a recovered default).
+- **AvailabilityChecker** is ported from the decompiled class:
+  `GET https://misc.api.thejeu.com/availability`, verdict =
+  `(status != 418)` for any completed response, **418 records no verdict**
+  (log + reschedule), transport failure records no verdict, and
+  `isAvailable` is **fail-open** (no verdict ⇒ the caller's default, true
+  for the desktop no-arg equivalent). Backoff is exposed as the pure
+  `backoffDelaySeconds(attempt)`: factor starts at 1 and doubles per
+  reschedule, capped at `MAX_DELAY_IN_SECONDS = 512` (delays 2, 4, 8, …,
+  512). The original's Handler-driven retry loop and its
+  telephony/device-id query params have no desktop equivalent and are not
+  fabricated; a host schedules retries itself.
+
+### Plugin loader (`platform/PluginLoader.kt`, §1.2) — DELIBERATE HARDENING
+
+- **The original loads downloadable plugin APKs via `DexClassLoader` with
+  ZERO signature verification** — no PackageManager signature check, no
+  certificate comparison, no hash before loading (RE §1.2). **That gap is
+  deliberately NOT replicated.**
+- Desktop equivalent: `SiteExtractor` implementations are loaded from
+  plugin JARs via a per-plugin, closable `URLClassLoader`. Discovery is by
+  the JAR manifest attribute `Snaptube-Plugin-Class` naming the
+  implementation class (public no-arg constructor). Verification is
+  **mandatory, with no bypass flag**: the JAR is opened with
+  `JarFile(file, verify = true)`, every entry is fully read (triggering
+  digest verification) and must be signed, all entries must share one
+  signer-certificate set, and every signer's SHA-256 fingerprint must be
+  in the loader's pinned `trustedCertSha256` set. Unsigned JARs, untrusted
+  or mixed signers, and a missing manifest attribute all fail with
+  `PluginVerificationException` before any plugin class loads. The loader
+  KDoc states exactly what is/isn't covered (signature files and directory
+  entries are exempt from the per-entry cert requirement; pinning replaces
+  PKI trust, so expiry/revocation are not checked; a verified plugin still
+  runs with app privileges — verification authenticates, it does not
+  sandbox). Loaded extractors are returned to the caller, which registers
+  them into `ExtractorRegistry`; the loader never mutates the registry.
