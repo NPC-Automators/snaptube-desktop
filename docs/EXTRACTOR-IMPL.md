@@ -525,3 +525,120 @@ this layer (UMP part dispatch §7.2, the request/retry ladder §5.3), which
 is later K4 work. The Onesie messages are schema carriers only — no
 encryption implementation exists here, exactly as in the original sources
 in scope (§5.2).
+
+---
+
+## Wave K4b — UMP transport: stream reader, session state, request loop
+
+Ports the behavioural layer above the K4a wire codecs, in package
+`com.snaptube.desktop.extractor.sabr` (the wire subpackage is untouched):
+
+- **`UmpStreamReader.kt`** — `sqb` + `bqa`: an internal buffered reader
+  (initial buffer 65536, compaction on fill, growth to
+  max(2×current, used+need)) with peek/ensure/consume and bqa's EOF
+  behaviour; `readVarint()` with `sqb.b()` semantics (-1 on
+  EOF/insufficient, decoding delegated to K4a's `UmpVarint` so the two
+  cannot drift); `readParts` implementing `sqb.a` (empty-payload parts
+  emitted, truncated tail dropped silently). `UmpPart` is the `j28`
+  equivalent (type + payload; length is `payload.size`).
+- **`SabrState.kt`** — `ln6` as `MediaHeader.startMsComputed()` /
+  `durationMsComputed()` (direct field, else (time_range value /
+  timescale) × 1000 with integer division first, any failure → 0);
+  `MediaBlock` (`go6`) + `MediaBlockReader` (`ho6`, remaining =
+  contentLength − consumed, header-authoritative, cross-chunk
+  read/skip); `ConsumedRange` (`fq1`, exact §8.1 semantics);
+  `FormatState` (`b75`: pending blocks by headerId, sorted+merged
+  consumed ranges, promotion, `bufferedRanges()` projection,
+  `hasLastSequence()`, `isVideo()` = mimeType contains "video");
+  `UmpSessionState` (`xrb`: all 11 dispatch handlers of §7.2, the
+  format/context/pending-header state, per-response and full resets,
+  request projections); `UmpResponseSummary` (`xi9`);
+  `UmpException` (IOException + errorCode, original constructors).
+- **`UmpRequestHelper.kt`** — the §5.3 session loop as a suspend
+  `run()`: request build (ClientAbrState, selected/buffered/context
+  projections, base64 ustreamer config + PO token), URL
+  `&cver=…&rn=counter++`, the round loop (≤10 rounds, server backoff
+  slept per round), the empty-response protectCode ladder (3 → refresh;
+  2 → refresh + backoff/500 ms floor; redirect-or-active-contexts →
+  retry; else -10), refresh cap 5 → -11, pre-emptive refresh on
+  non-empty protect 2/3 (failures logged only), outer transport retry
+  ≤2 with 500/1000 ms backoff (-11 exempt), progress arithmetic
+  (t/u/Y), the stall ladder (-12/-14, coverage finish), completion,
+  cancellation (-7) and error normalisation (-100 root cause). All
+  error-message format strings reproduce the original's, including the
+  fullwidth commas in the -10 messages.
+
+### Seams (K4c plugs in behind these)
+
+- `SabrTransport.post(url, headers, body): InputStream` — the HTTP
+  seam. The original sends the body via the host-app bridge as base64
+  (data-encode-type 2, use_host_app_request=TRUE); the desktop seam
+  sends raw bytes with the same five headers (Content-Length is left
+  to the transport) — the same wire outcome at the server.
+- `SabrPoTokenCallback.refreshPoToken(bypassCache): String?` — the
+  GVS PO-token source (youtube/ump/a.java's callback role).
+- `SabrSleeper.sleep(ms)` — every wait in the ladder (round backoff,
+  500 ms floor, transport-retry backoff) goes through it; default is
+  the kotlinx `delay`. Tests fake all three seams: no network, no
+  real sleeping.
+
+### Interpretations the decompile forced (with evidence)
+
+1. **Helper constructor's 5th argument.** The task brief names it
+   `videoId`, but §7.5 + the data source's `l()` call show the
+   original passes `esb.g()` there — the `pot` URI parameter, i.e.
+   the *initial GVS PO token*, stored in the helper's token field.
+   The port keeps a stored `videoId` parameter (unused by the loop,
+   as no video id is used by the original loop) and takes the token
+   as `initialPoToken`.
+2. **`b75.o()` overflow constant.** Overflow returns
+   `com.google.protobuf.h0.READ_DONE` in b75.java; that class is
+   outside the filtered set. The only value consistent with the
+   `value > Int.MAX_VALUE` branch is `Int.MAX_VALUE`, so
+   `clampToInt` clamps overflow to `Int.MAX_VALUE` (underflow is
+   written out in b75.java as `Int.MIN_VALUE`). Pinned by a test with
+   a 3 000 000 000 sequence number.
+3. **Completion mode (`helper.t`, setter `W()`).** No caller exists
+   in the filtered data source, so in the shipped original the flag
+   stays false: completion is `xi9.g()` alone, `F()` is `xi9.f()`,
+   and `D()` only attempts progress (the stall ladder is inert).
+   The port defaults it false the same way and exposes
+   `setCompletionMode(true)` (the `W()` seam), which enables the
+   decompiled full behaviour: coverage-based completion, the
+   completion-mode `F()` test, and the -12/-14 stall ladder. The
+   stall test runs with it enabled.
+4. **Terminal-error delivery.** The original `call()` runs on an
+   executor and delivers the normalised error ONLY via the listener
+   callback, returning null. The suspend port delivers the same
+   normalised `UmpException` to `listener.onError` once AND throws
+   it, so coroutine callers cannot miss it.
+5. **Cancel-before-run.** The original returns silently if the
+   cancel flag is already set at `call()` entry (the -7 arises there
+   only from interrupting the worker thread). The port raises
+   `UmpException(-7)` at entry instead, per the wave spec; a cancel
+   observed mid-parse follows the original exactly
+   (InterruptedIOException from the part callback → normalised -7).
+6. **Negative decoded UMP length.** `sqb.a`'s loop condition
+   (`iB2 >= 0`) ends the loop on a negative length rather than
+   emitting an empty part; only length 0 emits an empty part.
+   `readParts` follows the decompile.
+7. **`xi9.e()` on an empty format list** throws in the original (its
+   list-last helper); `UmpResponseSummary.primaryFormat()` returns
+   null there instead, with `isEmpty()` covering the case before any
+   caller can observe the difference.
+8. **`UmpException` cause type.** The original's (code, cause)
+   constructor takes `Exception`; the port takes `Throwable` so the
+   -5/-100 wrappers can carry any handler failure. No behavioural
+   difference at any call site in scope.
+
+### Fixture-proven vs live-unproven boundary
+
+Everything in this wave is **fixture-proven only**: the tests build
+UMP byte streams with K4a's `UmpVarint`/message encoders and drive
+the reader, dispatcher and helper ladder against hand-scripted fake
+transports — **no server bytes were captured, no live SABR session
+has run**. Live-unproven: real googlevideo responses (part streams
+with server-chosen field combinations), the actual protectCode
+cadence, redirect behaviour, PO-token acceptance of the request
+shape, and the K4c pieces that consume this layer (Ktor transport,
+data source / media queueing, PO-token minting).
