@@ -336,7 +336,8 @@ class PoTokenProvidersTests {
             capturedApiKey = request.headers["x-goog-api-key"]
             capturedUserAgent = request.headers["User-Agent"]
             capturedGrpcAgent = request.headers["x-user-agent"]
-            capturedContentType = request.headers["Content-Type"]
+            // Ktor moves Content-Type onto the outgoing body during send.
+            capturedContentType = request.headers["Content-Type"] ?: request.body.contentType?.toString()
             respond(content = "challenge-bytes", status = HttpStatusCode.OK)
         })
         val provider = BotGuardPoTokenProvider(

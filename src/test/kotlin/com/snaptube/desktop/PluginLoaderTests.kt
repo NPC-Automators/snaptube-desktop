@@ -39,7 +39,7 @@ class PluginLoaderTests {
         val manifest = Manifest()
         manifest.mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
         if (withManifestAttribute) {
-            manifest.mainAttributes[PluginLoader.MANIFEST_PLUGIN_CLASS] =
+            manifest.mainAttributes[Attributes.Name(PluginLoader.MANIFEST_PLUGIN_CLASS)] =
                 FakePluginExtractor::class.java.name
         }
         JarOutputStream(jarFile.outputStream(), manifest).use { out ->
