@@ -591,7 +591,12 @@ class SabrPlaybackIntegrationTests {
         var seenBody: ByteArray? = null
         val engine = MockEngine { request ->
             seenMethod = request.method
-            seenContentType = request.headers[HttpHeaders.ContentType]
+            // Ktor carries the content type on the body (that is what a
+            // real engine serialises as the Content-Type header);
+            // MockEngine never surfaces it in request.headers - two CI
+            // rounds (46881452923 / 46881853165) showed null there for
+            // both the header() and the body arrangements.
+            seenContentType = request.body.contentType?.toString()
             seenBody = (request.body as OutgoingContent.ByteArrayContent).bytes()
             respond(
                 byteArrayOf(9, 8, 7),
