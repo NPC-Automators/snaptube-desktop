@@ -5,11 +5,13 @@ plugins {
     // wrapper is Gradle 9.5.1). If the 9.0.0 plugin marker is unavailable in
     // the CI environment, the fallback is AGP 8.13.x.
     id("com.android.library") version "9.0.0"
-    // No version: AGP 9 carries the Kotlin Android plugin on its own
-    // classpath, and requesting an explicit version fails with "plugin is
-    // already on the classpath with an unknown version" (CI run
-    // 46876120702, both the test and android-host jobs).
-    kotlin("android")
+    // No kotlin("android") application: AGP 9 has built-in Kotlin support
+    // and removed the legacy BaseVariant API the external Kotlin plugin
+    // decorates against — applying it fails first with "already on the
+    // classpath with an unknown version" (explicit version, CI run
+    // 46876120702) and then with a KotlinAndroidTarget decoration error
+    // (no version, run 46876409290). The kotlin{} block below is AGP 9's
+    // built-in Kotlin extension.
 }
 
 android {
