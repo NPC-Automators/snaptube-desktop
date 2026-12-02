@@ -33,6 +33,15 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_21)
+        // AGP 9.0's built-in Kotlin compiler is Kotlin 2.2.0, while the
+        // rest of this project (platform-seams, the stdlib it pulls) is
+        // compiled with Kotlin 2.4.10 — metadata 2.4.0, which a 2.2
+        // compiler refuses by default (CI run 46878882677). The skip
+        // flag is the compiler's own suggested remedy; it is scoped to
+        // this verification build of the library. A future host app
+        // should consume the module with a matched Kotlin/AGP pairing,
+        // at which point the flag can go.
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
