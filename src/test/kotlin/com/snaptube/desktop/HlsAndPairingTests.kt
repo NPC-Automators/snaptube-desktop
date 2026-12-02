@@ -276,6 +276,9 @@ class HlsAndPairingTests {
             ytDlpSelector = "137",
             mediaKind = MediaKind.VIDEO,
             status = DownloadStatus.QUEUED,
+            // Pin createdAt: its default is System.currentTimeMillis(), which
+            // makes JSON round-trip equality time-dependent.
+            createdAt = 1_700_000_000_000L,
             directUrl = "https://cdn.example.com/v.mp4",
             directHeadersJson = """{"User-Agent":["UA"],"Referer":["https://www.youtube.com/"]}""",
             pairedAudioUrl = "https://cdn.example.com/a.m4a",
