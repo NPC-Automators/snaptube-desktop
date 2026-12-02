@@ -200,7 +200,10 @@ enum class SabrFormatStrategy {
      * Field-source notes: the desktop FormatOption carries
      * averageBitrate only as abrKbps (x1000 restores the wire value
      * the parser derived it from); contentLength is estimatedBytes,
-     * which the parser fills from exactly the clen/contentLength keys.
+     * which the parser fills from the clen/contentLength keys and then
+     * mux-adjusts for video-only formats (video + best-audio bytes) -
+     * a recorded deviation from the original's per-format clen (see
+     * EXTRACTOR-IMPL.md, Wave K4c fix round 2).
      */
     fun buildSabrUrlFor(
         info: ExtractedMediaInfo,

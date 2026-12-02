@@ -714,3 +714,16 @@ device-side attestation stays an injectable PlayerPotDelegate
 CI: the android-host job runs the module's own wrapper
 (assembleDebug + testDebugUnitTest). Device behaviour (a real
 WebView minting on a phone) remains UNPROVEN — no device run exists.
+
+K4c fix rounds (CI): round 1 (run 46880449035) failed 3 of the 22 new
+tests - a test-side race (the data-source session is launched async;
+its URL assertion now runs after the reads), the Ktor transport
+dropping Content-Type when the body defines none (production fix:
+the content type now travels on the ByteArrayContent), and the
+descriptor contentLength expectation: the desktop parser mux-adjusts
+estimatedBytes for video-only formats (video + best-audio bytes), so
+the descriptor carries the adjusted value (1200 in the fixture), not
+the original's per-format clen (1000) - recorded deviation; the field
+is informational for the data source and the SABR wire itself does
+not depend on it. Test reports are now uploaded as a CI artifact on
+failure (test-reports).

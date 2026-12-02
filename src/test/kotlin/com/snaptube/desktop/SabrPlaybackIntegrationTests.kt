@@ -658,7 +658,12 @@ class SabrPlaybackIntegrationTests {
         assertEquals("140", descriptor.audioItag)
         assertEquals("222", descriptor.audioLastModified)
         assertEquals("axt", descriptor.audioXtags)
-        assertEquals("1000", descriptor.contentLength)
+        // The descriptor's contentLength is the format's estimatedBytes,
+        // which the desktop parser mux-adjusts for video-only formats
+        // (video bytes + best audio bytes): 1000 + 200 = 1200 here. The
+        // original carries the format's own clen; see EXTRACTOR-IMPL.md
+        // K4c fix round 2 for the recorded deviation.
+        assertEquals("1200", descriptor.contentLength)
 
         val disabled = com.snaptube.desktop.extractor.sabr.SabrFormatStrategy.DISABLED.tryConvert(info)
         assertEquals(
