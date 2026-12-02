@@ -247,3 +247,23 @@ val provider = PoTokenProviders.webViewProvider(
 
 The host app must declare `android.permission.INTERNET` in its own
 manifest.
+
+## Build topology correction (coordinator, after CI fix rounds 1–4)
+
+The original layout above (module inside the desktop root build) did
+not survive CI: four consecutive runs (46876120702, 46876409290,
+46876684143, 46877030706/46877330249) failed in the Android module's
+plugin resolution/decoration — explicit Kotlin plugin versions are
+rejected ("already on the classpath with an unknown version", from the
+root project's versioned Kotlin plugins), and AGP 9.0.0 removed the
+legacy `BaseVariant`/`BaseExtension` APIs the available Kotlin plugin
+classes decorate against. The module is therefore a **standalone
+Gradle build**: `platform-android/settings.gradle.kts` + its own
+wrapper (Gradle 9.5.1), AGP 9.0.0 + Kotlin Android 2.4.10 resolved
+cleanly in isolation, `:platform-seams` consumed through a composite
+build (`includeBuild` + dependency substitution on
+`com.snaptube.desktop:platform-seams`, which is why the seams module
+carries a group/version and its own settings file). The desktop root
+build no longer includes the Android module at all, so AGP can never
+break the desktop CI again; the `android-host` CI job runs the
+module's own wrapper (`assembleDebug testDebugUnitTest`).

@@ -108,7 +108,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build & unit-test the Android platform actuals (K4d)
-        run: ./gradlew :platform-android:assembleDebug :platform-android:testDebugUnitTest -PappVersion="${{ needs.prepare.outputs.version }}"
+        # platform-android is a standalone Gradle build (own settings +
+        # wrapper, composite-including platform-seams) — deliberately not
+        # part of the desktop root build; see its settings.gradle.kts.
+        run: |
+          chmod +x platform-android/gradlew
+          ./platform-android/gradlew -p platform-android assembleDebug testDebugUnitTest
 
   build-linux:
     needs: [prepare, test]

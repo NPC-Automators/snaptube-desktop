@@ -3,6 +3,12 @@ plugins {
     kotlin("jvm") version "2.4.10"
 }
 
+// Identity for the composite-build dependency substitution in
+// platform-android's standalone build (harmless in the desktop build,
+// where the module is consumed as project(":platform-seams")).
+group = "com.snaptube.desktop"
+version = "0.0.1"
+
 kotlin {
     jvmToolchain(21)
 }
