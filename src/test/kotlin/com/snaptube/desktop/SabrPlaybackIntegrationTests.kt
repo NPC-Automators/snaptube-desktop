@@ -261,8 +261,6 @@ class SabrPlaybackIntegrationTests {
             assertEquals(StreamType.AUDIO, info.streamInfos[1].streamType)
             assertEquals(0L, info.contentLength)
             assertEquals(0L, dataSource.getContentLength())
-            // The helper posted to the descriptor's base URL (+ cver/rn).
-            assertTrue(transport.urls.single().startsWith("https://example.test/videoplayback?expire=1&itag=0&cver="))
 
             val buffer = ByteArray(4)
             assertEquals(4, dataSource.read(buffer, 0, 4))
@@ -278,6 +276,11 @@ class SabrPlaybackIntegrationTests {
             assertEquals('d'.code.toByte(), buffer[0])
             assertEquals(-1, dataSource.read(buffer, 0, 4))
             assertEquals(0, dataSource.read(buffer, 0, 0))
+            // The helper posted exactly once, to the descriptor's base
+            // URL (+ cver/rn). Asserted after the reads: the session
+            // runs asynchronously (scope.launch in open()), so the URL
+            // list is only settled once the stream is consumed.
+            assertTrue(transport.urls.single().startsWith("https://example.test/videoplayback?expire=1&itag=0&cver="))
             dataSource.close()
             assertEquals(-1, dataSource.read(buffer, 0, 4))
         } finally {

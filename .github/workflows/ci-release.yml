@@ -94,6 +94,16 @@ jobs:
       - name: Run Kotlin unit & bridge tests
         run: ./gradlew test -PappVersion="${{ needs.prepare.outputs.version }}"
 
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            build/test-results/
+            build/reports/tests/
+          if-no-files-found: ignore
+
   android-host:
     needs: prepare
     runs-on: ubuntu-latest
