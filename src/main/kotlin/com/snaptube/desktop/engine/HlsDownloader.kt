@@ -626,7 +626,11 @@ class HlsDownloader(
     private fun decryptSegment(data: ByteArray, keyBytes: ByteArray, key: HlsKey, sequence: Int): ByteArray {
         return try {
             val iv: ByteArray = if (!key.ivHex.isNullOrBlank()) {
-                decodeHex(key.ivHex)
+                // K5-A correction (§4.2): when EXT-X-KEY carries an IV
+                // attribute, the original uses the attribute string's raw
+                // UTF-8 bytes as the IV — it does NOT hex-decode it, even
+                // though the attribute is conventionally written as hex.
+                key.ivHex.toByteArray(Charsets.UTF_8)
             } else {
                 // Faithful to §4.2 — the original's quirk: when no IV is
                 // present, the IV is the sequence number's *binary string*
@@ -641,14 +645,6 @@ class HlsDownloader(
             throw e
         } catch (e: Exception) {
             throw HlsDownloadException(HlsDownloadException.ERRNO_MERGE_DECRYPT_STREAM, "AES decrypt failed: ${e.message}")
-        }
-    }
-
-    private fun decodeHex(hex: String): ByteArray {
-        val cleaned = hex.trim().removePrefix("0x").removePrefix("0X")
-        val padded = if (cleaned.length % 2 == 1) "0$cleaned" else cleaned
-        return ByteArray(padded.length / 2) { i ->
-            padded.substring(i * 2, i * 2 + 2).toInt(16).toByte()
         }
     }
 

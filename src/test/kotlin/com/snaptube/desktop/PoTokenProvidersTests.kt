@@ -359,9 +359,13 @@ class PoTokenProvidersTests {
 
     @Test
     fun botGuardGenerateItParsesTokenAndExpiry() {
+        // K5-corrected o.xf5.i semantics (audit, 2026-12-02): the reply is
+        // a JSON array; element 0 is a base64-variant string whose decoded
+        // bytes are re-rendered as the JS literal new Uint8Array([...]);
+        // element 1 is the expiry long. "AQID" decodes to bytes 1, 2, 3.
         val client = HttpClient(MockEngine {
             respond(
-                content = """["integrity-token-json", 7200]""",
+                content = """["AQID", 7200]""",
                 status = HttpStatusCode.OK,
                 headers = headersOf("Content-Type", "application/json")
             )
@@ -373,13 +377,15 @@ class PoTokenProvidersTests {
         )
         runBlocking {
             val (token, expiry) = provider.generateIntegrityToken("botguard-response")
-            assertEquals("integrity-token-json", token)
+            assertEquals("new Uint8Array([1,2,3])", token)
             assertEquals(7200L, expiry)
         }
         // Unparseable replies fail as generator_build_fail, never guessed.
+        // The object form is NOT accepted — the original xf5.i reads an
+        // array only (the desktop port previously invented an object
+        // shape; the K5 audit correction removed it).
         assertNull(provider.parseGenerateItResponse("not json"))
         assertNull(provider.parseGenerateItResponse("""{"unexpected": true}"""))
-        val obj = provider.parseGenerateItResponse("""{"integrityToken": "t", "expirySeconds": 60}""")
-        assertEquals("t" to 60L, obj)
+        assertNull(provider.parseGenerateItResponse("""{"integrityToken": "t", "expirySeconds": 60}"""))
     }
 }

@@ -26,14 +26,55 @@ import kotlinx.serialization.json.put
  * dataadapter layer has no constants table: values come from the page's
  * ytcfg, with only [DEF_CLIENT_VERSION] hard-coded as a fallback.
  */
+/** `ClientSettings.Type` (§3.1); `*_NULL` types mean "no client settings". */
+enum class ClientSettingsType {
+    MOBILE, DESKTOP, MOBILE_NULL, DESKTOP_NULL, DESKTOP_MUSIC, CHART;
+
+    /** `Type.getClientWebUrl()` (§3.1). */
+    fun clientWebUrl(): String = when (this) {
+        DESKTOP_MUSIC -> "https://music.youtube.com/"
+        CHART -> "https://charts.youtube.com"
+        else -> "https://www.youtube.com"
+    }
+}
+
 data class ScrapedClientSettings(
     val clientName: String,
     val clientVersion: String,
     val innertubeApiKey: String,
     val visitorData: String,
     val gl: String,
-    val hl: String
+    val hl: String,
+    // Remaining scraped fields of `ClientSettings.java` (§3.1), added in
+    // K5-D. All default to "" so existing call sites stay source-compatible.
+    val identityToken: String = "",
+    val variantsChecksum: String = "",
+    val pageCl: String = "",
+    val pageLabel: String = "",
+    val xsrfToken: String = "",
+    val csn: String = "",
+    val requestLanguage: String = "",
+    val innerTubeContextHl: String = "",
+    val requestDomain: String = "",
+    val type: ClientSettingsType = ClientSettingsType.DESKTOP
 ) {
+    /**
+     * `ClientSettings.inject(builder)` / `Headers.java` (§3.1): the headers
+     * these settings emit. Empty values are omitted (structural: the
+     * original writes through its header builder; which empty values it
+     * drops is not stated in §3.1).
+     */
+    fun headers(): Map<String, String> = buildMap {
+        if (clientName.isNotEmpty()) put("x-youtube-client-name", clientName)
+        if (clientVersion.isNotEmpty()) put("x-youtube-client-version", clientVersion)
+        if (pageCl.isNotEmpty()) put("x-youtube-page-cl", pageCl)
+        if (pageLabel.isNotEmpty()) put("x-youtube-page-label", pageLabel)
+        if (variantsChecksum.isNotEmpty()) put("x-youtube-variants-checksum", variantsChecksum)
+        if (innerTubeContextHl.isNotEmpty()) put("accept-language", innerTubeContextHl)
+        if (visitorData.isNotEmpty()) put("x-goog-visitor-id", visitorData)
+        if (identityToken.isNotEmpty()) put("x-youtube-identity-token", identityToken)
+    }
+
     companion object {
         /** `Constants.DEF_CLIENT_VERSION` (§3.1). */
         const val DEF_CLIENT_VERSION = "2.20240919.01.00"
@@ -42,6 +83,16 @@ data class ScrapedClientSettings(
         const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
+
+        /** `UserAgents.IPHONE` (§3.1). */
+        const val IPHONE_USER_AGENT =
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) " +
+                "AppleWebKit/604.1.38 (KHTML, like Gecko) Version/11.0 Mobile/15A372 Safari/604.1"
+
+        /** `UserAgents.MAC` (§3.1). */
+        const val MAC_USER_AGENT =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_6_1) " +
+                "AppleWebKit/531.34 (KHTML, like Gecko) Chrome/82.8.3872.136 Safari/540.35,gzip(gfe)"
     }
 }
 
@@ -94,13 +145,50 @@ class YouTubeDataAdapterClient(
         ) ?: ""
         val gl = strField(""""GL"\s*:\s*"([^"]+)"""", """"gl"\s*:\s*"([^"]+)"""") ?: ""
         val hl = strField(""""HL"\s*:\s*"([^"]+)"""", """"hl"\s*:\s*"([^"]+)"""") ?: ""
+        // Remaining §3.1 scrape keys (K5-D): ID_TOKEN, VARIANTS_CHECKSUM,
+        // PAGE_CL, PAGE_BUILD_LABEL, XSRF_TOKEN, csn, REQUEST_LANGUAGE,
+        // INNERTUBE_CONTEXT_HL, REQUEST_DOMAIN.
+        val identityToken = strField(
+            """"ID_TOKEN"\s*:\s*"([^"]+)"""", """"identityToken"\s*:\s*"([^"]+)""""
+        ) ?: ""
+        val variantsChecksum = strField(
+            """"VARIANTS_CHECKSUM"\s*:\s*"([^"]+)"""", """"variantsChecksum"\s*:\s*"([^"]+)""""
+        ) ?: ""
+        val pageCl = strField(
+            """"PAGE_CL"\s*:\s*"?([^",}]+)"?""", """"pageCl"\s*:\s*"?([^",}]+)"?"""
+        ) ?: ""
+        val pageLabel = strField(
+            """"PAGE_BUILD_LABEL"\s*:\s*"([^"]+)"""", """"pageLabel"\s*:\s*"([^"]+)""""
+        ) ?: ""
+        val xsrfToken = strField(
+            """"XSRF_TOKEN"\s*:\s*"([^"]+)"""", """"xsrfToken"\s*:\s*"([^"]+)""""
+        ) ?: ""
+        val csn = strField(""""csn"\s*:\s*"([^"]+)"""") ?: ""
+        val requestLanguage = strField(
+            """"REQUEST_LANGUAGE"\s*:\s*"([^"]+)"""", """"requestLanguage"\s*:\s*"([^"]+)""""
+        ) ?: ""
+        val innerTubeContextHl = strField(
+            """"INNERTUBE_CONTEXT_HL"\s*:\s*"([^"]+)"""", """"innerTubeContextHl"\s*:\s*"([^"]+)""""
+        ) ?: ""
+        val requestDomain = strField(
+            """"REQUEST_DOMAIN"\s*:\s*"([^"]+)"""", """"requestDomain"\s*:\s*"([^"]+)""""
+        ) ?: ""
         return ScrapedClientSettings(
             clientName = clientName,
             clientVersion = clientVersion,
             innertubeApiKey = apiKey,
             visitorData = visitorData,
             gl = gl,
-            hl = hl
+            hl = hl,
+            identityToken = identityToken,
+            variantsChecksum = variantsChecksum,
+            pageCl = pageCl,
+            pageLabel = pageLabel,
+            xsrfToken = xsrfToken,
+            csn = csn,
+            requestLanguage = requestLanguage,
+            innerTubeContextHl = innerTubeContextHl,
+            requestDomain = requestDomain
         )
     }
 
@@ -290,4 +378,199 @@ class YouTubeDataAdapterClient(
 
     private fun JsonObject.dstr(key: String): String? =
         runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull()
+}
+
+// ======================================================================
+// K5-D dataadapter remainder (§3.1) — separable, testable components.
+// ======================================================================
+
+/**
+ * The five engines of `YoutubeDataEngineFactory.createEngines()` (§3.1),
+ * in factory order. Structural: only the names/order and the Chart
+ * engine's pinned [ClientSettingsType.CHART] are stated in §3.1; the
+ * other engines' pinned types are not, so they are not asserted here.
+ */
+enum class DataEngineKind {
+    COMMON, MOBILE, WEB, CHART, POST;
+
+    companion object {
+        /** Factory order (§3.1). */
+        val FACTORY_ORDER: List<DataEngineKind> = entries.toList()
+    }
+}
+
+/** Decision of the web-first/API-fallback proxy (§3.1). */
+enum class DataAdapterFallbackDecision {
+    /** Country check failed and the return type is AdapterResult: return an empty result. */
+    SHORT_CIRCUIT_EMPTY,
+    /** Use the web adapter's successful result. */
+    USE_WEB,
+    /** Web failed, session not logged in, not an interrupt: call the API adapter. */
+    FALL_BACK_TO_API,
+    /** Web failed and fallback is not allowed: rethrow the web error. */
+    RETHROW_WEB_ERROR
+}
+
+/**
+ * Pure port of `YouTubeDataAdapterProxy.invoke()`'s selection logic
+ * (§3.1): web first; on any throwable fall back to the API adapter only
+ * if the error is not an interrupt AND the session is not logged in —
+ * a logged-in session rethrows the web error.
+ */
+object WebApiFallbackSelector {
+    fun decide(
+        countryCheckFailed: Boolean,
+        returnsAdapterResult: Boolean,
+        webFailed: Boolean,
+        webErrorIsInterrupt: Boolean,
+        isLoggedIn: Boolean
+    ): DataAdapterFallbackDecision {
+        if (countryCheckFailed && returnsAdapterResult) {
+            return DataAdapterFallbackDecision.SHORT_CIRCUIT_EMPTY
+        }
+        if (!webFailed) return DataAdapterFallbackDecision.USE_WEB
+        return if (!webErrorIsInterrupt && !isLoggedIn) {
+            DataAdapterFallbackDecision.FALL_BACK_TO_API
+        } else {
+            DataAdapterFallbackDecision.RETHROW_WEB_ERROR
+        }
+    }
+}
+
+/**
+ * PREF-cookie sanitising from `YouTubeCookieJar` (§3.1), as pure
+ * functions over the PREF cookie value (the `&`-joined parameter list).
+ *
+ * - [removePrefParams]: drops parameters named in the remove list. The
+ *   original's default list is `{"app=m"}` (full `key=value` entries),
+ *   gated by SP `pref.switches` / `key.remove_youtube_pref_param`
+ *   (default true) with the list overridable via
+ *   `key.remove_youtube_pref_param_list` (split on `\|`). An entry
+ *   without `=` matches by parameter name; an entry with `=` matches
+ *   the whole `key=value` pair. (Structural: §3.1 names the list and
+ *   the gate, not the matcher, so both match forms are supported.)
+ * - [clearCountrySetting]: rewrites PREF dropping only `gl`.
+ * - [isYoutubeLogin]: a `LOGIN_INFO` cookie with value length > 10.
+ */
+object PrefCookieSanitizer {
+    const val PREF_COOKIE_KEY = "PREF"
+    const val LOGIN_INFO_COOKIE = "LOGIN_INFO"
+
+    /** `YOUTUBE_LOGIN_INFO_MIN_LENGTH` (§3.1); login requires length > this. */
+    const val LOGIN_INFO_MIN_LENGTH = 10
+
+    /** `YOUTUBE_PREF_COOKIE_SAFETY_MODE` (§3.1). */
+    const val SAFETY_MODE_PREF_VALUE = "f2=8000000"
+
+    val DEFAULT_REMOVE_PREF_PARAM_LIST: Set<String> = setOf("app=m")
+
+    fun removePrefParams(
+        prefValue: String,
+        removeList: Set<String> = DEFAULT_REMOVE_PREF_PARAM_LIST,
+        enabled: Boolean = true
+    ): String {
+        if (!enabled || prefValue.isEmpty()) return prefValue
+        return prefValue.split('&').filter { entry ->
+            val name = entry.substringBefore('=')
+            entry !in removeList && name !in removeList
+        }.joinToString("&")
+    }
+
+    fun clearCountrySetting(prefValue: String): String =
+        prefValue.split('&').filter { it.substringBefore('=') != "gl" }.joinToString("&")
+
+    /** Parse a `name=value; name=value` cookie header into an ordered map. */
+    fun parseCookieHeader(header: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for (part in header.split(';')) {
+            val trimmed = part.trim()
+            if (trimmed.isEmpty()) continue
+            val idx = trimmed.indexOf('=')
+            if (idx < 0) out[trimmed] = "" else out[trimmed.substring(0, idx)] = trimmed.substring(idx + 1)
+        }
+        return out
+    }
+
+    fun isYoutubeLogin(cookies: Map<String, String>): Boolean =
+        (cookies[LOGIN_INFO_COOKIE]?.length ?: 0) > LOGIN_INFO_MIN_LENGTH
+}
+
+/**
+ * Pure-function equivalent of `ForceRestrictModeInterceptor` +
+ * `ForceRestrictModeUtil` (§3.1): force-restrict is compile-time on
+ * (`IS_FORCE_RESTRICT_ENABLE = true`) and appends
+ * `force_restrict_mode=1` (`QUERY_FORCE_RESTRICT_MODE =
+ * "?force_restrict_mode=1"`; the InnerTube load-more URL hard-codes
+ * `…/browse?force_restrict_mode=1`).
+ */
+class ForceRestrictInterceptor(private val enabled: Boolean = true) {
+    fun apply(url: String): String {
+        if (!enabled) return url
+        if (url.contains("force_restrict_mode=")) return url
+        val separator = if ('?' in url) "&" else "?"
+        return "$url${separator}force_restrict_mode=1"
+    }
+
+    companion object {
+        /** `Constants.IS_FORCE_RESTRICT_ENABLE` (§3.1). */
+        const val IS_FORCE_RESTRICT_ENABLE = true
+
+        /** `Constants.QUERY_FORCE_RESTRICT_MODE` (§3.1). */
+        const val QUERY_FORCE_RESTRICT_MODE = "?force_restrict_mode=1"
+    }
+}
+
+/**
+ * Bounded LRU cache for adapter responses, sized like the plugin's
+ * OkHttp disk cache: `CACHE_SIZE = 20971520` (20 MiB) (§3.1,
+ * `YouTubePlugin.create`). Byte accounting uses the stored values'
+ * UTF-8 length; least-recently-used entries are evicted on [put] until
+ * the new entry fits. An entry larger than the whole cache is not
+ * stored. Structural: §3.1 gives the size and the OkHttp carrier, not
+ * an in-memory eviction policy, so this is the testable desktop seam.
+ */
+class BoundedAdapterCache(
+    val maxBytes: Int = CACHE_SIZE_BYTES
+) {
+    private val entries = LinkedHashMap<String, String>(16, 0.75f, true)
+    private val sizes = HashMap<String, Int>()
+
+    var totalBytes: Int = 0
+        private set
+
+    val size: Int get() = entries.size
+
+    @Synchronized
+    fun get(key: String): String? = entries[key]
+
+    @Synchronized
+    fun put(key: String, value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8).size
+        remove(key)
+        if (bytes > maxBytes) return
+        val iterator = entries.entries.iterator()
+        while (totalBytes + bytes > maxBytes && iterator.hasNext()) {
+            val eldest = iterator.next()
+            totalBytes -= sizes.remove(eldest.key) ?: 0
+            iterator.remove()
+        }
+        entries[key] = value
+        sizes[key] = bytes
+        totalBytes += bytes
+    }
+
+    @Synchronized
+    fun remove(key: String) {
+        if (entries.remove(key) != null) totalBytes -= sizes.remove(key) ?: 0
+    }
+
+    @Synchronized
+    fun clear() {
+        entries.clear(); sizes.clear(); totalBytes = 0
+    }
+
+    companion object {
+        /** `YouTubePlugin.CACHE_SIZE` = 20 MiB (§3.1). */
+        const val CACHE_SIZE_BYTES = 20_971_520
+    }
 }

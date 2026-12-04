@@ -2,6 +2,9 @@ package com.snaptube.desktop.extractor
 
 import com.snaptube.desktop.model.ExtractedMediaInfo
 import io.ktor.client.HttpClient
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.net.URI
 
 /**
@@ -84,7 +87,17 @@ class YouTubeExtractor(
      * constructor parameter defaulting to true - the original's
      * default - and is passed to the SABR strategy's filter half.
      */
-    private val truncatedFilterEnabled: Boolean = true
+    private val truncatedFilterEnabled: Boolean = true,
+    /**
+     * Wave K5 (§2.2): page-scrape pseudo-clients + the YOUTUBEAPI path,
+     * implemented as components in [PageScrapeClients] / [YouTubeApiClient].
+     * Null (the desktop default) reproduces the pre-K5 recorded failure
+     * for non-player-API configs; a host supplies them to enable the
+     * paths. The YOUTUBEAPI client additionally self-gates on its own
+     * `enabled` flag (the original's `mi8.b` gate), defaulting disabled.
+     */
+    private val pageScrapeClients: PageScrapeClients? = null,
+    private val youTubeApiClient: YouTubeApiClient? = null
 ) : SiteExtractor {
 
     override val id: String = "youtube"
@@ -125,23 +138,45 @@ class YouTubeExtractor(
             // Host-side gate (§3.4): gated clients are skipped, not failed.
             if (!clientConfigGate.isValid(config.name)) continue
 
-            // Onesie transport is unrecoverable on desktop (§6.3): record and move on.
+            // Onesie clients: the transport itself is implemented in
+            // extractor/onesie (Wave K5, §8.3 — the earlier "unrecoverable"
+            // premise was corrected by the independent audit), but it is
+            // not wired into this sweep: it needs a host-supplied player
+            // API key (constructor parameter there, never invented) and a
+            // bridge transport. Until a host wires it, the attempt is
+            // recorded and the sweep moves on.
             if (config.isOnesieRequest()) {
                 failures += config to ExtractionException(
                     ExtractError.OTHER,
                     ExtractionException.ERR_ONESIE_REQUEST,
-                    "onesie transport unavailable on desktop",
+                    "onesie transport not wired (host API key/bridge required)",
                     null
                 )
                 continue
             }
 
-            // Page-scrape / official-API pseudo-clients are not implemented in K1.
+            // Page-scrape / official-API pseudo-clients (Wave K5, §2.2):
+            // routed to the PageScrapeClients / YouTubeApiClient components
+            // when a host supplied them; otherwise the recorded failure
+            // stands (the pre-K5 behaviour).
             if (!config.isPlayerApi()) {
+                val pseudoInfo = when (config) {
+                    YouTubeClientConfig.YOUTUBEWEB_HTML_MOBILE ->
+                        pageScrapeClients?.let { runCatching { it.parseByMobilePage(videoId) }.getOrNull() }
+                    YouTubeClientConfig.YOUTUBEWEB_HTML_PC ->
+                        pageScrapeClients?.let { runCatching { it.parseByPcPage(videoId) }.getOrNull() }
+                    YouTubeClientConfig.YOUTUBEAPI ->
+                        youTubeApiClient?.let { runCatching { it.extract(videoId, context.url) }.getOrNull() }
+                    else -> null
+                }
+                if (pseudoInfo != null) {
+                    recordSuccess(context, config)
+                    return applyOriginalTrackGraft(pseudoInfo, candidates, videoId, context)
+                }
                 failures += config to ExtractionException(
                     ExtractError.OTHER,
                     ExtractionException.ERR_EXTRACTOR_STRATEGY,
-                    "page-scrape pseudo-client ${config.name} not implemented in K1",
+                    "page-scrape pseudo-client ${config.name} unavailable (no host component)",
                     null
                 )
                 continue
@@ -309,12 +344,30 @@ class YouTubeExtractor(
 
         // GVS POT (§2.5B): append pot= to every format URL when required and a
         // provider is present; provider returning null = token-less success.
-        // Live / post-live-DVR streams are excluded in the original; the model
-        // has no live flag here, so the append is applied to all parsed
-        // formats. Subtitle URLs are not carried in the desktop model, so
-        // subtitle pot append is skipped (noted in the K1 report).
-        if (config.gvsPotRequired && provider != null) {
-            val gvs = runCatching { provider.gvsPoToken(config, videoId) }.getOrNull()
+        // A PoTokenException from the provider PROPAGATES and fails this
+        // client attempt (§2.5B: it is a checked exception on the original's
+        // addPoToken) — it is not swallowed into a token-less success. In
+        // the original PoTokenException IS an ExtractException with code
+        // 24; here it is a plain Exception, so it is rethrown as the
+        // equivalent ExtractionException(ERR_POTOKEN_EXTRACT_FAIL = 24).
+        // Live / post-live-DVR streams are excluded in the original: the
+        // parsed model carries no live flag, but the raw player response
+        // does — the gate reads videoDetails from [response] with exactly
+        // the parser's isLive rule (YouTubeStreamingParser: isLive ||
+        // isLiveContent || isPostLiveDvr). Subtitle URLs are not carried
+        // in the desktop model, so subtitle pot append is skipped (noted
+        // in the K1 report).
+        if (config.gvsPotRequired && provider != null && !isLiveStream(response)) {
+            val gvs = try {
+                provider.gvsPoToken(config, videoId)
+            } catch (e: PoTokenException) {
+                throw ExtractionException(
+                    ExtractError.OTHER,
+                    ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
+                    "gvs pot failed for ${config.name}: ${e.message}",
+                    e
+                )
+            }
             if (gvs != null && gvs.token.isNotBlank()) {
                 info = appendPot(info, gvs.token)
             }
@@ -360,6 +413,18 @@ class YouTubeExtractor(
 
     private fun hasNParam(url: String?): Boolean =
         url != null && nParamPattern.containsMatchIn(url)
+
+    /**
+     * Live / post-live-DVR gate for the GVS pot append (§2.5B), using the
+     * parser's exact isLive rule over the raw player response's
+     * `videoDetails` (the parsed [ExtractedMediaInfo] has no live field).
+     */
+    private fun isLiveStream(response: JsonObject): Boolean {
+        val details = response["videoDetails"] as? JsonObject ?: return false
+        fun flag(key: String): Boolean =
+            (details[key] as? JsonPrimitive)?.booleanOrNull == true
+        return flag("isLive") || flag("isLiveContent") || flag("isPostLiveDvr")
+    }
 
     private fun appendPot(info: ExtractedMediaInfo, token: String): ExtractedMediaInfo {
         fun withPot(url: String?): String? {

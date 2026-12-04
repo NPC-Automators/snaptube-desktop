@@ -208,15 +208,16 @@ enum class YouTubeClientConfig(
         true, false, false, 0, true, false, false, true, false
     ),
     YOUTUBEWEB_HTML_MOBILE(
-        // Page-scrape pseudo-client: isPlayerApi() == false; host is null
-        // in the source.
-        "MWEB", "2.20260708.05.00", null,
+        // Page-scrape pseudo-client: isPlayerApi() == false. Host is
+        // "www.youtube.com" (K5-A correction: the audit recovered the
+        // source host value; it is not null).
+        "MWEB", "2.20260708.05.00", "www.youtube.com",
         true, true, false, 0, false, false, false, false, false
     ),
     YOUTUBEAPI(
-        // Not an Innertube call (official-API path): isPlayerApi() == false;
-        // host is null in the source.
-        "ANDROID", "19.28.35", null,
+        // Not an Innertube call (official-API path): isPlayerApi() == false.
+        // Host is "www.youtube.com" (K5-A correction, as above).
+        "ANDROID", "19.28.35", "www.youtube.com",
         false, false, false, 0, true, false, false, false, true
     ),
     YOUTUBEWEB_EMBED_PLAYER(
@@ -282,8 +283,10 @@ enum class YouTubeClientConfig(
     fun isBotDetectType(): Boolean = this in BOT_DETECT_TYPES
 
     /**
-     * Innertube player endpoint for this client. A null source host falls
-     * back to `www.youtube.com`. No API key is ever appended (see class doc).
+     * Innertube player endpoint for this client. (No entry in the table
+     * has a null host after the K5-A correction; the `?:` fallback is
+     * retained only because [host] is typed nullable.) No API key is ever
+     * appended (see class doc).
      */
     fun playerUrl(): String =
         "https://${host ?: "www.youtube.com"}/youtubei/v1/player?prettyPrint=false"

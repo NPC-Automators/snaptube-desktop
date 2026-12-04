@@ -16,8 +16,10 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -167,8 +169,10 @@ class InMemoryPoTokenBreakerStore : PoTokenBreakerStore {
  *  - [reset] clears counters, trip and persisted state (the original's
  *    `g()`); providers call it — together with cache eviction — on reset.
  *  - Persisted state format is the original's: `mintFailures|tripCount|tripUntilMillis|tripName`.
- *    On load, a persisted trip whose remaining time exceeds the sum of all
- *    trip durations is discarded as corrupt (decompiled `h()`).
+ *    On load, a persisted trip whose remaining time exceeds the longest
+ *    single trip duration (the last ladder element, 6 h) is discarded as
+ *    corrupt (decompiled `h()`, whose guard is the original's `p00.S(j)`
+ *    max-of-ladder check — not the sum of the ladder).
  */
 class PoTokenFailureBreaker(
     private val store: PoTokenBreakerStore = InMemoryPoTokenBreakerStore(),
@@ -281,7 +285,10 @@ class PoTokenFailureBreaker(
         tripCount = parts[1].toIntOrNull() ?: return
         tripUntilMillis = parts[2].toLongOrNull() ?: return
         trip = Trip.entries.firstOrNull { it.name == parts[3] }
-        if (tripUntilMillis - nowMillis() > TRIP_DURATIONS_MILLIS.sum()) reset()
+        // Decompiled h(): the corrupt-state guard compares the remaining
+        // trip time against p00.S(j) — the ladder's maximum, i.e. its last
+        // element (6 h) — not the sum of all durations.
+        if (tripUntilMillis - nowMillis() > TRIP_DURATIONS_MILLIS.last()) reset()
     }
 
     companion object {
@@ -628,15 +635,19 @@ class BotGuardPoTokenProvider(
 
     /**
      * The GenerateIT call: POSTs the BotGuard response and parses
-     * `(integrityTokenJson, expirySeconds)` from the reply.
+     * `(integrityTokenJsLiteral, expirySeconds)` from the reply.
      *
-     * Reconstruction note: the original parses the reply in the obfuscated
-     * helper `o.xf5.i`, which is not in the decompiled tree, so the exact
-     * wire shape is unrecovered. This parser accepts the two shapes the
-     * surrounding code evidences — a JSON array `[token, expirySeconds, …]`
-     * and a JSON object carrying the token/expiry under their conventional
-     * names — and fails with `generator_build_fail` on anything else rather
-     * than guessing further.
+     * The reply parser is the recovered `o.xf5.i` (audit artifacts,
+     * `o/xf5.java`, Wave K5-A): the reply is a JSON **array** whose
+     * element 0 is a base64-variant string and element 1 is the expiry
+     * (seconds, read as a long). Element 0 is decoded by `xf5.c`
+     * (base64 with `-`→`+`, `_`→`/`, `.`→`=` substitutions) and rendered
+     * by `xf5.f`/`xf5.d` as the JS literal `new Uint8Array([n,n,...])`
+     * over the decoded bytes' unsigned values — that literal is what the
+     * WebView stores as `this.integrityToken`. There is no object form:
+     * the earlier `{"integrityToken": …}` acceptance was invented and has
+     * been removed; anything that is not this array shape fails with
+     * `generator_build_fail`.
      */
     suspend fun generateIntegrityToken(botguardResponse: String): Pair<String, Long> {
         val body = postJnn(GENERATE_IT_URL, """[ "O43z0dpjhgX20SCx4KAo", "$botguardResponse" ]""")
@@ -646,24 +657,96 @@ class BotGuardPoTokenProvider(
 
     internal fun parseGenerateItResponse(body: String): Pair<String, Long>? {
         val element = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return null
-        return when (element) {
-            is JsonArray -> {
-                val token = (element.getOrNull(0) as? JsonPrimitive)?.contentOrNull ?: return null
-                val expiry = (element.getOrNull(1) as? JsonPrimitive)?.longOrNull ?: return null
-                token to expiry
-            }
-            is JsonObject -> {
-                val token = element["integrityToken"]?.jsonPrimitive?.contentOrNull
-                    ?: element["token"]?.jsonPrimitive?.contentOrNull
-                    ?: return null
-                val expiry = element["expirySeconds"]?.jsonPrimitive?.longOrNull
-                    ?: element["ttlSeconds"]?.jsonPrimitive?.longOrNull
-                    ?: element["expiresInSeconds"]?.jsonPrimitive?.longOrNull
-                    ?: return null
-                token to expiry
-            }
-            else -> null
+        if (element !is JsonArray) return null
+        val encoded = (element.getOrNull(0) as? JsonPrimitive)?.contentOrNull ?: return null
+        val expiry = (element.getOrNull(1) as? JsonPrimitive)?.longOrNull ?: return null
+        val tokenLiteral = renderUint8ArrayLiteral(encoded) ?: return null
+        return tokenLiteral to expiry
+    }
+
+    /**
+     * The Create-response parser, ported from the recovered `o.xf5.h`
+     * (Wave K5-A). Positional array semantics, exactly as in `xf5.h`:
+     * the raw body is a JSON array; when it has more than one element and
+     * element 1 is a string, that string is descrambled by `xf5.e`
+     * (base64-variant decode via `xf5.c`, then every byte shifted by +97)
+     * and parsed as the challenge array; otherwise element 0 is the
+     * challenge array. From the challenge array:
+     *  - `[0]` string → `messageId`
+     *  - `[1]` array → its first string element →
+     *    `interpreterJavascript.privateDoNotAccessOrElseSafeScriptWrappedValue`
+     *  - `[2]` array → its first string element →
+     *    `interpreterJavascript.privateDoNotAccessOrElseTrustedResourceUrlWrappedValue`
+     *  - `[3]` string → `interpreterHash`
+     *  - `[4]` string → `program`
+     *  - `[5]` string → `globalName`
+     *  - `[7]` string → `clientExperimentsStateBlob`
+     *
+     * Returns the rebuilt challenge as a JSON object string (the shape
+     * `xf5.h` serialises), or null when the body does not carry the
+     * positional fields. NOT wired into [buildGenerator]: the Create
+     * response is handed to the page by the bridge host (see the class
+     * KDoc), and [createChallenge] keeps returning the raw body exactly
+     * as before — this parser is the faithful transform for a host that
+     * performs the `xf5.h` step natively.
+     */
+    internal fun parseCreateResponse(body: String): String? {
+        val outer = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonArray
+            ?: return null
+        val second = outer.getOrNull(1) as? JsonPrimitive
+        val inner: JsonArray = if (outer.size > 1 && second?.isString == true) {
+            val decoded = descrambleChallengeString(second.content) ?: return null
+            runCatching { json.parseToJsonElement(decoded) }.getOrNull() as? JsonArray
+                ?: return null
+        } else {
+            outer.getOrNull(0) as? JsonArray ?: return null
         }
+        fun stringAt(index: Int): String? =
+            (inner.getOrNull(index) as? JsonPrimitive)?.contentOrNull
+        fun firstStringInArrayAt(index: Int): String? {
+            val array = inner.getOrNull(index) as? JsonArray ?: return null
+            return array.firstOrNull { (it as? JsonPrimitive)?.isString == true }
+                ?.jsonPrimitive?.contentOrNull
+        }
+        val rebuilt = buildJsonObject {
+            put("messageId", stringAt(0) ?: return null)
+            put("interpreterJavascript", buildJsonObject {
+                put(
+                    "privateDoNotAccessOrElseSafeScriptWrappedValue",
+                    firstStringInArrayAt(1)?.let { JsonPrimitive(it) } ?: JsonNull
+                )
+                put(
+                    "privateDoNotAccessOrElseTrustedResourceUrlWrappedValue",
+                    firstStringInArrayAt(2)?.let { JsonPrimitive(it) } ?: JsonNull
+                )
+            })
+            put("interpreterHash", stringAt(3) ?: return null)
+            put("program", stringAt(4) ?: return null)
+            put("globalName", stringAt(5) ?: return null)
+            put("clientExperimentsStateBlob", stringAt(7) ?: return null)
+        }
+        return rebuilt.toString()
+    }
+
+    /** `xf5.c`: base64 decode after the `-`→`+`, `_`→`/`, `.`→`=` substitutions. */
+    private fun decodeBase64Variant(value: String): ByteArray? {
+        val standard = value.replace('-', '+').replace('_', '/').replace('.', '=')
+        return runCatching { Base64.getDecoder().decode(standard) }.getOrNull()
+    }
+
+    /** `xf5.d`/`xf5.f`: render decoded bytes as `new Uint8Array([n,n,...])` (unsigned values). */
+    private fun renderUint8ArrayLiteral(encoded: String): String? {
+        val bytes = decodeBase64Variant(encoded) ?: return null
+        return bytes.joinToString(",", prefix = "new Uint8Array([", postfix = "])") {
+            (it.toInt() and 0xFF).toString()
+        }
+    }
+
+    /** `xf5.e`: base64-variant decode, then every byte shifted by +97, read as UTF-8. */
+    private fun descrambleChallengeString(encoded: String): String? {
+        val bytes = decodeBase64Variant(encoded) ?: return null
+        val shifted = ByteArray(bytes.size) { i -> (bytes[i].toInt() + 97).toByte() }
+        return String(shifted, Charsets.UTF_8)
     }
 
     private suspend fun postJnn(url: String, body: String): String {

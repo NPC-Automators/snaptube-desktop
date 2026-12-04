@@ -77,6 +77,15 @@ class AndroidWebViewBridge(context: Context) : WebViewBridge {
     @Volatile
     private var requestInterceptor: (suspend (url: String) -> String?)? = null
 
+    /**
+     * K5-D: the most recent request-interceptor failure, recorded by
+     * `shouldInterceptRequest` instead of being swallowed (see the call
+     * site). Readable by hosts/tests to surface why a load failed.
+     */
+    @Volatile
+    var interceptorFailure: Throwable? = null
+        private set
+
     @Volatile
     private var consoleErrorHandler: ((String) -> Unit)? = null
 
@@ -273,7 +282,30 @@ class AndroidWebViewBridge(context: Context) : WebViewBridge {
                 // is a suspend function (BaseJsPatch fetches base.js over
                 // HTTP) — blocking this thread on it with runBlocking is
                 // the documented, safe option here.
-                val body = runCatching { runBlocking { handler(url) } }.getOrNull() ?: return null
+                //
+                // K5-D audit fix: an interceptor EXCEPTION must not be
+                // silently converted into "proceed untouched" (returning
+                // null), which previously let the page load the
+                // UNPATCHED base.js and fail later in misleading ways.
+                // The failure is now recorded in [interceptorFailure]
+                // and the request is failed with an HTTP 500 empty
+                // response, so the load errors out at the actual cause.
+                // A handler returning null (no rewrite for this URL) is
+                // NOT a failure and still proceeds untouched.
+                val body = try {
+                    runBlocking { handler(url) }
+                } catch (t: Throwable) {
+                    interceptorFailure = t
+                    return WebResourceResponse(
+                        "application/javascript",
+                        "UTF-8",
+                        500,
+                        "Interceptor failed: ${t.message}",
+                        emptyMap(),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                body ?: return null
                 return WebResourceResponse(
                     "application/javascript",
                     "UTF-8",

@@ -1,7 +1,10 @@
 package com.snaptube.desktop.engine
 
 import com.snaptube.desktop.data.SiteCatalog
+import com.snaptube.desktop.extractor.ExtractError
+import com.snaptube.desktop.extractor.ExtractionException
 import com.snaptube.desktop.extractor.ExtractorRegistry
+import com.snaptube.desktop.extractor.FacebookWebExtractor
 import com.snaptube.desktop.extractor.PageContext
 import com.snaptube.desktop.extractor.PlayerJsDecipherer
 import com.snaptube.desktop.extractor.PlayerJsManager
@@ -40,6 +43,9 @@ import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
+/** The original's JS-cache warm-up video id (§1.1: `preloadYouTubeJsCode`). */
+private const val PRELOAD_VIDEO_ID = "jNQXAC9IVRw"
+
 class YtDlpService(
     private val httpClient: HttpClient = HttpClient(CIO),
     private val extractorRegistry: ExtractorRegistry = ExtractorRegistry(
@@ -61,14 +67,42 @@ class YtDlpService(
                         }
                     )
                 )
-            )
+            ),
+            // Wave K5 (§3.2): Facebook is a background-WebView extractor in
+            // the original; registered with no provider on desktop, so it
+            // fails NOT_SUPPORTED and the caller falls back to yt-dlp.
+            FacebookWebExtractor()
         )
     ),
-    private val youTubeDataAdapter: YouTubeDataAdapterClient = YouTubeDataAdapterClient(httpClient)
+    private val youTubeDataAdapter: YouTubeDataAdapterClient = YouTubeDataAdapterClient(httpClient),
+    /**
+     * Wave K5 (§1.1/§3.2): the original's pre-extract availability gate.
+     * OPT-IN — null (the default) means no gate and no phone-home, as
+     * before; a host that supplies a checker gets the original's
+     * checkAndWait(10 s) gate before native extraction.
+     */
+    private val availabilityChecker: com.snaptube.desktop.platform.AvailabilityChecker? = null
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val feedCache = ConcurrentHashMap<String, List<MediaItem>>()
     private val musicShelfCache = ConcurrentHashMap<String, List<MusicShelf>>()
+
+    /**
+     * Wave K5 (§1.1): the original's JS-cache warm-up —
+     * `PluginProvider.init` schedules `preloadYouTubeJsCode()` 5 s after
+     * init, a dummy extraction of video id `jNQXAC9IVRw` that warms the
+     * YouTube player-JS / signature cache. Desktop divergence: there is
+     * no app-init scheduler in this service layer, so the warm-up is an
+     * explicit host call; failures are swallowed by design (it is a
+     * cache warm-up, not a user request).
+     */
+    suspend fun preloadYouTubeJsCache() {
+        runCatching {
+            extractorRegistry.extract(
+                PageContext(url = "https://www.youtube.com/watch?v=$PRELOAD_VIDEO_ID")
+            )
+        }
+    }
 
     suspend fun fetchSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
@@ -181,6 +215,23 @@ class YtDlpService(
 
     suspend fun extractInfo(url: String, cookiesPath: String = ""): Result<ExtractedMediaInfo> =
         withContext(Dispatchers.IO) {
+            // Wave K5 (§1.1): the original's pre-extract availability gate —
+            // when a host has opted in with a checker, checkAndWait(10 s)
+            // runs before extraction (the "player" source skips it in the
+            // original; this service's source is never "player"). An
+            // unavailable verdict fails the request with the original's
+            // message shape instead of silently falling back.
+            val gate = availabilityChecker
+            if (gate != null && !gate.checkAndWait()) {
+                return@withContext Result.failure(
+                    ExtractionException(
+                        ExtractError.NOT_SUPPORTED,
+                        ExtractionException.ERR_NETWORK,
+                        "Code:" + gate.lastHttpStatusCode +
+                            " This website is not available in your country or region."
+                    )
+                )
+            }
             // Native extraction first for YouTube single-video URLs; any native failure
             // falls through to the yt-dlp implementation below, unchanged.
             if (isNativeYouTubeVideoUrl(url)) {

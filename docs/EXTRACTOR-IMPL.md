@@ -74,7 +74,7 @@ port comes only after the main repo is complete. Verification is CI-only
 
 | Area | Status |
 |---|---|
-| Signature (`sig`) / `nsig` deciphering | **IMPLEMENTED (standalone path) — Wave K2 Part A.** `PlayerJsDecipherer` deciphers cipher formats and rewrites `n`; not yet wired into the extractor by default (Part C passes a real decipherer). Known gaps: URL_HELPER sigs refused (WebView-only in the original too), n-function name resolution (`o.l9d`) unrecovered — see the K2-A section below. |
+| Signature (`sig`) / `nsig` deciphering | **IMPLEMENTED (standalone path) — Wave K2 Part A; `o.l9d` nsig resolution ported in Wave K5** (the K2-era "unrecovered" note was corrected by the 2026-12-02 audit). `PlayerJsDecipherer` deciphers cipher formats and rewrites `n`; not yet wired into the extractor by default (Part C passes a real decipherer). Remaining gap: URL_HELPER sigs refused (WebView-only in the original too). |
 | PO token | **Wave K3 — seams + desktop-possible logic implemented; no working mint on desktop.** The full provider logic (caches, breaker, timeouts), the BotGuard Create/GenerateIT HTTP steps and the BaseJsPatch base.js patch are implemented behind the `WebViewBridge` host seam; desktop ships no WebView host, so minting fails `webview_unsupported` exactly like the original on an unsupported device. See the Wave K3 section. |
 | SABR | **Inventory only — later wave.** The recovered Square Wire surface (59 messages) is catalogued; no SABR streaming is implemented. |
 | `mtdownload` / HLS native download path | **Wave K2.** |
@@ -185,8 +185,14 @@ port comes only after the main repo is complete. Verification is CI-only
   runs inside Google's Android stack, not in app code we can reproduce.
 - **BotGuard VM program** — server-issued; the program is delivered by
   Google's servers per-session and is not present in the app to port.
-- **Onesie transport** — the `o.vu7` endpoint/mechanism was not recovered;
-  there is nothing faithful to implement against.
+- **Onesie transport** — **CORRECTED BY AUDIT (2026-12-04).** The
+  K1–K4 text here claimed the `o.vu7` endpoint/mechanism "was not
+  recovered" and Onesie was therefore desktop-infeasible. That premise
+  was false: §8.3 of the RE report had already recovered
+  su7/tu7/vu7/urb, and the independent audit re-verified them verbatim.
+  **Wave K5 implemented the transport** (`extractor/onesie/`); the one
+  genuine gap is the redacted player API key, which is a constructor
+  parameter there (never invented). See the Wave K5 section below.
 - **`x-goog-api-key` value** — unrecoverable from the build; the header slot
   is known, the value is not, and inventing one would be fabrication.
 
@@ -267,16 +273,15 @@ version.
   JS". Desktop has no WebView, so only the standalone path (the original's
   own fallback) is ported, and URL_HELPER players fail with ERR_DECIPHER
   and degrade to yt-dlp.
-- **`o.l9d` (n-function name resolution) is UNRECOVERED.** The original
-  resolves the n-function name via the obfuscated `l9d.a(js, sigFuncName)`,
-  which was not in the decompiled filter set; neither
-  `FunctionExtractor.java` nor `deobfuscation/a.java` evidences a
-  pattern-based alternative. `PatternNFunctionNameResolver` therefore
-  returns null — no heuristic is invented and none is claimed as parity —
-  and `decipherNParam` fails loudly (ERR_DECIPHER via the decipherer) until
-  RE recovers `l9d` or a resolver is injected. The resolver is a seam
-  (`NFunctionNameResolver`) precisely so a recovered implementation drops
-  in without pipeline changes.
+- **`o.l9d` (n-function name resolution) — CORRECTED BY AUDIT
+  (2026-12-04).** The K2-era text here claimed `l9d` was "UNRECOVERED"
+  and shipped a null-returning `PatternNFunctionNameResolver`. The
+  independent audit (2026-12-02) recovered `o/l9d.java` with one filter
+  widening (snaptube-re-ci run 46904763920): it is plain readable Java —
+  a legacy-marker gate plus 8 explicit regex patterns. **Wave K5 ported
+  it faithfully**, replacing the null stub, so nsig resolution now
+  works. The "unrecovered" premise was a filter-set omission, not a
+  fact; see the Wave K5 section below.
 - **Other obfuscated helpers not in the filter set** were reconstructed
   only where call sites pin their behaviour: `o.g49`'s int-constructor
   pattern entries (group N = function name, single INPUT arg), `o.yf5.a`
@@ -763,9 +768,121 @@ docs/K4E-NOTES.md.
   "original" = AudioTrack.TYPE_ORIGINAL). Wired at all three
   extract() success paths; re-extracts go through the normal client
   sweep gates. TODO removed.
-- Still documented-unfaithful (K4E-NOTES.md): the g3d.p XTags-proto
-  fallback for track type (URL path ported, proto path not), g3d.a/c
-  audio-list reordering (no desktop carrier list), z()'s un4.t()
-  host gate, cipher-format truncation inputs.
+- Still documented-unfaithful (K4E-NOTES.md): ~~the g3d.p XTags-proto
+  fallback for track type~~ **(ported in Wave K5 — see below)**,
+  g3d.a/c audio-list reordering (no desktop carrier list), z()'s
+  un4.t() host gate, cipher-format truncation inputs.
 Tests: OriginalTrackAndPairingTests, 16 fixture/fake tests.
 LIVE-UNPROVEN boundary unchanged.
+
+## Wave K5 — closure of the independent audit's findings (2026-12-04)
+
+Ordered by the user after the independent audit returned NOT-COMPLETE
+(2026-12-02). The audit's own RE re-verification (snaptube-re-ci runs
+46904653884–46906611417) is the evidence base for the corrections; the
+two false premises it exposed are corrected in place above (Onesie
+"infeasible", `o.l9d` "unrecovered") and in EXTRACTOR-RE §8.3/§8.4
+(`wa0.a` is Base64, not hex).
+
+- **§1.2 plugin system (was BLOCKER)** — `platform/PluginSystem.kt`:
+  the original's `PluginId` registry (6 plugins with required-minimum
+  versions: video_search_engine 1.4.72, site_extractor 2.24.504,
+  ffmpeg 6.0.5, youtube-data-adapter 1.1.101, ad_infomobi 1.0.103,
+  ad_ifc 1.0.0, with hot-swap/backup flags), `PluginInfoCache`
+  min-version gate + cache admission, update manager (retry cap 3,
+  status machine, FAILED terminal until reset), and hot-swap runtime
+  (atomic active-version replacement, replaced handle closed). The
+  existing pinned-certificate JAR loader remains the desktop loading
+  mechanism — a deliberate hardening divergence (the original's load
+  path verifies nothing; audit-confirmed). Inferred-and-flagged in
+  code: the numeric-segment version comparator (the original's
+  comparator class was outside the decompiled set), the phase names of
+  the update status machine, and in-memory-only info cache (the
+  original persists to SharedPreferences under `PLUGIN_INFO_<name>`;
+  the storage key is modelled, persistence is a host concern).
+- **Onesie transport (was BLOCKER)** — `extractor/onesie/`:
+  `Su7Crypto` (32-byte key split AES-128/HMAC, AES/CTR/NoPadding,
+  fresh IV, encrypt-then-MAC over ciphertext‖IV, full HmacSHA256 tag,
+  original exception messages), `Wa0ClientKeyCodec` (Base64 — the
+  audit correction), `OnesieEndpointResolver` (tu7: exact redirector
+  URL, tv_config onesieHotConfig, TTL default 300 s, 60 s safety
+  margin), `UrbUmpReader` (urb's little-endian 5-byte varint branch
+  kept divergent from sqb, as decompiled), `OnesieOrchestrator` (vu7:
+  both wrapping modes, bridge POST shapes, response unwrap incl.
+  gzip + status checks). The player API key is a constructor
+  parameter (redacted in the source; never invented). Not wired into
+  the YouTube client sweep — a host must supply key + bridge
+  transport; the sweep records that honestly.
+- **nsig + BotGuard parsers** — `o.l9d` ported (legacy-marker gate +
+  8 patterns, character-verified against the recovered source),
+  replacing the null resolver. `o.xf5.i` GenerateIT parser corrected:
+  JSON array only, element 0 base64-variant-decoded and re-rendered as
+  `new Uint8Array([...])`, element 1 = expiry; the previously invented
+  `{"integrityToken": …}` object acceptance is removed. `o.xf5.h`
+  Create parser added with positional-field semantics (not wired into
+  the raw-body Create contract — documented in code).
+- **GVS exception semantics** — the `runCatching{}.getOrNull()`
+  swallow in `YouTubeExtractor` is gone: a `PoTokenException` fails
+  that client attempt (surfaced as ERR_POTOKEN_EXTRACT_FAIL, the
+  faithful equivalent of the original's ExtractException(24)); only a
+  null return yields token-less success. GVS POT is also no longer
+  appended for live/post-live-DVR streams (the original's exclusion),
+  detected from the player response with the parser's own rule.
+- **Corrected constants (audit RE-verified)** — client hosts
+  YOUTUBEWEB_HTML_MOBILE + YOUTUBEAPI = `www.youtube.com`; codec
+  recommendBitrate 144P family = 200 (8 entries), 240P family = 300
+  (8 entries), HLS_720P_60FPS itag/tag = 300/"300"; breaker persisted
+  load guard = last ladder element 6 h (was the 515-min sum); HLS
+  explicit IV = the attribute string's raw UTF-8 bytes (was hex
+  decode).
+- **§3.2 host orchestration** — `AvailabilityChecker.checkAndWait`
+  added and wired as an OPT-IN gate in `YtDlpService.extractInfo`
+  (original message shape on unavailable; no checker = no gate, no
+  phone-home); JS-cache warm-up exposed as
+  `YtDlpService.preloadYouTubeJsCache()` (the original schedules it
+  5 s after init; no service-layer scheduler exists on desktop);
+  `WebExtractFailureStore` (8-entry, one-shot drain) and
+  `MovieVideoConfig` ported; `FacebookWebExtractor` registered
+  (background-WebView seam — NOT_SUPPORTED without a host provider,
+  falling back to yt-dlp exactly as a host without the capability
+  behaves); page-scrape pseudo-clients + YOUTUBEAPI implemented as
+  `PageScrapeClients`/`YouTubeApiClient` components and routed in the
+  sweep when a host supplies them (default: recorded unavailable).
+  The anti-piracy branch (§1.1) is NOT ported: it detects pirate
+  copies of the original APK itself and has no desktop analogue
+  (waiver candidate, flagged for the user).
+- **§4.3 DashMpdException** — errno table 0–8 ported verbatim
+  (`engine/DashMpdException.kt`); no DASH downloader exists in the
+  recovered sources, so none was invented.
+- **DataAdapter remainder (§3.1)** — remaining scraped settings
+  fields, client-settings types + headers, web-API fallback selector,
+  5-engine enumeration, PREF/cookie sanitiser, ForceRestrict
+  interceptor, 20 MiB bounded cache.
+- **g3d.p XTags fallback** — ported (URL-safe Base64 XTags decode;
+  the item field shape reuses the KeyValuePair codec and is marked
+  structural in code — the XTags message's field numbers were not in
+  the recovered inventory).
+- **Assorted minors** — ExtractionException message now carries the
+  original's `"[<code>] <msg>"` format; `PageContext.sabrEnabled`
+  dead field removed (SABR enablement lives in the extractor's host
+  flags); UmpRequestHelper's empty catch now reports through a
+  `swallowedErrorLog` seam; Android `shouldInterceptRequest` failures
+  surface as HTTP 500 + a recorded `interceptorFailure` instead of
+  silently proceeding with the unpatched page; ClientAbrState KDoc
+  corrected to 46 fields; VideoInfo title rule (NFKC + 50-char
+  truncation, §1.1) applied in the streaming parser (no feature-flag
+  carrier exists on desktop, so truncation is unconditional — noted
+  in code). The `expriation` wire key (§1.1) is not reproduced: the
+  desktop ExtractResult equivalent is the typed
+  `ExtractedMediaInfo` model with no JSON envelope (waiver candidate).
+- **Test hardening** — inventory-derived byte fixtures for all 59
+  Wire messages (50 new; derivation arithmetic in comments, produced
+  with an independent encoder, not the codecs); MtDownloader
+  full + resume execution tests and HlsDownloader execution tests
+  (MockEngine, incl. an AES-128 segment with sequence IV); Rhino
+  end-to-end decipher tests (5 of 7 locator patterns execute
+  end-to-end; pattern 1 is located but refused standalone by design,
+  pattern 5 is shadowed by pattern 3 — both documented in the test
+  file); breaker tests asserting literal durations incl. the
+  corrected 6 h load-guard boundary. The pre-K5 GenerateIT test was
+  updated to the corrected xf5.i semantics.

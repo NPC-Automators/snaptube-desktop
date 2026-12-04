@@ -31,8 +31,12 @@ data class PageContext(
     val musicMode: Boolean = false,
     val extractPosition: String = "",
     val localDecipherAvailable: Boolean = true,
-    val jsManagerSucceededOnce: Boolean = false,
-    val sabrEnabled: Boolean = false
+    val jsManagerSucceededOnce: Boolean = false
+    // K5-A: the former `sabrEnabled` field was dead — declared here but
+    // never read anywhere (SABR enablement is carried by YouTubeExtractor's
+    // sabrForceFlag/sabrHostSupport constructor parameters, mirroring the
+    // original's host statics). It has been removed rather than wired to a
+    // synthetic read site; no caller constructed PageContext with it.
 )
 
 /** Original: `models/ExtractError` (§1.1), names verbatim. */
@@ -56,7 +60,7 @@ class ExtractionException(
     val code: Int,
     message: String,
     cause: Throwable? = null
-) : Exception(message, cause) {
+) : Exception("[$code] $message", cause) {
 
     companion object {
         // Error codes from EXTRACTOR-RE.md §1.1 (common/ExtractException).

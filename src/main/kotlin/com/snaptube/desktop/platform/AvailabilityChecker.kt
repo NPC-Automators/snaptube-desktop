@@ -101,6 +101,30 @@ class AvailabilityChecker(
         return verdict
     }
 
+    /**
+     * Wave K5 — the original's pre-extract gate
+     * (`AvailabilityChecker.checkAndWait(10_000 ms)`, EXTRACTOR-RE.md
+     * §1.1): drive checks until a verdict exists or [timeoutMillis]
+     * elapses, then return the (fail-open) availability. The original
+     * blocks the extracting thread; this port suspends. Between attempts
+     * it waits the original's backoff delay (see [backoffDelaySeconds]).
+     * A verdict reached at any point is cached by [checkOnce] as usual.
+     */
+    suspend fun checkAndWait(timeoutMillis: Long = DEFAULT_CHECK_AND_WAIT_MILLIS): Boolean {
+        if (result != null) return isAvailable()
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        var attempt = 1
+        while (true) {
+            checkOnce()
+            if (result != null) return isAvailable()
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0) return isAvailable()
+            val waitSeconds = backoffDelaySeconds(attempt).toLong()
+            attempt++
+            kotlinx.coroutines.delay(minOf(waitSeconds * 1000, remaining))
+        }
+    }
+
     /** Clear the cached verdict (desktop convenience; the original has no reset). */
     fun clearCachedResult() {
         result = null
@@ -110,6 +134,9 @@ class AvailabilityChecker(
         const val AVAILABILITY_BASE_URL = "https://misc.api.thejeu.com/availability"
         const val MAX_DELAY_IN_SECONDS = 512
         const val HTTP_TEAPOT = 418
+
+        /** The original's pre-extract gate timeout (§1.1): 10 s. */
+        const val DEFAULT_CHECK_AND_WAIT_MILLIS = 10_000L
 
         /**
          * Pure backoff (the original's `scheduleNextCheck`): the delay

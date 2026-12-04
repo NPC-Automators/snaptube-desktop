@@ -28,6 +28,27 @@ class YouTubeStreamingParser {
 
     companion object {
         private val VIDEO_ID_REGEX = Regex("""[?&]v=([A-Za-z0-9_-]{11})|youtu\.be/([A-Za-z0-9_-]{11})|/(?:shorts|live|embed|reel)/([A-Za-z0-9_-]{11})""")
+
+        /** `VideoInfo.MAX_TITLE_LENGTH` (§1.1). */
+        const val MAX_TITLE_LENGTH = 50
+
+        /**
+         * The `VideoInfo` title rule (§1.1): the stored title is
+         * NFKC-normalized, and `getTitle()` truncates it to
+         * [MAX_TITLE_LENGTH] unless a feature flag is on. This codebase
+         * has no such feature-flag concept (checked K5-D), so the
+         * truncation is applied unconditionally here, at the point the
+         * parser sets the info title — the flag's absence is noted in
+         * docs/K5-notes if the coordinator adds one later.
+         */
+        fun normalizeVideoTitle(raw: String): String {
+            val normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC)
+            return if (normalized.length > MAX_TITLE_LENGTH) {
+                normalized.substring(0, MAX_TITLE_LENGTH)
+            } else {
+                normalized
+            }
+        }
     }
 
     /**
@@ -70,7 +91,9 @@ class YouTubeStreamingParser {
             )
         }
 
-        val title = videoDetails?.pstr("title") ?: ""
+        // §1.1 title rule: NFKC-normalize + truncate to 50 (see
+        // normalizeVideoTitle; no feature flag exists in this codebase).
+        val title = normalizeVideoTitle(videoDetails?.pstr("title") ?: "")
         val author = videoDetails?.pstr("author") ?: ""
         val isLive = videoDetails?.pbool("isLive") == true ||
             videoDetails?.pbool("isLiveContent") == true ||
@@ -365,19 +388,15 @@ class YouTubeStreamingParser {
             // wj6 q/r/t (Wave K4e, §8.2): q = the flattened map carries
             // an "audioTrack" entry at all; r = fillAudioTrackInfo's
             // audioIsDefault out of that JSON; t = g3d.d(g3d.i(n, c)),
-            // set only when an audioTrack entry exists. Desktop
-            // mapping: g3d.i's URL half (m9d.J over the format's base
-            // URL - wj6.c, which the desktop keeps in baseUrl for both
-            // the direct and cipher branches) is ported; its fallback
-            // half (Base64-decoding the xtags field as an XTags proto,
-            // g3d.p) is NOT - the desktop has no XTags proto carrier,
-            // so t is URL-derived only (docs/K4E-NOTES.md).
+            // set only when an audioTrack entry exists. K5-D: g3d.i is
+            // now fully ported in AudioTrackLogic — the URL half
+            // (m9d.J over the format's base URL, wj6.c, kept in baseUrl
+            // for both branches) with the g3d.p XTags-proto fallback
+            // over wj6.n (map "xtags").
             audioTrackMember = map.containsKey("audioTrack"),
             audioIsDefault = map["audioIsDefault"] == "true",
             audioIsOriginal = map.containsKey("audioTrack") &&
-                AudioTrackLogic.isOriginalTrackType(
-                    AudioTrackLogic.trackTypeFromUrl(baseUrl)?.first
-                )
+                AudioTrackLogic.isOriginalWithFallback(map["xtags"], baseUrl)
         )
     }
 

@@ -1,7 +1,10 @@
 package com.snaptube.desktop.extractor
 
+import com.snaptube.desktop.extractor.sabr.wire.KeyValuePair
+import com.snaptube.desktop.extractor.sabr.wire.WireReader
 import com.snaptube.desktop.model.FormatOption
 import java.net.URLDecoder
+import java.util.Base64
 
 /**
  * Wave K4e - ports of the audio-track / format utilities of `o.g3d`,
@@ -10,10 +13,19 @@ import java.net.URLDecoder
  *
  * Only the members the SABR strategy, the paired-audio selection and
  * the _original_track graft need are ported. NOT ported (documented in
- * docs/K4E-NOTES.md): `g3d.p` / `g3d.b` (Base64 XTags-proto decoding -
- * the desktop has no XTags proto carrier), `g3d.a` / `g3d.c` (the
+ * docs/K4E-NOTES.md): `g3d.b`, `g3d.a` / `g3d.c` (the
  * audio-track list reordering - the desktop has no `uj6.j` carrier
- * list to reorder), `g3d.h` and `g3d.k` (no desktop consumer).
+ * list to reorder), `g3d.h`.
+ *
+ * K5-D: `g3d.p` / `g3d.i` / `g3d.k` / `g3d.e` ARE now ported (see
+ * [xtagsProtoValue] and the fallback compositions below). Note: no
+ * dedicated XTags wire codec exists in `extractor/sabr/wire` (checked
+ * K5-D) — the XTags message (`com.youtube.proto.XTags`) is a repeated
+ * item list whose `Item` carries two strings, so decoding reuses the
+ * existing [KeyValuePair] codec (field 1 = key/name, field 2 = value,
+ * misc/common.proto shape) for each item. That field shape is
+ * structural: §8.2 names the message and the item lookup, not its
+ * field numbers.
  */
 object AudioTrackLogic {
 
@@ -72,6 +84,50 @@ object AudioTrackLogic {
 
     /** Port of `g3d.j(url)`: the track TYPE from a format URL. */
     fun trackTypeOf(url: String?): String? = trackTypeFromUrl(url)?.first
+
+    /**
+     * Port of `g3d.p(xtagsB64, name)` (§8.2): Base64-decode (flags 8 =
+     * URL_SAFE; `java.util.Base64`'s URL decoder, padding-tolerant) the
+     * xtags string as the Square Wire XTags proto and return the named
+     * item's value. Null on ANY failure (bad base64, malformed wire,
+     * absent name, empty input).
+     */
+    fun xtagsProtoValue(xtagsB64: String?, name: String): String? {
+        if (xtagsB64.isNullOrEmpty() || name.isEmpty()) return null
+        return runCatching {
+            val padded = xtagsB64 + "=".repeat((4 - xtagsB64.length % 4) % 4)
+            val bytes = Base64.getUrlDecoder().decode(padded)
+            val reader = WireReader(bytes)
+            var found: String? = null
+            while (!reader.exhausted) {
+                val start = reader.pos
+                val rawTag = reader.readTag()
+                if (rawTag == -1) break
+                val wireType = rawTag and 7
+                if (wireType == 2) {
+                    val item = KeyValuePair.decode(reader.readBytes())
+                    if (item.key == name) found = item.value
+                } else {
+                    reader.skip(wireType)
+                }
+                check(reader.pos > start) { "wire reader made no progress" }
+            }
+            found
+        }.getOrNull()
+    }
+
+    /** Port of `g3d.i(xtags, url)` (§8.2): `j(url) ?: p(xtags, "acont")`. */
+    fun trackTypeWithFallback(xtagsB64: String?, url: String?): String? =
+        trackTypeOf(url) ?: xtagsProtoValue(xtagsB64, "acont")
+
+    /** Port of `g3d.k(xtags, url)` (§8.2): the URL's lang (non-empty) ?: `p(xtags, "lang")`. */
+    fun trackLanguageWithFallback(xtagsB64: String?, url: String?): String? =
+        trackTypeFromUrl(url)?.second?.takeIf { it.isNotEmpty() }
+            ?: xtagsProtoValue(xtagsB64, "lang")
+
+    /** Port of `g3d.e(xtags, url)` (§8.2): `d(i(xtags, url))`. */
+    fun isOriginalWithFallback(xtagsB64: String?, url: String?): Boolean =
+        isOriginalTrackType(trackTypeWithFallback(xtagsB64, url))
 
     /** Port of `g3d.d(s)`: is [type] the original track type? */
     fun isOriginalTrackType(type: String?): Boolean = type == TYPE_ORIGINAL

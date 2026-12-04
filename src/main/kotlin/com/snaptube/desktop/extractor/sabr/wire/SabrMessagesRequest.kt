@@ -127,7 +127,7 @@ data class VideoPlaybackAbrRequest(
     }
 }
 
-/** video_streaming/client_abr_state.proto - largest request leaf (47 fields). Only SINT32 in the whole schema: last_manual_direction (tag 14). Nested enum EnabledTrackTypes lives in SabrEnums.kt. */
+/** video_streaming/client_abr_state.proto - largest request leaf (46 fields). Only SINT32 in the whole schema: last_manual_direction (tag 14). Nested enum EnabledTrackTypes lives in SabrEnums.kt. */
 data class ClientAbrState(
     val time_since_last_manual_format_selection_ms: Long? = null,
     val last_manual_direction: Int? = null,

@@ -35,12 +35,13 @@ import java.util.concurrent.ConcurrentHashMap
  *    original's own fallback) is ported. URL_HELPER signatures, which the
  *    original's standalone path itself refuses, are refused here too.
  *  - The obfuscated helpers `o.g49` (pattern-table semantics), `o.yf5`
- *    (brace-matched function remainder), `o.ne8` (script preamble / n-script
- *    assembly) and `o.l9d` (n-value extraction + n-function name resolution)
- *    were NOT in the decompiled filter set. Their behaviour is reconstructed
- *    only where call sites pin it down; where they do not (notably `l9d.a`,
- *    the n-function NAME resolution), this port says so and fails loudly
- *    instead of inventing a heuristic.
+ *    (brace-matched function remainder) and `o.ne8` (script preamble /
+ *    n-script assembly) were NOT in the decompiled filter set. Their
+ *    behaviour is reconstructed only where call sites pin it down.
+ *  - `o.l9d` WAS recovered later (audit run 46904763920 artifacts,
+ *    `o/l9d.java`): [PatternNFunctionNameResolver] is a faithful port of
+ *    `l9d.b` + the `l9d.d` legacy-marker gate + the `l9d.d` pattern table
+ *    (Wave K5-A).
  */
 
 /** Desktop counterpart of the original's `ParsingException` for player-JS failures. */
@@ -361,7 +362,7 @@ object NFunctionExtractor {
 }
 
 // ---------------------------------------------------------------------------
-// n-function name resolution (o.l9d — UNRECOVERED)
+// n-function name resolution (o.l9d — recovered, Wave K5-A)
 // ---------------------------------------------------------------------------
 
 /** Resolves the throttling (n) function name from base.js + the sig function name. */
@@ -370,17 +371,99 @@ fun interface NFunctionNameResolver {
 }
 
 /**
- * Default resolver. The original resolves the name via the obfuscated
- * `o.l9d.a(js, sigFuncName)` (used by `deobfuscation/a.java`), whose body was
- * NOT in the decompiled filter set, and neither `FunctionExtractor.java` nor
- * `deobfuscation/a.java` evidences any pattern-based alternative. This
- * implementation therefore returns null — no heuristic is invented and none
- * is claimed as parity. Callers treat null as a hard decipher failure
- * (ERR_DECIPHER), so n-carrying formats degrade to the yt-dlp fallback until
- * `l9d` is recovered. Part C may inject a resolver if RE recovers one.
+ * Faithful port of the recovered `o.l9d` n-function NAME resolution
+ * (`l9d.b`, gated by `l9d.d`), from the audit artifacts of run 46904763920
+ * (`jadx-extractor-sources/filtered/classes4/o/l9d.java`, read verbatim —
+ * the pattern strings below are transcribed character-for-character from
+ * that file, Java string escapes decoded).
+ *
+ * Semantics, mirroring `l9d.b`:
+ *  1. Legacy-marker gate (`l9d.d` over the `l9d.c` marker list): if none of
+ *     the markers occurs in the player code, resolution is skipped with the
+ *     source's exact failure, `"skip legacy n function patterns: legacy
+ *     markers absent in player code"` (a `ParsingException` there, a
+ *     [PlayerJsException] here).
+ *  2. The 8 patterns of `l9d.d` are tried in table order via the
+ *     `RegexParser.e` rule (first pattern whose `find()` succeeds wins).
+ *     Group 1 is the candidate name; when the winning pattern has exactly
+ *     one group it is returned directly.
+ *  3. Otherwise group 2 is an index into a name array: the source resolves
+ *     `var <group1>\s*=\s*\[(.+?)][;,]`, splits the captured list on `,`
+ *     and returns element `group2` (verbatim regex from `l9d.b`; note the
+ *     source's own character class `[;,]` after the closing bracket).
+ *  4. Any failure in steps 2–3 is wrapped in the source's exact message,
+ *     `"Could not find deobfuscation function with any of the known
+ *     patterns in the base JavaScript player code"`. (In the source, a
+ *     missing optional group 2 or a bad index escapes `l9d.b` as an
+ *     unchecked exception and surfaces as a generic decipher failure in
+ *     the caller; here it is normalised into the same wrapped failure.)
+ *
+ * The [sigFuncName] parameter of the seam is unused: `l9d.b` takes only
+ * the player code. `l9d`'s other entry points are not part of this seam —
+ * `l9d.c` (n-value extraction from a URL) is already covered by
+ * [PlayerJsDecipherer]'s raw-query-param handling, and `l9d.a/e/f` build
+ * the n-function *script*, whose role here is played by
+ * [NFunctionExtractor] once this resolver supplies the name.
  */
 object PatternNFunctionNameResolver : NFunctionNameResolver {
-    override fun resolve(js: String, sigFuncName: String): String? = null
+
+    // l9d.c: the legacy markers, verbatim.
+    private val LEGACY_MARKERS = listOf(
+        "\"nn\"[",
+        "=\"n\"[",
+        "String.fromCharCode(110)",
+        ".get(\"n\"))&&("
+    )
+
+    // l9d.d: the 8 n-function name patterns, in table order, verbatim.
+    private val NAME_PATTERNS = listOf(
+        Regex("""null\)(?:&&)?\(?[a-zA-Z]=([_a-zA-Z0-9$]+)\[(\d+)]\([a-zA-Z0-9]\)"""),
+        Regex("""(?x)&&\(b="n+"\[[a-zA-Z0-9.+$]+\],c=a\.get\(b\)\)&&\(c=([a-zA-Z0-9$]+)(?:\[(\d+)\])?\([a-zA-Z0-9]\)"""),
+        Regex("""[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+\),[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+]\|\|null\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]\("""),
+        Regex("""[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+\),[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+]\|\|null\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]"""),
+        Regex("""[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+\)\).+\|\|([a-zA-Z0-9$_]+)\(""\)"""),
+        Regex("""[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+\)\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]"""),
+        Regex("""\([a-zA-Z0-9$_]=String\.fromCharCode\(110\),[a-zA-Z0-9$_]=[a-zA-Z0-9$_]\.get\([a-zA-Z0-9$_]\)\)&&\([a-zA-Z0-9$_]=([a-zA-Z0-9$_]+)(?:\[(\d+)])?\([a-zA-Z0-9$_]\)"""),
+        Regex("""\.get\("n"\)\)&&\([a-zA-Z0-9$_]=([a-zA-Z0-9$_]+)(?:\[(\d+)])?\([a-zA-Z0-9$_]\)""")
+    )
+
+    /** l9d.d: true iff any legacy marker occurs in [js]. */
+    fun hasLegacyMarker(js: String): Boolean =
+        js.isNotEmpty() && LEGACY_MARKERS.any { js.contains(it) }
+
+    override fun resolve(js: String, sigFuncName: String): String? {
+        // Step 1 — l9d.d legacy-marker gate (l9d.b's entry check).
+        if (!hasLegacyMarker(js)) {
+            throw PlayerJsException("skip legacy n function patterns: legacy markers absent in player code")
+        }
+        try {
+            // Step 2 — RegexParser.e over l9d.d: first matching pattern wins.
+            val match = NAME_PATTERNS.firstNotNullOfOrNull { it.find(js) }
+                ?: throw PlayerJsException("no l9d pattern matched")
+            val candidate = match.groupValues[1]
+            if (match.groupCount == 1) return candidate
+            // Step 3 — group 2 indexes the `var <candidate> = [...]` name array.
+            val index = match.groups[2]?.value?.toIntOrNull()
+                ?: throw PlayerJsException("l9d pattern matched without an array index")
+            val arrayPattern = Regex("""var """ + Regex.escape(candidate) + """\s*=\s*\[(.+?)][;,]""")
+            val arrayMatch = arrayPattern.find(js)
+                ?: throw PlayerJsException("Failed to find pattern \"${arrayPattern.pattern}\"")
+            return arrayMatch.groupValues[1].split(",")[index]
+        } catch (e: PlayerJsException) {
+            // Step 4 — l9d.b's wrap of any pattern-stage failure.
+            throw PlayerJsException(
+                "Could not find deobfuscation function with any of the known patterns " +
+                    "in the base JavaScript player code",
+                e
+            )
+        } catch (e: IndexOutOfBoundsException) {
+            throw PlayerJsException(
+                "Could not find deobfuscation function with any of the known patterns " +
+                    "in the base JavaScript player code",
+                e
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -620,7 +703,7 @@ class PlayerJsManager(
             val nName = nFunctionNameResolver.resolve(js, sigName)
                 ?: throw PlayerJsException(
                     "Could not get throttling parameter deobfuscation JavaScript function: " +
-                        "n function name resolution (o.l9d) is unrecovered"
+                        "n function name resolution (o.l9d) returned no name"
                 )
             NFunctionExtractor.extractFunction(js, nName).also {
                 state.nScript = it

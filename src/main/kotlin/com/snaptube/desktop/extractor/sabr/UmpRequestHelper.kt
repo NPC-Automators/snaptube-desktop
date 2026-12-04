@@ -85,6 +85,13 @@ class UmpRequestHelper(
 
     var listener: UmpRequestListener? = null
 
+    /**
+     * Log seam for failures the original only logs (K5-D): currently
+     * the Q() pre-emptive-refresh failure in onNonEmptyProtect. Null
+     * (the default) preserves the previous no-logger behaviour.
+     */
+    var swallowedErrorLog: ((String) -> Unit)? = null
+
     private var currentBaseUrl: String = baseUrl // helper.i - redirect target replaces it (xrb.a.b)
     private var currentPoToken: String = initialPoToken // helper.j
 
@@ -306,7 +313,12 @@ class UmpRequestHelper(
         try {
             refreshToken(protectCode, round, "non-empty-response")
         } catch (e: Exception) {
-            // logged in the original; swallowed here by design
+            // K5-D: the original LOGS this failure (it is not a silent
+            // swallow). This file has no logger, so the failure is
+            // surfaced through the [swallowedErrorLog] seam (settable
+            // by the host/tests) instead of being dropped; the control
+            // flow is unchanged — Q() never throws.
+            swallowedErrorLog?.invoke("onNonEmptyProtect refresh failed (round=$round): $e")
         }
     }
 
