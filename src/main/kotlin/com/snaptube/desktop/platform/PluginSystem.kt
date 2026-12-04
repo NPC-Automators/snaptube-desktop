@@ -126,8 +126,6 @@ data class PluginVersion(val rawSegments: List<String>) : Comparable<PluginVersi
         require(rawSegments.none { it.isEmpty() }) { "version segments must be non-empty: $rawSegments" }
     }
 
-    constructor(segments: List<Int>) : this(segments.map { it.toString() })
-
     /** Numeric view of the segments (non-numeric segments read as 0; display/debug use only). */
     val segments: List<Int> get() = rawSegments.map { it.toIntOrNull() ?: 0 }
 
