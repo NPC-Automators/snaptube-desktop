@@ -63,17 +63,81 @@ class K5HostOrchestrationTests {
 
     @Test
     fun movieVideoConfigParsesAndClassifies() {
+        // K6-5 correction of the K5 test, which enshrined the wrong
+        // predicate: it asserted isMovie at duration == threshold
+        // (the original `a.a` is a STRICT `>`), had no 600 s default
+        // when unloaded, and matched keywords against a generic
+        // haystack instead of the title under the isYoutube +
+        // format-is-video gates of `a.c`.
         MovieVideoConfig.clear()
         assertNull(MovieVideoConfig.data())
-        assertFalse(MovieVideoConfig.isMovie(9999, "anything"))
+        // No config loaded: duration gate uses the 600 s default
+        // (strict >), but the keyword gate has no keywords -> no movie.
+        assertTrue(MovieVideoConfig.isLongDuration(601))
+        assertFalse(MovieVideoConfig.isLongDuration(600))
+        assertFalse(MovieVideoConfig.titleMatchesKeywords("A Great Movie"))
+        assertFalse(
+            MovieVideoConfig.isMovie(
+                com.snaptube.desktop.model.ExtractedMediaInfo(
+                    url = "https://www.youtube.com/watch?v=x",
+                    title = "A Great Movie",
+                    durationSec = 9999
+                ),
+                null
+            )
+        )
         val data = MovieVideoConfig.load(
             """{"duration": 3600, "keywords": ["movie", "film"]}"""
         )
         assertEquals(3600L, data?.durationSeconds)
         assertEquals(setOf("movie", "film"), data?.keywords)
-        assertTrue(MovieVideoConfig.isMovie(3600, "A Great Movie"))
-        assertFalse(MovieVideoConfig.isMovie(3599, "A Great Movie"))
-        assertFalse(MovieVideoConfig.isMovie(7200, "a vlog"))
+
+        fun info(
+            title: String = "A Great Movie",
+            durationSec: Long = 3601,
+            sourceSite: String = "YouTube"
+        ) = com.snaptube.desktop.model.ExtractedMediaInfo(
+            url = "https://www.youtube.com/watch?v=x",
+            title = title,
+            durationSec = durationSec,
+            sourceSite = sourceSite
+        )
+        val videoFormat = com.snaptube.desktop.model.FormatOption(
+            formatId = "18", title = "360p", group = com.snaptube.desktop.model.MediaKind.VIDEO,
+            container = "mp4", mimeType = "video/mp4"
+        )
+        val audioFormat = com.snaptube.desktop.model.FormatOption(
+            formatId = "140", title = "audio", group = com.snaptube.desktop.model.MediaKind.AUDIO,
+            container = "m4a", mimeType = "audio/mp4"
+        )
+        // Strict >: exactly at the threshold is NOT a movie; one
+        // second past it is. A null format passes the format gate.
+        assertFalse(MovieVideoConfig.isMovie(info(durationSec = 3600), videoFormat))
+        assertTrue(MovieVideoConfig.isMovie(info(durationSec = 3601), videoFormat))
+        assertTrue(MovieVideoConfig.isMovie(info(durationSec = 3601), null))
+        // Keyword match is title-ONLY, case-insensitive: a keyword in
+        // the description does not count.
+        assertFalse(MovieVideoConfig.isMovie(info(title = "a vlog"), videoFormat))
+        assertFalse(
+            MovieVideoConfig.isMovie(
+                info(title = "a vlog").copy(description = "a great movie"),
+                videoFormat
+            )
+        )
+        assertTrue(MovieVideoConfig.isMovie(info(title = "A GREAT FILM"), videoFormat))
+        // isYoutube gate: a non-YouTube source never classifies.
+        assertFalse(
+            MovieVideoConfig.isMovie(info(sourceSite = "Facebook"), videoFormat)
+        )
+        // Format-is-video gate: an audio format blocks classification;
+        // a video extension passes even without a video MIME type.
+        assertFalse(MovieVideoConfig.isMovie(info(), audioFormat))
+        assertTrue(
+            MovieVideoConfig.isMovie(
+                info(),
+                videoFormat.copy(mimeType = "", container = "mkv")
+            )
+        )
         assertNull(MovieVideoConfig.load(null))
         assertNull(MovieVideoConfig.load("   "))
         MovieVideoConfig.clear()

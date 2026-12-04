@@ -60,9 +60,11 @@ import java.util.jar.JarFile
  * it does not sandbox the plugin.
  *
  * Loaded extractors are returned to the caller, which registers them into
- * `ExtractorRegistry` itself; the loader never mutates the registry. Each
- * successful [load] hands back a [LoadedPlugin] holding the classloader —
- * call [LoadedPlugin.close] to release it.
+ * `ExtractorRegistry` itself; plain [load] never mutates any registry.
+ * The one connecting entry point is [loadNewestInto] (K6-1), which loads
+ * through the original's `PluginId.p` hot-swap gate into a [PluginRuntime].
+ * Each successful [load] hands back a [LoadedPlugin] holding the
+ * classloader — call [LoadedPlugin.close] to release it.
  */
 class PluginVerificationException(message: String, cause: Throwable? = null) :
     Exception(message, cause)
@@ -127,6 +129,39 @@ class PluginLoader(
             classLoader.close()
             throw PluginVerificationException("Failed to instantiate plugin $pluginClassName: ${e.message}", e)
         }
+    }
+
+    /**
+     * Load [pluginJar] as [version] of [plugin] through the original's
+     * hot-swap gate (`PluginId.p`, ported as
+     * [PluginRuntime.tryLoadNewestVersion]): the JAR is verified and
+     * loaded only when the plugin is not yet supported/loaded OR
+     * supports hot swap. On success the [LoadedPlugin] becomes the
+     * runtime's active incarnation (replacing — and closing — the old
+     * one in place, no restart) and is also returned to the caller.
+     *
+     * Returns null when the gate is closed (already supported and no
+     * hot swap — the JAR is not even opened), or when verification /
+     * loading fails (the gate swallows load failures the way `p` does,
+     * recording them as a failed load rather than throwing).
+     */
+    fun loadNewestInto(
+        runtime: PluginRuntime,
+        plugin: PluginId,
+        version: PluginVersion,
+        pluginJar: File
+    ): LoadedPlugin? {
+        var loaded: LoadedPlugin? = null
+        val ok = runtime.tryLoadNewestVersion(plugin, version) {
+            load(pluginJar).also { loaded = it }
+        }
+        if (!ok) {
+            // The gate closed after a load began, or the swap failed:
+            // never leak a loaded-but-inactive plugin.
+            loaded?.let { runCatching { it.close() } }
+            return null
+        }
+        return loaded
     }
 
     /**

@@ -9,6 +9,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -103,7 +104,54 @@ data class ScrapedClientSettings(
  * lives in [YouTubeExtractor].
  */
 class YouTubeDataAdapterClient(
-    private val httpClient: HttpClient
+    private val httpClient: HttpClient,
+    /**
+     * K6-4 wiring (§3.1): the 20 MiB response cache. In the original this
+     * is the OkHttp disk cache built by `YouTubePlugin.create`
+     * (`CACHE_SIZE = 20971520`) and consulted by the transport before any
+     * network call; [BoundedAdapterCache] is the desktop seam for it and
+     * [postInnertube] consults/populates it in that position.
+     */
+    private val responseCache: BoundedAdapterCache = BoundedAdapterCache(),
+    /**
+     * K6-4 wiring (§3.1): force-restrict is compile-time on in the
+     * original (`IS_FORCE_RESTRICT_ENABLE = true`) and enforced by
+     * `ForceRestrictModeInterceptor`, added in the proxy factory ahead of
+     * every adapter request; [postInnertube] runs every InnerTube URL
+     * through it.
+     */
+    private val forceRestrictInterceptor: ForceRestrictInterceptor =
+        ForceRestrictInterceptor(ForceRestrictInterceptor.IS_FORCE_RESTRICT_ENABLE),
+    /**
+     * K6-4 wiring (§3.1): the API-adapter leg of
+     * `YouTubeDataAdapterProxy.invoke()`. The original's API adapter is
+     * the protobuf browse client (`BaseYouTubeApiDataAdapter` /
+     * `BrowseResponseV2`), which has NOT been ported to desktop, so the
+     * default is null: [WebApiFallbackSelector] still decides on every
+     * web failure, but with no API leg supplied a `FALL_BACK_TO_API`
+     * decision rethrows the web error instead of inventing a call.
+     * A host that ports/supplies the API adapter passes it here.
+     */
+    private val apiFallback: (suspend (
+        path: String,
+        settings: ScrapedClientSettings,
+        body: JsonObject
+    ) -> JsonObject)? = null,
+    /**
+     * K6-4 wiring (§3.1): cookies the proxy's login check reads.
+     * `SessionStore.isYoutubeLogin()` is cookie-derived
+     * ([PrefCookieSanitizer.isYoutubeLogin] over the WebView cookie
+     * store); the desktop client owns no cookie store, so the host
+     * supplies the current cookies here (default: none = logged out).
+     */
+    private val loginCookies: () -> Map<String, String> = { emptyMap() },
+    /**
+     * K6-4 wiring (§3.1): the proxy's forbidden-country check
+     * (`YouTubeDataAdapterProxy.invoke()` / `interceptForbiddenCountry`).
+     * Desktop has no country probe, so the default is "not failed"; a
+     * host with one supplies it here.
+     */
+    private val countryCheckFailed: () -> Boolean = { false }
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -113,7 +161,10 @@ class YouTubeDataAdapterClient(
     /** GET https://www.youtube.com with the desktop UA and regex-extract the client settings (§3.1). */
     suspend fun scrapeClientSettings(): ScrapedClientSettings {
         cachedSettings?.let { return it }
-        val html = httpClient.get("https://www.youtube.com") {
+        // `SessionStore.updateClientSettings` GETs `type.getClientWebUrl()`
+        // (§3.1); this client is the desktop type, whose URL is
+        // "https://www.youtube.com".
+        val html = httpClient.get(ClientSettingsType.DESKTOP.clientWebUrl()) {
             header("User-Agent", ScrapedClientSettings.DESKTOP_USER_AGENT)
         }.bodyAsText()
         val settings = parseClientSettings(html)
@@ -252,20 +303,89 @@ class YouTubeDataAdapterClient(
         })
     }
 
+    /**
+     * The web adapter's InnerTube POST, wired in the original's call
+     * order (§3.1, K6-4):
+     *
+     * 1. `YouTubeDataAdapterProxy.invoke()` country short-circuit —
+     *    a failed country check on an `AdapterResult`-returning method
+     *    returns an empty result without calling the web adapter.
+     * 2. `BaseDataAdapter.getUrl` builds the URL, then the proxy
+     *    factory's [ForceRestrictInterceptor] rewrites it
+     *    (`force_restrict_mode=1`, compile-time on).
+     * 3. The plugin's 20 MiB cache ([responseCache]) is consulted before
+     *    the network call, keyed by the force-restricted URL + body
+     *    (the original's carrier is the OkHttp cache in the transport;
+     *    a hit here is returned without a second fetch).
+     * 4. The POST carries the ported header logic —
+     *    [ScrapedClientSettings.headers] (`ClientSettings.inject` /
+     *    `Headers.java`) — not ad-hoc headers.
+     * 5. A successful response populates the cache.
+     * 6. On any throwable from the web call, [WebApiFallbackSelector]
+     *    (the proxy's selection logic) decides: fall back to the API
+     *    adapter ([apiFallback]) only when the error is not an
+     *    interrupt and the session is not logged in
+     *    ([PrefCookieSanitizer.isYoutubeLogin] over [loginCookies]);
+     *    otherwise the web error is rethrown.
+     */
     private suspend fun postInnertube(
         path: String,
         settings: ScrapedClientSettings,
         body: JsonObject
     ): JsonObject {
-        val url = "https://www.youtube.com/youtubei/v1/$path?key=${settings.innertubeApiKey}&prettyPrint=false"
-        val text = httpClient.post(url) {
-            header("User-Agent", ScrapedClientSettings.DESKTOP_USER_AGENT)
-            header("X-Youtube-Client-Name", "1")
-            header("X-Youtube-Client-Version", settings.clientVersion)
-            if (settings.visitorData.isNotEmpty()) header("X-Goog-Visitor-Id", settings.visitorData)
-            contentType(ContentType.Application.Json)
-            setBody(body.toString())
-        }.bodyAsText()
+        // (1) Proxy country short-circuit (§3.1).
+        if (WebApiFallbackSelector.decide(
+                countryCheckFailed = countryCheckFailed(),
+                returnsAdapterResult = true,
+                webFailed = false,
+                webErrorIsInterrupt = false,
+                isLoggedIn = false
+            ) == DataAdapterFallbackDecision.SHORT_CIRCUIT_EMPTY
+        ) {
+            return buildJsonObject { }
+        }
+        // (2) URL + ForceRestrict (§3.1).
+        val url = forceRestrictInterceptor.apply(
+            "https://www.youtube.com/youtubei/v1/$path?key=${settings.innertubeApiKey}&prettyPrint=false"
+        )
+        val bodyText = body.toString()
+        // (3) Cache consult (§3.1).
+        val cacheKey = "$url\n$bodyText"
+        responseCache.get(cacheKey)?.let { cached ->
+            return runCatching { json.parseToJsonElement(cached).jsonObject }
+                .getOrElse { buildJsonObject { } }
+        }
+        val text = try {
+            httpClient.post(url) {
+                header("User-Agent", ScrapedClientSettings.DESKTOP_USER_AGENT)
+                // (4) Ported `ClientSettings.inject` headers (§3.1).
+                for ((name, value) in settings.headers()) header(name, value)
+                contentType(ContentType.Application.Json)
+                setBody(bodyText)
+            }.bodyAsText()
+        } catch (t: Throwable) {
+            // (6) Proxy fallback selection (§3.1).
+            when (WebApiFallbackSelector.decide(
+                countryCheckFailed = false,
+                returnsAdapterResult = true,
+                webFailed = true,
+                webErrorIsInterrupt = t is CancellationException,
+                isLoggedIn = PrefCookieSanitizer.isYoutubeLogin(loginCookies())
+            )) {
+                DataAdapterFallbackDecision.FALL_BACK_TO_API ->
+                    // The API leg returns parsed JSON directly and is
+                    // returned as-is (it is not this cache's entry: the
+                    // original's API adapter is a separate client).
+                    return apiFallback?.invoke(path, settings, body) ?: throw t
+                DataAdapterFallbackDecision.SHORT_CIRCUIT_EMPTY ->
+                    // Unreachable here (the country check above already
+                    // short-circuited); kept for decision-table completeness.
+                    return buildJsonObject { }
+                else -> throw t
+            }
+        }
+        // (5) Cache populate (§3.1).
+        responseCache.put(cacheKey, text)
         return runCatching { json.parseToJsonElement(text).jsonObject }
             .getOrElse { buildJsonObject { } }
     }
@@ -389,6 +509,15 @@ class YouTubeDataAdapterClient(
  * in factory order. Structural: only the names/order and the Chart
  * engine's pinned [ClientSettingsType.CHART] are stated in §3.1; the
  * other engines' pinned types are not, so they are not asserted here.
+ *
+ * K6-4 NOT WIRED (finding, not an oversight): only this enumeration was
+ * ported — no engine implementations (`CommonDataEngine`,
+ * `MobileYoutubeDataEngine`, …) exist in the desktop tree to dispatch
+ * to, and [YouTubeDataAdapterClient] is a single web/desktop adapter
+ * (its settings default to [ClientSettingsType.DESKTOP]). There is
+ * therefore no engine-selection call site to wire in `postInnertube`;
+ * wiring the enum in would be decoration, not the original's dispatch
+ * (`YouTubeDataEngineProxy` in front of the five engines, §3.1).
  */
 enum class DataEngineKind {
     COMMON, MOBILE, WEB, CHART, POST;
@@ -451,6 +580,16 @@ object WebApiFallbackSelector {
  *   the gate, not the matcher, so both match forms are supported.)
  * - [clearCountrySetting]: rewrites PREF dropping only `gl`.
  * - [isYoutubeLogin]: a `LOGIN_INFO` cookie with value length > 10.
+ *
+ * K6-4 wiring note: [isYoutubeLogin] IS wired — it is the proxy's login
+ * check and [YouTubeDataAdapterClient.postInnertube] consults it (over
+ * host-supplied cookies) when [WebApiFallbackSelector] decides a web
+ * failure. [removePrefParams] / [clearCountrySetting] are NOT wired:
+ * in the original they run inside `YouTubeCookieJar.loadForRequest`,
+ * the transport cookie layer that synthesises YouTube cookies from the
+ * WebView `CookieManager` (§3.1). This client owns no cookie store and
+ * sends no `Cookie` header, so there is no PREF value at any call site
+ * here to sanitise; adding one would invent transport behaviour.
  */
 object PrefCookieSanitizer {
     const val PREF_COOKIE_KEY = "PREF"

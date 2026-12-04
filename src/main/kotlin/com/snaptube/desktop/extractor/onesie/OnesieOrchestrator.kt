@@ -60,6 +60,42 @@ class OnesieOrchestrator(
         skipEncrypt: Boolean = false,
         userAgent: String = ""
     ): String {
+        // vu7.l error-wrapping shape (K6-5 alignment):
+        //  - the OUTER catch rethrows ExtractException as-is and wraps
+        //    any other exception as ExtractException(25, cause) — its
+        //    message is the cause's message;
+        //  - the INNER catch (around the POST + response unwrap)
+        //    wraps IOException as
+        //    ExtractException(25, "executePostRequest fail", cause).
+        // The encrypt/decrypt/gzip stages throw their own
+        // ExtractException(25, "<stage> fail", cause) inside, which
+        // both catches pass through.
+        try {
+            return executePlayerRequestWrapped(
+                videoIdBase64, playerRequestJson, callerHeaders,
+                visitorData, clientVersion, skipEncrypt, userAgent
+            )
+        } catch (e: ExtractionException) {
+            throw e
+        } catch (e: Exception) {
+            throw ExtractionException(
+                ExtractError.OTHER,
+                ExtractionException.ERR_ONESIE_REQUEST,
+                e.message ?: "",
+                e
+            )
+        }
+    }
+
+    private suspend fun executePlayerRequestWrapped(
+        videoIdBase64: String,
+        playerRequestJson: String,
+        callerHeaders: Map<String, String> = emptyMap(),
+        visitorData: String? = null,
+        clientVersion: String = "",
+        skipEncrypt: Boolean = false,
+        userAgent: String = ""
+    ): String {
         val resolved = resolver.resolve()
         val keyMaterial = resolved.keyMaterial
 
@@ -121,10 +157,23 @@ class OnesieOrchestrator(
             contentType = "text/plain"
             url = resolved.endpoint + "?id=$idHex&opr=1&por=1&rn=1"
         }
-        val responseBytes = bridge.post(url, OnesieHeaders.postHeaders(userAgent, contentType), base64Body)
-
-        val entry = selectPlayerResponseEntry(responseBytes)
-        return unwrapPlayerResponse(entry, keyMaterial.clientKeyBytes)
+        // vu7.l inner try: the POST (xlc.E), the urb UMP scan and the
+        // vu7.r unwrap — IOException anywhere here is wrapped as
+        // ExtractException(25, "executePostRequest fail", cause).
+        try {
+            val responseBytes = bridge.post(url, OnesieHeaders.postHeaders(userAgent, contentType), base64Body)
+            val entry = selectPlayerResponseEntry(responseBytes)
+            return unwrapPlayerResponse(entry, keyMaterial.clientKeyBytes)
+        } catch (e: ExtractionException) {
+            throw e
+        } catch (e: IOException) {
+            throw ExtractionException(
+                ExtractError.OTHER,
+                ExtractionException.ERR_ONESIE_REQUEST,
+                "executePostRequest fail",
+                e
+            )
+        }
     }
 
     /** The `OnesieInnertubeRequest` plaintext payload (s8.3). */
@@ -160,27 +209,32 @@ class OnesieOrchestrator(
         for (part in parts) {
             when (part.type) {
                 PART_TYPE_HEADER -> entries.add(ResponseEntry(OnesieHeader.decode(part.payload)))
-                PART_TYPE_BODY -> entries.lastOrNull()?.let { it.body = part.payload }
+                // vu7.n: a body part attaches to the LAST entry via
+                // LinkedList.getLast() — with no preceding header it
+                // throws NoSuchElementException, which vu7.l's outer
+                // catch wraps as ExtractException(25, cause). The
+                // previous port silently dropped such a part.
+                PART_TYPE_BODY -> entries.last().let { it.body = part.payload }
                 PART_TYPE_SABR_ERROR -> {
                     val error = SabrError.decode(part.payload)
                     throw IOException("SABR_ERROR, " + error)
                 }
             }
         }
+        // vu7.m + vu7.l: no ONESIE_PLAYER_RESPONSE entry -> the inner
+        // try raises IOException("findPlayerHeader failed"), wrapped
+        // by the caller as "executePostRequest fail".
         return entries.firstOrNull { it.header.type == OnesieHeaderType.ONESIE_PLAYER_RESPONSE }
-            ?: throw ExtractionException(
-                ExtractError.OTHER,
-                ExtractionException.ERR_ONESIE_REQUEST,
-                "executePostRequest fail",
-                IOException("findPlayerHeader failed")
-            )
+            ?: throw IOException("findPlayerHeader failed")
     }
 
     /** The `vu7.r` response unwrap. */
     private fun unwrapPlayerResponse(entry: ResponseEntry, clientKeyBytes: ByteArray): String {
         val cryptoParams = entry.header.crypto_params
             ?: throw IOException("Crypto params not found")
-        var bytes = entry.body ?: byteArrayOf()
+        // vu7.r: a header entry with no body part is
+        // IOException("playerResponseBytes == null"), not an empty body.
+        var bytes = entry.body ?: throw IOException("playerResponseBytes == null")
 
         val hmac = cryptoParams.hmac
         val iv = cryptoParams.iv
@@ -225,9 +279,17 @@ class OnesieOrchestrator(
         private val GZIP_MAGIC_0: Byte = 0x1f
         private val GZIP_MAGIC_1: Byte = 0x8b.toByte()
 
-        /** `hex(base64-decode(videoId))`, lowercase, per `vu7.h()`. */
+        /**
+         * `hex(base64-decode(videoId))`, lowercase, per `vu7.h()`:
+         * `ByteString.decodeBase64(str).hex()` — an OKIO decoder, so
+         * [OkioBase64] semantics apply (whitespace ignored, missing
+         * padding tolerated, other junk rejected). K6-5: the previous
+         * port used `java.util.Base64`'s MIME decoder here, which is
+         * lenient in the wrong places (it silently discards
+         * non-alphabet characters Okio would reject).
+         */
         fun videoIdToHexId(videoIdBase64: String): String {
-            val decoded = Base64.getMimeDecoder().decode(videoIdBase64)
+            val decoded = OkioBase64.decode(videoIdBase64)
             return decoded.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
         }
     }

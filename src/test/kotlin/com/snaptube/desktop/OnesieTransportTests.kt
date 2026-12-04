@@ -23,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -141,10 +142,12 @@ class OnesieTransportTests {
     ) : OnesieHttpTransport {
         var calls = 0
         val requestedUrls = mutableListOf<String>()
+        val requestedHeaders = mutableListOf<Map<String, String>>()
 
         override suspend fun get(url: String, headers: Map<String, String>): String {
             calls++
             requestedUrls.add(url)
+            requestedHeaders.add(headers)
             return when {
                 url.startsWith("https://redirector.googlevideo.com/") -> redirectorResponse
                 url.startsWith("https://www.youtube.com/tv_config") -> tvConfigResponse
@@ -192,6 +195,10 @@ class OnesieTransportTests {
 
     @Test
     fun resolverRejectsNonHttpsRedirector() = runTest {
+        // tu7.f raises IOException("Invalid redirector response: <url>")
+        // and tu7.j wraps it as ExtractException(25,
+        // "OnesieEndpointResolver.resolve fail", cause) — the previous
+        // port (and test) wrongly surfaced this as "url invalid".
         val http = FakeHttp(
             redirectorResponse = "http://rr1.googlevideo.com/initplayback",
             tvConfigResponse = tvConfigJson(null)
@@ -201,7 +208,144 @@ class OnesieTransportTests {
         }
         assertEquals(ExtractionException.ERR_ONESIE_REQUEST, ex.code)
         // ExtractionException formats messages as "[<code>] <msg>" (§1.1).
-        assertTrue(ex.message!!.startsWith("[25] url invalid"))
+        assertTrue(ex.message!!.startsWith("[25] OnesieEndpointResolver.resolve fail"))
+        assertTrue(ex.cause!!.message!!.startsWith("Invalid redirector response: "))
+    }
+
+    @Test
+    fun resolverRejectsMalformedComposedEndpointAsUrlInvalid() = runTest {
+        // tu7.d's ExtractException(25, "url invalid, <url>") is NOT
+        // wrapped by tu7.j — it propagates with its own message.
+        val http = FakeHttp(
+            redirectorResponse = "https://exa mple.googlevideo.com/initplayback?foo=bar",
+            tvConfigResponse = tvConfigJson(null)
+        )
+        val ex = assertFailsWith<ExtractionException> {
+            OnesieEndpointResolver(http).resolve()
+        }
+        assertEquals(ExtractionException.ERR_ONESIE_REQUEST, ex.code)
+        assertTrue(ex.message!!.startsWith("[25] url invalid, https://exa mple.googlevideo.com"))
+    }
+
+    @Test
+    fun tvHeadersCarryRealPlayStationUaAndSecGpc() = runTest {
+        // K6-5: the previous TV UA ("PlayStation 5/2.26 ... Version/13.0")
+        // was invented. tu7.c()'s literal is PlayStation 5/10.20 +
+        // PlayStation 4, Version/14.0, and the set includes Sec-GPC: 1.
+        val headers = com.snaptube.desktop.extractor.onesie.OnesieHeaders.tvHeaders()
+        assertEquals(
+            "Mozilla/5.0 (PlayStation; PlayStation 5/10.20; PlayStation 4) " +
+                "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Safari/605.1.15",
+            headers["User-Agent"]
+        )
+        assertEquals("1", headers["Sec-GPC"])
+        assertEquals("https://www.youtube.com/tv", headers["Referer"])
+        assertEquals("*/*", headers["Accept"])
+        assertEquals("*", headers["Accept-Language"])
+        assertEquals("empty", headers["Sec-Fetch-Dest"])
+        assertEquals("cors", headers["Sec-Fetch-Mode"])
+        assertEquals("same-origin", headers["Sec-Fetch-Site"])
+        // And the resolver actually sends this set to tv_config.
+        val http = FakeHttp(tvConfigResponse = tvConfigJson(null))
+        OnesieEndpointResolver(http).resolve()
+        assertEquals(headers, http.requestedHeaders[1])
+    }
+
+    @Test
+    fun resolverTtlZeroFallsBackToDefault() = runTest {
+        // tu7.g: optLong("keyExpiresInSeconds", 0); ttl = >0 ? *1000 : 300_000.
+        // An explicit 0 must yield the default, not a 0 ms TTL.
+        val http = FakeHttp(tvConfigResponse = tvConfigJson(0))
+        val resolved = OnesieEndpointResolver(http).resolve()
+        assertEquals(OnesieEndpointResolver.DEFAULT_TTL_MS, resolved.ttlMs)
+    }
+
+    @Test
+    fun stripTvConfigPrefixEdgeCases() {
+        // tu7.k: CRLF normalised; everything after the FIRST newline.
+        assertEquals(
+            "{\"a\":1}",
+            OnesieEndpointResolver.stripTvConfigPrefix(")]}'\r\n{\"a\":1}")
+        )
+        // The checked prefix is only ")]}" — trailing junk on the
+        // prefix line is discarded with the line.
+        assertEquals(
+            "{\"a\":1}",
+            OnesieEndpointResolver.stripTvConfigPrefix(")]}garbage\n{\"a\":1}")
+        )
+        // No newline at all -> empty string (the JSON parse then fails).
+        assertEquals("", OnesieEndpointResolver.stripTvConfigPrefix(")]}'"))
+        // Missing prefix / null -> IOException with tu7.k's messages.
+        val bad = assertFailsWith<java.io.IOException> {
+            OnesieEndpointResolver.stripTvConfigPrefix("{\"a\":1}")
+        }
+        assertEquals("Invalid tv_config response format", bad.message)
+        val empty = assertFailsWith<java.io.IOException> {
+            OnesieEndpointResolver.stripTvConfigPrefix(null)
+        }
+        assertEquals("tv_config empty response", empty.message)
+    }
+
+    @Test
+    fun resolverAcceptsWhitespaceAndUnpaddedOkioFields() = runTest {
+        // tu7.a decodes encryptedClientKey / onesieUstreamerConfig via
+        // Okio ByteString.decodeBase64: whitespace-tolerant and
+        // padding-optional, unlike java.util.Base64's basic decoder.
+        val encB64 = Base64.getEncoder().encodeToString(encryptedClientKey) // "CQgHBg=="
+        val ustB64 = Base64.getEncoder().encodeToString(ustreamerConfig)
+        val spaced = encB64.removeSuffix("==").chunked(2).joinToString(" ")
+        val json = ")]}'\n" +
+            """{"webPlayerContextConfig":{"LB4":{"onesieHotConfig":{""" +
+            """"clientKey":"${Wa0ClientKeyCodec.bytesToClientKey(clientKey)}",""" +
+            """"encryptedClientKey":"$spaced",""" +
+            """"onesieUstreamerConfig":"${ustB64.removeSuffix("=")}",""" +
+            """"baseUrl":"/onesie_proxy"}}}}"""
+        val http = FakeHttp(tvConfigResponse = json)
+        val resolved = OnesieEndpointResolver(http).resolve()
+        assertContentEquals(encryptedClientKey, resolved.keyMaterial.encryptedClientKey)
+        assertContentEquals(ustreamerConfig, resolved.keyMaterial.onesieUstreamerConfig)
+    }
+
+    @Test
+    fun resolverMissingHotConfigFieldIsParseFailure() = runTest {
+        // tu7.a: a missing field -> IOException("Failed to parse
+        // onesieHotConfig fields", cause), wrapped by tu7.j.
+        val json = ")]}'\n" +
+            """{"webPlayerContextConfig":{"LB4":{"onesieHotConfig":{""" +
+            """"clientKey":"${Wa0ClientKeyCodec.bytesToClientKey(clientKey)}"}}}}"""
+        val http = FakeHttp(tvConfigResponse = json)
+        val ex = assertFailsWith<ExtractionException> {
+            OnesieEndpointResolver(http).resolve()
+        }
+        assertTrue(ex.message!!.startsWith("[25] OnesieEndpointResolver.resolve fail"))
+        assertEquals("Failed to parse onesieHotConfig fields", ex.cause!!.message)
+    }
+
+    @Test
+    fun wa0ToleratesWhitespace() {
+        // android.util.Base64 DEFAULT decoding (wa0.a) skips
+        // whitespace; java.util.Base64's basic decoder does not.
+        val encoded = Wa0ClientKeyCodec.bytesToClientKey(clientKey)
+        val spaced = encoded.chunked(4).joinToString("\n ")
+        assertContentEquals(clientKey, Wa0ClientKeyCodec.clientKeyToBytes(spaced))
+    }
+
+    @Test
+    fun videoIdHexUsesOkioSemantics() {
+        // vu7.h: ByteString.decodeBase64(str).hex() — whitespace is
+        // ignored and missing padding tolerated (Okio), but junk
+        // characters are rejected (a MIME decoder would drop them).
+        assertEquals(
+            "abcdef",
+            OnesieOrchestrator.videoIdToHexId("q83v")
+        )
+        assertEquals(
+            "abcdef",
+            OnesieOrchestrator.videoIdToHexId("q8 3v")
+        )
+        assertFailsWith<IllegalArgumentException> {
+            OnesieOrchestrator.videoIdToHexId("q83!")
+        }
     }
 
     // -- vu7 orchestration ---------------------------------------------------
@@ -301,6 +445,76 @@ class OnesieTransportTests {
             payload.headers.any { it.name == "X-Goog-Visitor-Id" && it.value == "VISITOR_DATA" }
         )
         assertTrue(payload.headers.any { it.name == "X-Caller" && it.value == "1" })
+    }
+
+    @Test
+    fun vu7SabrErrorIsWrappedAsExecutePostRequestFail() = runTest {
+        // vu7.n throws IOException("SABR_ERROR, ...") inside the urb
+        // scan; vu7.l's inner catch wraps it as
+        // ExtractException(25, "executePostRequest fail", cause).
+        // The previous port let the IOException escape raw.
+        val sabrError = com.snaptube.desktop.extractor.sabr.wire.SabrError(
+            type = "SABR_ERROR_TYPE", code = 1
+        ).encode()
+        val bridge = FakeBridge(umpPart(44, sabrError))
+        val orchestrator = OnesieOrchestrator(
+            apiKey = "TEST_API_KEY",
+            resolver = OnesieEndpointResolver(FakeHttp(tvConfigResponse = tvConfigJson(600))),
+            bridge = bridge
+        )
+        val ex = assertFailsWith<ExtractionException> {
+            orchestrator.executePlayerRequest(
+                videoIdBase64 = Base64.getEncoder().encodeToString(byteArrayOf(1)),
+                playerRequestJson = """{"videoId":"x"}"""
+            )
+        }
+        assertEquals(ExtractionException.ERR_ONESIE_REQUEST, ex.code)
+        assertTrue(ex.message!!.startsWith("[25] executePostRequest fail"))
+        assertTrue(ex.cause!!.message!!.startsWith("SABR_ERROR, "))
+    }
+
+    @Test
+    fun vu7MissingPlayerHeaderIsWrappedAsExecutePostRequestFail() = runTest {
+        // vu7.l: no ONESIE_PLAYER_RESPONSE entry -> IOException
+        // ("findPlayerHeader failed") -> inner wrap.
+        val bridge = FakeBridge(ByteArray(0))
+        val orchestrator = OnesieOrchestrator(
+            apiKey = "TEST_API_KEY",
+            resolver = OnesieEndpointResolver(FakeHttp(tvConfigResponse = tvConfigJson(600))),
+            bridge = bridge
+        )
+        val ex = assertFailsWith<ExtractionException> {
+            orchestrator.executePlayerRequest(
+                videoIdBase64 = Base64.getEncoder().encodeToString(byteArrayOf(1)),
+                playerRequestJson = """{"videoId":"x"}"""
+            )
+        }
+        assertTrue(ex.message!!.startsWith("[25] executePostRequest fail"))
+        assertEquals("findPlayerHeader failed", ex.cause!!.message)
+    }
+
+    @Test
+    fun vu7BodyPartWithoutHeaderHitsOuterWrap() = runTest {
+        // vu7.n attaches a body part via LinkedList.getLast(): with
+        // no preceding header that is a NoSuchElementException, which
+        // vu7.l's OUTER catch wraps as ExtractException(25, cause)
+        // (message = the cause's message), not "executePostRequest
+        // fail". The previous port silently dropped the part.
+        val bridge = FakeBridge(umpPart(11, "orphan".toByteArray()))
+        val orchestrator = OnesieOrchestrator(
+            apiKey = "TEST_API_KEY",
+            resolver = OnesieEndpointResolver(FakeHttp(tvConfigResponse = tvConfigJson(600))),
+            bridge = bridge
+        )
+        val ex = assertFailsWith<ExtractionException> {
+            orchestrator.executePlayerRequest(
+                videoIdBase64 = Base64.getEncoder().encodeToString(byteArrayOf(1)),
+                playerRequestJson = """{"videoId":"x"}"""
+            )
+        }
+        assertEquals(ExtractionException.ERR_ONESIE_REQUEST, ex.code)
+        assertFalse(ex.message!!.contains("executePostRequest fail"))
+        assertTrue(ex.cause is NoSuchElementException)
     }
 
     @Test

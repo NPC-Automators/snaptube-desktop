@@ -116,6 +116,8 @@ object UnavailableWebViewBridge : WebViewBridge {
 
     override suspend fun evaluateJavascript(script: String): String? = unsupported()
 
+    override suspend fun runBotGuard(data: String): String? = unsupported()
+
     override fun setRequestInterceptor(handler: (suspend (url: String) -> String?)?): Unit = unsupported()
 
     override fun registerBridgeCallback(name: String, callback: (args: List<String>) -> Unit): Unit =
@@ -611,16 +613,20 @@ class BotGuardPoTokenProvider(
 
         // Step 2 (Create): native POST; the response is the BotGuard VM
         // program/challenge (opaque, server-issued).
-        val challenge = postJnn(CREATE_URL, """[ "O43z0dpjhgX20SCx4KAo" ]""")
+        val createBody = postJnn(CREATE_URL, """[ "O43z0dpjhgX20SCx4KAo" ]""")
 
-        // Step 3 (run VM): WebView-side; the bridge host evaluates
-        // runBotGuard(data) in the loaded page and returns botguardResponse.
-        val botguardResponse = bridge.evaluateJavascript("runBotGuardAndReport()")
+        // Step 3 (run VM): the Create response ALWAYS passes through the
+        // `o.xf5.h` transform first — in the original's
+        // downloadAndRunBotguard() callback, `data = xf5.h(body)` and only
+        // that transformed data reaches `runBotGuard(data)`. The transform
+        // is applied here ([parseCreateResponse]); the bridge carries the
+        // transformed data into the page handoff ([WebViewBridge.runBotGuard])
+        // and returns the page's botguardResponse. An untransformable
+        // Create body is a build failure, never handed to the page raw.
+        val data = parseCreateResponse(createBody)
+            ?: throw PoTokenException(PoTokenException.GENERATOR_BUILD_FAIL, "create_parse_fail")
+        val botguardResponse = bridge.runBotGuard(data)
             ?: throw PoTokenException(PoTokenException.GENERATOR_BUILD_FAIL, "botguard_no_response")
-        // The challenge itself is handed to the page by the host before the
-        // call above (the original sets `data = <Create response>` first);
-        // see the class KDoc — the VM execution is the host's, not ours.
-        check(challenge.isNotEmpty()) { "empty BotGuard challenge" }
 
         // Step 4 (GenerateIT): native POST → (integrityToken, expirySeconds).
         val (integrityToken, expirySeconds) = generateIntegrityToken(botguardResponse)
@@ -684,11 +690,13 @@ class BotGuardPoTokenProvider(
      *
      * Returns the rebuilt challenge as a JSON object string (the shape
      * `xf5.h` serialises), or null when the body does not carry the
-     * positional fields. NOT wired into [buildGenerator]: the Create
-     * response is handed to the page by the bridge host (see the class
-     * KDoc), and [createChallenge] keeps returning the raw body exactly
-     * as before — this parser is the faithful transform for a host that
-     * performs the `xf5.h` step natively.
+     * positional fields. Wired into [buildGenerator] (K6-2): every
+     * Create response passes through this transform and the result —
+     * never the raw body — is carried into the page by
+     * [WebViewBridge.runBotGuard], mirroring the original's
+     * `data = xf5.h(body)` → `runBotGuard(data)` callback. The separate
+     * [createChallenge] step keeps returning the raw body, as it is the
+     * native HTTP step in isolation.
      */
     internal fun parseCreateResponse(body: String): String? {
         val outer = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonArray

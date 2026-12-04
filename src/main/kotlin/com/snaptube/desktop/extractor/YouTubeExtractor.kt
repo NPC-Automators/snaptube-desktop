@@ -158,27 +158,51 @@ class YouTubeExtractor(
             // Page-scrape / official-API pseudo-clients (Wave K5, §2.2):
             // routed to the PageScrapeClients / YouTubeApiClient components
             // when a host supplied them; otherwise the recorded failure
-            // stands (the pre-K5 behaviour).
+            // stands (the pre-K5 behaviour). K6 sweep fix: when a component
+            // WAS supplied and it fails, that failure itself is recorded —
+            // a supplied component's error must not be re-labelled
+            // "unavailable (no host component)".
             if (!config.isPlayerApi()) {
-                val pseudoInfo = when (config) {
-                    YouTubeClientConfig.YOUTUBEWEB_HTML_MOBILE ->
-                        pageScrapeClients?.let { runCatching { it.parseByMobilePage(videoId) }.getOrNull() }
-                    YouTubeClientConfig.YOUTUBEWEB_HTML_PC ->
-                        pageScrapeClients?.let { runCatching { it.parseByPcPage(videoId) }.getOrNull() }
-                    YouTubeClientConfig.YOUTUBEAPI ->
-                        youTubeApiClient?.let { runCatching { it.extract(videoId, context.url) }.getOrNull() }
-                    else -> null
+                val supplied = when (config) {
+                    YouTubeClientConfig.YOUTUBEWEB_HTML_MOBILE,
+                    YouTubeClientConfig.YOUTUBEWEB_HTML_PC -> pageScrapeClients != null
+                    YouTubeClientConfig.YOUTUBEAPI -> youTubeApiClient != null
+                    else -> false
                 }
+                if (!supplied) {
+                    failures += config to ExtractionException(
+                        ExtractError.OTHER,
+                        ExtractionException.ERR_EXTRACTOR_STRATEGY,
+                        "page-scrape pseudo-client ${config.name} unavailable (no host component)",
+                        null
+                    )
+                    continue
+                }
+                val outcome = runCatching {
+                    when (config) {
+                        YouTubeClientConfig.YOUTUBEWEB_HTML_MOBILE ->
+                            pageScrapeClients!!.parseByMobilePage(videoId)
+                        YouTubeClientConfig.YOUTUBEWEB_HTML_PC ->
+                            pageScrapeClients!!.parseByPcPage(videoId)
+                        YouTubeClientConfig.YOUTUBEAPI ->
+                            youTubeApiClient!!.extract(videoId, context.url)
+                        else -> throw ExtractionException(
+                            ExtractError.OTHER,
+                            ExtractionException.ERR_EXTRACTOR_STRATEGY,
+                            "not a page-scrape pseudo-client: ${config.name}",
+                            null
+                        )
+                    }
+                }
+                val pseudoInfo = outcome.getOrNull()
                 if (pseudoInfo != null) {
                     recordSuccess(context, config)
                     return applyOriginalTrackGraft(pseudoInfo, candidates, videoId, context)
                 }
-                failures += config to ExtractionException(
-                    ExtractError.OTHER,
-                    ExtractionException.ERR_EXTRACTOR_STRATEGY,
-                    "page-scrape pseudo-client ${config.name} unavailable (no host component)",
-                    null
-                )
+                val failure = outcome.exceptionOrNull().toExtractionException()
+                failures += config to failure
+                // Same sweep-abort rule as player-API attempts (§2.2).
+                if (failure.code == ExtractionException.ERR_CONTENT_INCOMPLETE) break
                 continue
             }
 
@@ -350,14 +374,16 @@ class YouTubeExtractor(
         // the original PoTokenException IS an ExtractException with code
         // 24; here it is a plain Exception, so it is rethrown as the
         // equivalent ExtractionException(ERR_POTOKEN_EXTRACT_FAIL = 24).
-        // Live / post-live-DVR streams are excluded in the original: the
-        // parsed model carries no live flag, but the raw player response
-        // does — the gate reads videoDetails from [response] with exactly
-        // the parser's isLive rule (YouTubeStreamingParser: isLive ||
-        // isLiveContent || isPostLiveDvr). Subtitle URLs are not carried
-        // in the desktop model, so subtitle pot append is skipped (noted
-        // in the K1 report).
-        if (config.gvsPotRequired && provider != null && !isLiveStream(response)) {
+        // Post-live-DVR streams are the ONLY exclusion in the original
+        // (K6-3, re-audit of the original `Parser.addPoToken` gate at
+        // Parser.java:273/1401 via `uj6.y`: the exclusion is
+        // isPostLiveDvr ONLY). Plain live streams (isLive /
+        // isLiveContent) DO get `pot=` appended. The parsed model
+        // carries no live flag, but the raw player response does — the
+        // gate reads videoDetails.isPostLiveDvr from [response].
+        // Subtitle URLs are not carried in the desktop model, so
+        // subtitle pot append is skipped (noted in the K1 report).
+        if (config.gvsPotRequired && provider != null && !isPostLiveDvr(response)) {
             val gvs = try {
                 provider.gvsPoToken(config, videoId)
             } catch (e: PoTokenException) {
@@ -415,15 +441,15 @@ class YouTubeExtractor(
         url != null && nParamPattern.containsMatchIn(url)
 
     /**
-     * Live / post-live-DVR gate for the GVS pot append (§2.5B), using the
-     * parser's exact isLive rule over the raw player response's
-     * `videoDetails` (the parsed [ExtractedMediaInfo] has no live field).
+     * Post-live-DVR gate for the GVS pot append (§2.5B, K6-3): the
+     * original `Parser.addPoToken` exclusion is `isPostLiveDvr` ONLY —
+     * `isLive` / `isLiveContent` do not exclude a format from the pot
+     * append. Reads the raw player response's `videoDetails` (the
+     * parsed [ExtractedMediaInfo] has no live field).
      */
-    private fun isLiveStream(response: JsonObject): Boolean {
+    private fun isPostLiveDvr(response: JsonObject): Boolean {
         val details = response["videoDetails"] as? JsonObject ?: return false
-        fun flag(key: String): Boolean =
-            (details[key] as? JsonPrimitive)?.booleanOrNull == true
-        return flag("isLive") || flag("isLiveContent") || flag("isPostLiveDvr")
+        return (details["isPostLiveDvr"] as? JsonPrimitive)?.booleanOrNull == true
     }
 
     private fun appendPot(info: ExtractedMediaInfo, token: String): ExtractedMediaInfo {
@@ -465,8 +491,12 @@ class YouTubeExtractor(
         list += YouTubeClientConfig.ONESIE_MWEB
         list += YouTubeClientConfig.WEB_EMBEDDED
         list += YouTubeClientConfig.WEB_MUSIC_API
-        // YOUTUBEAPI would sit here, gated by a host flag (§2.2); the desktop
-        // build has no such flag, so it is omitted from the K1 sweep.
+        // YOUTUBEAPI sits here in the default sweep (§2.2, K6 sweep fix —
+        // it was omitted in K1). Its gate is the component's own: the
+        // original's `mi8.b` gate is carried by YouTubeApiClient.enabled,
+        // and with no host component supplied the sweep records the
+        // pseudo-client unavailable failure and moves on.
+        list += YouTubeClientConfig.YOUTUBEAPI
         list += YouTubeClientConfig.YOUTUBEWEB_HTML_MOBILE
         list += YouTubeClientConfig.MWEB
         list += YouTubeClientConfig.REEL_API_ANDROID

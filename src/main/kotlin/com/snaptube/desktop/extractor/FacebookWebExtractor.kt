@@ -16,11 +16,15 @@ import com.snaptube.desktop.model.ExtractedMediaInfo
  * dispatch match the original's registry), and extraction delegates to
  * an injected [BackgroundWebExtractProvider]. No desktop WebView host
  * exists, so the default provider is absent and extraction fails with
- * [ExtractError.NOT_SUPPORTED] — which the integration layer
- * (`YtDlpService`) already treats as a native failure and falls back to
- * yt-dlp, the same net behaviour as the original on a host without the
- * background-WebView capability. On Android a real provider can be
- * supplied by the platform host.
+ * [ExtractError.NOT_SUPPORTED] when invoked.
+ *
+ * K6 reachability: `YtDlpService.extractInfo` consults the registry
+ * whenever [ExtractorRegistry.find] matches the URL's host (the K6
+ * routing change — previously a YouTube-only pre-gate made this
+ * extractor unreachable). A facebook.com / fb.watch URL therefore
+ * reaches this extractor; with no host provider it fails with
+ * NOT_SUPPORTED and the service falls through to yt-dlp — by
+ * fallback, as the original's host-without-capability behaves.
  */
 fun interface BackgroundWebExtractProvider {
     /** Run the background-WebView extraction for [context]; throws on failure. */

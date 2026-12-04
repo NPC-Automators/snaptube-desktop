@@ -310,4 +310,62 @@ class DownloaderExecutionTests {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun hlsDownloaderDecryptsAes128SegmentWithExplicitIvAttributeRawUtf8Bytes() = runBlocking {
+        val dir = Files.createTempDirectory("hls-aes-iv").toFile()
+        try {
+            val keyBytes = ByteArray(16) { (it * 5 + 11).toByte() }
+            val plain = ByteArray(256) { (it % 239).toByte() }
+
+            // Explicit-IV execution (the K5-corrected §4.2 semantics):
+            // when EXT-X-KEY carries an IV attribute, HlsDownloader uses
+            // the attribute STRING's raw UTF-8 bytes as the IV — it does
+            // NOT hex-decode it (the attribute below is not even valid
+            // hex) and does NOT fall back to the sequence-number IV.
+            // The attribute is exactly 16 ASCII characters, so its raw
+            // UTF-8 bytes are a valid 16-byte AES IV. The ciphertext is
+            // produced with the JDK's Cipher (not by any code under
+            // test) under exactly those bytes: if the downloader
+            // hex-decoded the attribute or used the sequence IV instead,
+            // decryption would fail or yield different bytes.
+            val ivAttribute = "explicit-iv-1234"
+            assertEquals(16, ivAttribute.length)
+            val iv = ivAttribute.toByteArray(Charsets.UTF_8)
+            assertEquals(16, iv.size)
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(iv))
+            val encrypted = cipher.doFinal(plain)
+
+            val media = """
+                #EXTM3U
+                #EXT-X-VERSION:3
+                #EXT-X-TARGETDURATION:10
+                #EXT-X-MEDIA-SEQUENCE:0
+                #EXT-X-KEY:METHOD=AES-128,URI="key.bin",IV=$ivAttribute
+                #EXTINF:10,
+                seg0.ts
+                #EXT-X-ENDLIST
+            """.trimIndent()
+            val origin = FakeHlsOrigin(
+                mapOf(
+                    "/media.m3u8" to media.toByteArray(),
+                    "/seg0.ts" to encrypted,
+                    "/key.bin" to keyBytes
+                )
+            )
+            val output = File(dir, "out.ts")
+            HlsDownloader(HttpClient(origin.engine)).download(
+                playlistUrl = "http://hls.test/media.m3u8",
+                headers = emptyMap(),
+                outputFile = output,
+                workers = 2
+            ) { }
+
+            assertContentEquals(plain, output.readBytes())
+            assertTrue(origin.requestedPaths.contains("/key.bin"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

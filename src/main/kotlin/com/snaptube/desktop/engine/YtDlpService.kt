@@ -224,17 +224,30 @@ class YtDlpService(
             val gate = availabilityChecker
             if (gate != null && !gate.checkAndWait()) {
                 return@withContext Result.failure(
+                    // K6-5: the original gate throws the pluginlib
+                    // ExtractionException(ExtractError, String) —
+                    // NOT_SUPPORTED with the "Code:<status>" message
+                    // and NO integer error code (that type has no code
+                    // field; the coded ExtractException is a different
+                    // class). The previous port invented ERR_NETWORK
+                    // (3) here. The desktop merged exception requires a
+                    // code argument, so ERR_UNKNOWN (0, the original
+                    // coded type's default) stands in for "no code".
                     ExtractionException(
                         ExtractError.NOT_SUPPORTED,
-                        ExtractionException.ERR_NETWORK,
+                        ExtractionException.ERR_UNKNOWN,
                         "Code:" + gate.lastHttpStatusCode +
                             " This website is not available in your country or region."
                     )
                 )
             }
-            // Native extraction first for YouTube single-video URLs; any native failure
-            // falls through to the yt-dlp implementation below, unchanged.
-            if (isNativeYouTubeVideoUrl(url)) {
+            // Native extraction first whenever a registered extractor matches the
+            // URL's host (K6: the original dispatches by host through its registry
+            // with no YouTube-only pre-gate — YouTubeExtractor still matches first
+            // for YouTube URLs, FacebookWebExtractor is now actually reachable);
+            // any native failure falls through to the yt-dlp implementation below,
+            // unchanged.
+            if (extractorRegistry.find(url) != null) {
                 runCatching {
                     extractorRegistry.extract(PageContext(url = url, cookiesPath = cookiesPath))
                 }.getOrNull()?.let { nativeInfo ->

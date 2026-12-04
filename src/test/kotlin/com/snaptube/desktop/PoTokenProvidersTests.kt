@@ -38,6 +38,10 @@ class PoTokenProvidersTests {
 
     private class FakeBridge : WebViewBridge {
         var evalResult: String? = "bridge-token"
+
+        /** K6-2: the transformed Create data handed to runBotGuard, verbatim. */
+        var botGuardData: String? = null
+        var botGuardResponse: String? = "botguard-response"
         override fun isSupported(): Boolean = true
         override suspend fun loadInlineHtml(
             baseUrl: String,
@@ -50,6 +54,10 @@ class PoTokenProvidersTests {
 
         override suspend fun loadUrl(url: String, bridgeName: String, onConsoleError: (String) -> Unit) = Unit
         override suspend fun evaluateJavascript(script: String): String? = evalResult
+        override suspend fun runBotGuard(data: String): String? {
+            botGuardData = data
+            return botGuardResponse
+        }
         override fun setRequestInterceptor(handler: (suspend (url: String) -> String?)?) = Unit
         override fun registerBridgeCallback(name: String, callback: (args: List<String>) -> Unit) = Unit
         override fun close() = Unit
@@ -387,5 +395,52 @@ class PoTokenProvidersTests {
         assertNull(provider.parseGenerateItResponse("not json"))
         assertNull(provider.parseGenerateItResponse("""{"unexpected": true}"""))
         assertNull(provider.parseGenerateItResponse("""{"integrityToken": "t", "expirySeconds": 60}"""))
+    }
+
+    @Test
+    fun botGuardCreateResponsePassesThroughXf5HToBridgeHandoff() {
+        // K6-2: the Create body ALWAYS passes through xf5.h
+        // (parseCreateResponse) and only the transformed data reaches
+        // the bridge's runBotGuard handoff — never the raw body.
+        val createBody =
+            """[["msg-id", ["safe-script"], ["trusted-url"], "hash-1", "prog-1", "global-1", "ignored", "blob-1"]]"""
+        val expectedData =
+            """{"messageId":"msg-id","interpreterJavascript":{"privateDoNotAccessOrElseSafeScriptWrappedValue":"safe-script","privateDoNotAccessOrElseTrustedResourceUrlWrappedValue":"trusted-url"},"interpreterHash":"hash-1","program":"prog-1","globalName":"global-1","clientExperimentsStateBlob":"blob-1"}"""
+        val client = HttpClient(MockEngine { request ->
+            when {
+                request.url.toString().contains("/Create") ->
+                    respond(content = createBody, status = HttpStatusCode.OK)
+                request.url.toString().contains("/GenerateIT") ->
+                    respond(
+                        content = """["AQID", 7200]""",
+                        status = HttpStatusCode.OK,
+                        headers = headersOf("Content-Type", "application/json")
+                    )
+                else -> respond(content = "", status = HttpStatusCode.NotFound)
+            }
+        })
+        val bridge = FakeBridge()
+        val provider = BotGuardPoTokenProvider(
+            bridge = bridge,
+            httpClient = client,
+            apiKey = "unit-test-key",
+            visitorDataProvider = { "visitor-data" }
+        )
+        runBlocking {
+            val result = provider.obtain("video-1")
+            assertEquals("bridge-token", result.token)
+        }
+        // The handoff carried the xf5.h-transformed data, verbatim.
+        assertEquals(expectedData, bridge.botGuardData)
+        assertTrue(bridge.botGuardData != createBody, "raw Create body must not reach the page")
+    }
+
+    @Test
+    fun unavailableBridgeRunBotGuardYieldsWebViewUnsupported() {
+        runBlocking {
+            val e = runCatching { UnavailableWebViewBridge.runBotGuard("{}") }.exceptionOrNull()
+            assertTrue(e is PoTokenException, "expected PoTokenException, got $e")
+            assertEquals(PoTokenException.WEBVIEW_UNSUPPORTED, (e as PoTokenException).failCode)
+        }
     }
 }

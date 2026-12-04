@@ -38,8 +38,11 @@ import kotlin.test.assertTrue
  *    WebView execution in the original), so no assembled-script
  *    execution exists for it; it is covered at locator + refusal level.
  *  - Pattern 5 (PATTERN_C, the `c&&(c=...` form) is SHADOWED by
- *    pattern 3: pattern 3's regex matches any identifier in that
- *    shape, including the literal `c`, and pattern 3 is tried first.
+ *    pattern 3. It is NOT a verbatim duplicate of pattern 3: it is
+ *    pattern 3's c-specialisation, with different strings (the
+ *    variable is pinned to the literal `c`). Pattern 3's regex
+ *    matches any identifier in that shape, including the literal
+ *    `c` — a superset of pattern 5's shape — and pattern 3 is tried first.
  *    Every string matching pattern 5 therefore also matches pattern 3,
  *    so pattern 5 can never be the pattern that fires through
  *    locate(). The c-shaped fixture is still exercised end-to-end

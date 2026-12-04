@@ -3,6 +3,7 @@ package com.snaptube.desktop
 import com.snaptube.desktop.extractor.JsEngine
 import com.snaptube.desktop.extractor.NFunctionExtractor
 import com.snaptube.desktop.extractor.NFunctionNameResolver
+import com.snaptube.desktop.extractor.PatternNFunctionNameResolver
 import com.snaptube.desktop.extractor.PlayerJsDecipherer
 import com.snaptube.desktop.extractor.PlayerJsException
 import com.snaptube.desktop.extractor.PlayerJsManager
@@ -222,5 +223,128 @@ class SignatureDeciphererTests {
         val manager = managerWith(FakeJsEngine())
         assertEquals(19999L, manager.signatureTimestamp(playerUrl))
         assertEquals(19999L, manager.signatureTimestamp(playerUrl))
+    }
+
+    // (h) Direct unit tests for the l9d-based resolver
+    // (PatternNFunctionNameResolver, the K5 port of o/l9d.java from the
+    // audit artifacts: jadx-extractor-sources/filtered/classes4/o/l9d.java).
+    // Each fixture is shaped against the recovered l9d.d semantics:
+    // the l9d.c legacy-marker gate runs first, then the 8 l9d.d patterns
+    // are tried in table order; a two-group winner resolves group 1 as a
+    // `var <name> = [...]` array and returns element group 2, while the
+    // one-group pattern (pattern 5) returns group 1 directly. The
+    // sigFuncName argument is unused by l9d.b, as the differing names
+    // passed below demonstrate.
+
+    private fun resolveN(js: String, sigName: String = "SIGFUNC"): String? =
+        PatternNFunctionNameResolver.resolve(js, sigName)
+
+    @Test
+    fun l9dLegacyMarkerGateRejectsPlayerCodeWithoutMarkers() {
+        for (js in listOf("", "var x=1;var y=x+1;")) {
+            val thrown = assertFailsWith<PlayerJsException> { resolveN(js) }
+            assertEquals(
+                "skip legacy n function patterns: legacy markers absent in player code",
+                thrown.message
+            )
+        }
+        // hasLegacyMarker (l9d.d over the l9d.c list): each marker alone
+        // opens the gate, unrelated code does not.
+        assertTrue(PatternNFunctionNameResolver.hasLegacyMarker("""var a="nn"[0];"""))
+        assertTrue(PatternNFunctionNameResolver.hasLegacyMarker("""var a="n"[0];"""))
+        assertTrue(PatternNFunctionNameResolver.hasLegacyMarker("""var a=String.fromCharCode(110);"""))
+        assertTrue(PatternNFunctionNameResolver.hasLegacyMarker("""x.get("n"))&&(y);"""))
+        assertFalse(PatternNFunctionNameResolver.hasLegacyMarker("var x=1;"))
+        assertFalse(PatternNFunctionNameResolver.hasLegacyMarker(""))
+    }
+
+    @Test
+    fun l9dMarkerPresentButNoPatternMatchesIsWrapped() {
+        val thrown = assertFailsWith<PlayerJsException> {
+            resolveN("""var z="nn"[0];var nothing=1;""")
+        }
+        assertEquals(
+            "Could not find deobfuscation function with any of the known patterns " +
+                "in the base JavaScript player code",
+            thrown.message
+        )
+    }
+
+    // l9d pattern 1: null)&&(b=ARR[idx](x) — array-indexed form.
+    @Test
+    fun l9dPattern1ArrayIndexed() {
+        val js = """var m="nn"[0];null)&&(b=NFARR[1](q);var NFARR=[zero,chosenOne,two];"""
+        assertEquals("chosenOne", resolveN(js))
+        assertEquals("chosenOne", resolveN(js, sigName = "ANOTHER_SIG"))
+    }
+
+    // l9d pattern 2: &&(b="nn"[...],c=a.get(b))&&(c=ARR[idx](x).
+    @Test
+    fun l9dPattern2GetFormArrayIndexed() {
+        val js = """var z="nn"[0];&&(b="nn"[xyz],c=a.get(b))&&(c=NARR[1](q));var NARR=[first,chosenTwo,third];"""
+        assertEquals("chosenTwo", resolveN(js))
+    }
+
+    // l9d pattern 3: f(x),a=b.c[d]||null)&&(a=ARR[idx](.
+    @Test
+    fun l9dPattern3NullFallbackArrayIndexed() {
+        val js = """var z="nn"[0];aa(bb),cc=dd.ee[ff]||null)&&(cc=FNARR[2](q);var FNARR=[a0,b1,chosenThree];"""
+        assertEquals("chosenThree", resolveN(js))
+    }
+
+    // l9d pattern 4: a="nn"[+b.c],d(e),f=g.h[i]||null)&&(ff=ARR[idx](.
+    // Note: pattern 3's substring (the d(e),f=g.h[i]||null)&&(…) tail)
+    // also matches this shape and is tried first, but it captures the
+    // same candidate array and index as pattern 4, so the resolved name
+    // is identical either way; the fixture pins the pattern-4 shape's
+    // outcome through resolve().
+    @Test
+    fun l9dPattern4NnIndexedForm() {
+        val js = """a="nn"[+b.c],d(e),f=g.h[i]||null)&&(ff=ARR4[1](q);var ARR4=[x,chosenFour,y];"""
+        assertEquals("chosenFour", resolveN(js))
+    }
+
+    // l9d pattern 5: a="nn"[+b.c],d=e.get(f))…||NAME("") — the only
+    // one-group pattern, so group 1 is returned directly (no array).
+    @Test
+    fun l9dPattern5SingleGroupDirectReturn() {
+        val js = """a="nn"[+b.c],d=e.get(f))junk||chosenFive("");"""
+        assertEquals("chosenFive", resolveN(js))
+    }
+
+    // l9d pattern 6: a="nn"[+b.c],d=e.get(f))&&(d=ARR[idx](x).
+    @Test
+    fun l9dPattern6NnGetFormArrayIndexed() {
+        val js = """a="nn"[+b.c],d=e.get(f))&&(d=ARR6[2](q);var ARR6=[x,y,chosenSix];"""
+        assertEquals("chosenSix", resolveN(js))
+    }
+
+    // l9d pattern 7: (a=String.fromCharCode(110),b=c.get(d))&&(e=ARR[idx](x).
+    @Test
+    fun l9dPattern7FromCharCodeArrayIndexed() {
+        val js = """(a=String.fromCharCode(110),b=c.get(d))&&(e=ARR7[1](q);var ARR7=[x,chosenSeven];"""
+        assertEquals("chosenSeven", resolveN(js))
+    }
+
+    // l9d pattern 8: .get("n"))&&(y=ARR[idx](x) — its prefix is itself
+    // one of the legacy markers.
+    @Test
+    fun l9dPattern8GetNArrayIndexed() {
+        val js = """x.get("n"))&&(y=ARR8[0](q);var ARR8=[chosenEight,z];"""
+        assertEquals("chosenEight", resolveN(js))
+    }
+
+    // A winning pattern whose array index is out of range fails through
+    // l9d.b's wrap, with the source's exact message.
+    @Test
+    fun l9dArrayIndexOutOfBoundsIsWrapped() {
+        val thrown = assertFailsWith<PlayerJsException> {
+            resolveN("""var z="nn"[0];null)&&(b=NFARR[9](q);var NFARR=[zero,one];""")
+        }
+        assertEquals(
+            "Could not find deobfuscation function with any of the known patterns " +
+                "in the base JavaScript player code",
+            thrown.message
+        )
     }
 }

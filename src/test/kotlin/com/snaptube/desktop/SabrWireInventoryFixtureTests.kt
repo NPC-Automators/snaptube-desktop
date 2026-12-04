@@ -60,9 +60,12 @@ import kotlin.test.assertEquals
  * NextRequestPolicy, VideoPlaybackAbrRequest, StreamerContext,
  * SabrContextUpdate and FormatInitializationMetadata).
  *
- * ANTI-CIRCULARITY: every fixture below was derived BY HAND from the
- * field inventory in EXTRACTOR-RE.md s5.1 (field numbers + types) using
- * only the protobuf wire rules stated there / in WireCodec's docs:
+ * ANTI-CIRCULARITY: every fixture below was derived from the
+ * field inventory in EXTRACTOR-RE.md s5.1 (field numbers + types) via
+ * the committed independent Python encoder script
+ * `tools/gen_fixtures.py` — a plain-protobuf encoder written from the
+ * s5.1 inventory, NOT the Kotlin codec under test — using only the
+ * protobuf wire rules stated there / in WireCodec's docs:
  *   tag byte(s) = varint(field_number shl 3 or wire_type),
  *   wire types: varint=0, fixed64=1, length-delimited=2, fixed32=5,
  *   varint = 7 bits per byte, little-endian groups, high bit = continue,
@@ -70,7 +73,9 @@ import kotlin.test.assertEquals
  *   INT32 therefore takes 10 bytes), SINT32 = zigzag, FLOAT = little-
  *   endian fixed32 of the raw IEEE-754 bits, STRING/BYTES/message =
  *   varint length + raw bytes, repeated numeric = unpacked.
- * Each fixture carries its derivation in comments. NONE of the byte
+ * Each fixture carries its derivation in comments: those per-fixture
+ * arithmetic notes are the hand-derived anchors against which the
+ * encoder's output was checked. NONE of the byte
  * arrays was produced by running the codec under test. Every test
  * asserts BOTH decode(fixture) == expected AND encode(expected) ==
  * fixture, so a codec that disagrees with the inventory fails here even

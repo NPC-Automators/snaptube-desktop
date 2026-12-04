@@ -49,6 +49,18 @@ interface WebViewBridge {
     suspend fun evaluateJavascript(script: String): String?
 
     /**
+     * BotGuard page handoff (K6-2): carry the transformed Create
+     * challenge [data] — the output of the `o.xf5.h` transform, already
+     * applied natively by the caller — into the loaded BotGuard page and
+     * run the VM with it (`data = xf5.h(body)` → `runBotGuard(data)` in
+     * the original's `PoTokenWebView.downloadAndRunBotguard()` callback).
+     * Returns the page's `botguardResponse`, or null when the page
+     * produced none. Implementations must receive [data] verbatim: the
+     * transform is the caller's, never the bridge's.
+     */
+    suspend fun runBotGuard(data: String): String?
+
+    /**
      * Register (or replace) the request interceptor. The handler returns a
      * replacement response body for a request URL, or null to let the request
      * proceed untouched. BaseJsPatch uses this for `/player/…/base.js`.

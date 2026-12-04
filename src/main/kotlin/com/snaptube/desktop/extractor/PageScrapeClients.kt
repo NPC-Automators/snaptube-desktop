@@ -7,9 +7,11 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * K5-D — the page-scrape pseudo-clients and the YOUTUBEAPI path of
- * EXTRACTOR-RE.md §2.2, as standalone components. NOT wired into
- * [YouTubeExtractor] (that file is owned by another workstream); the
- * coordinator wires these in — see the class docs for the exact seam.
+ * EXTRACTOR-RE.md §2.2, as standalone components. Wired into
+ * [YouTubeExtractor]'s sweep: a host supplies these components to the
+ * extractor, which routes the pseudo-client configs to them (K6 sweep
+ * fix: a supplied component's failure is recorded as that failure by
+ * the sweep, not re-labelled "unavailable").
  *
  * Original dispatch (`Youtube.d0()`, §2.2): `YOUTUBEWEB_HTML_MOBILE` →
  * `parseByMobilePage`, `YOUTUBEWEB_HTML_PC` → `parseByPcPage`, all

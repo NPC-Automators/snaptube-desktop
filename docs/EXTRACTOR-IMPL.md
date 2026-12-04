@@ -800,6 +800,12 @@ two false premises it exposed are corrected in place above (Onesie
   the update status machine, and in-memory-only info cache (the
   original persists to SharedPreferences under `PLUGIN_INFO_<name>`;
   the storage key is modelled, persistence is a host concern).
+  **K6 CORRECTION (re-audit, 2026-12-04):** three of those K5 claims
+  were wrong — `o/ck8.java` WAS in the audit artifacts (the comparator
+  and gate semantics are now ported exactly, Wave K6), FAILED is a
+  per-attempt auto-retry event in the original (not terminal), and
+  the info cache gained the host persistence seam the re-audit
+  required (waiver rejected). See the Wave K6 section.
 - **Onesie transport (was BLOCKER)** — `extractor/onesie/`:
   `Su7Crypto` (32-byte key split AES-128/HMAC, AES/CTR/NoPadding,
   fresh IV, encrypt-then-MAC over ciphertext‖IV, full HmacSHA256 tag,
@@ -821,6 +827,15 @@ two false premises it exposed are corrected in place above (Onesie
   `{"integrityToken": …}` object acceptance is removed. `o.xf5.h`
   Create parser added with positional-field semantics (not wired into
   the raw-body Create contract — documented in code).
+  **K6 CORRECTION:** that non-wiring was a gap, not a design choice —
+  the original's Create response always flows through `xf5.h` into
+  `runBotGuard(data)`; Wave K6 wires it (see below). Also on `l9d`:
+  its 8 patterns + markers are byte-identical to the recovered source
+  and the resolver is wired, but the supplier chain (abstract
+  `deobfuscation/a.c`, concrete `o.eg1`) is absent from all artifacts,
+  so whether `l9d.b` IS the live supplier implementation (vs. a
+  legacy-only path) is **unverified** — the K5 text asserted the
+  port unconditionally.
 - **GVS exception semantics** — the `runCatching{}.getOrNull()`
   swallow in `YouTubeExtractor` is gone: a `PoTokenException` fails
   that client attempt (surfaced as ERR_POTOKEN_EXTRACT_FAIL, the
@@ -828,6 +843,9 @@ two false premises it exposed are corrected in place above (Onesie
   null return yields token-less success. GVS POT is also no longer
   appended for live/post-live-DVR streams (the original's exclusion),
   detected from the player response with the parser's own rule.
+  **K6 CORRECTION:** the K5 exclusion was over-broad — the original's
+  `Parser.addPoToken` gate is `isPostLiveDvr` ONLY (plain live streams
+  DO get `pot=`); Wave K6 narrows the condition to match.
 - **Corrected constants (audit RE-verified)** — client hosts
   YOUTUBEWEB_HTML_MOBILE + YOUTUBEAPI = `www.youtube.com`; codec
   recommendBitrate 144P family = 200 (8 entries), 240P family = 300
@@ -838,7 +856,10 @@ two false premises it exposed are corrected in place above (Onesie
 - **§3.2 host orchestration** — `AvailabilityChecker.checkAndWait`
   added and wired as an OPT-IN gate in `YtDlpService.extractInfo`
   (original message shape on unavailable; no checker = no gate, no
-  phone-home); JS-cache warm-up exposed as
+  phone-home). **DISCLOSED DEVIATION:** the original ALWAYS gates —
+  the desktop default-off opt-in diverges deliberately (no phone-home
+  without host consent), and the original's tracked-source condition
+  for gating is dropped; JS-cache warm-up exposed as
   `YtDlpService.preloadYouTubeJsCache()` (the original schedules it
   5 s after init; no service-layer scheduler exists on desktop);
   `WebExtractFailureStore` (8-entry, one-shot drain) and
@@ -877,7 +898,9 @@ two false premises it exposed are corrected in place above (Onesie
   `ExtractedMediaInfo` model with no JSON envelope (waiver candidate).
 - **Test hardening** — inventory-derived byte fixtures for all 59
   Wire messages (50 new; derivation arithmetic in comments, produced
-  with an independent encoder, not the codecs); MtDownloader
+  with an independent encoder, not the codecs — the encoder script is
+  committed at `tools/gen_fixtures.py` since K6; the fixture test
+  header now states this provenance accurately); MtDownloader
   full + resume execution tests and HlsDownloader execution tests
   (MockEngine, incl. an AES-128 segment with sequence IV); Rhino
   end-to-end decipher tests (5 of 7 locator patterns execute
@@ -886,3 +909,95 @@ two false premises it exposed are corrected in place above (Onesie
   file); breaker tests asserting literal durations incl. the
   corrected 6 h load-guard boundary. The pre-K5 GenerateIT test was
   updated to the corrected xf5.i semantics.
+
+## Wave K6 — bounded closure of the re-audit's findings (2026-12-04)
+
+The independent re-audit of K5 returned NOT-COMPLETE with 4 MAJOR
+items. K6 closes them; a separate team spot-re-audits the touched
+items only.
+
+- **Plugin gate fidelity (§1.2, was MAJOR)** — `PluginSystem.kt`
+  rewritten against `o/ck8.java` (which WAS in the audit artifacts;
+  the K5 "outside the decompiled set" premise is retracted above):
+  version compare ports `ck8.d` (string-equal segment advance,
+  numeric compare of first differing pair, prefix rule by length
+  signum — `"1.0" < "1.0.0"`, no zero-padding equality) and `ck8.y`
+  requires first-segment string equality, so cross-major versions are
+  REJECTED (min 6.0.5 vs offered 7.0.0 inadmissible). Cache admission
+  ports `ck8.w` only: `supported=false` and below-min infos ARE
+  admitted (the K5 test that enshrined the refusal inversion is
+  replaced); `PluginInfo` gained `cpu_abi`/`size`, `supported` is
+  nullable. The status model is now the original's `PluginStatus`
+  (`a.z()`: NOT_INSTALLED/INSTALLED/NEED_UPGRADE/UNSUPPORTED) — the
+  K5 invented lifecycle enums are deleted. FAILED is a per-attempt
+  event with immediate auto-retry while the counter allows; the
+  counter wraps 3→1 on new download initiation, is in-memory only,
+  and there is NO `reset()`; `checkForUpdate` throws no longer touch
+  the counter. Hot-swap is connected: `PluginLoader.loadNewestInto`
+  routes loads through `PluginId.p()`'s gate (`PluginRuntime.
+  tryLoadNewestVersion`); gate-closed ⇒ the JAR is never opened.
+  Persistence seam added (re-audit rejected the waiver):
+  `PluginInfoStore` (in-memory default + file store in the
+  SharedPreferences role), Gson-compatible JSON under
+  `PLUGIN_INFO_<name>`, read back on memory-miss and used for gate
+  decisions when fetch fails. Flagged inferences (in code KDoc):
+  host-supplied installed version (no desktop plugin-dir scan), the
+  hand-rolled JSON codec's field order, the file-store layout.
+- **xf5.h wiring (was MAJOR)** — `WebViewBridge` gains
+  `runBotGuard(data)`: the Create response now always passes through
+  `parseCreateResponse` (the xf5.h transform) and the transformed
+  `data` is what the bridge hands to the page; an untransformable
+  Create body fails the generator build — the raw body never reaches
+  the page. Implemented in `UnavailableWebViewBridge`, the Android
+  bridge, and the test fake. The "not wired by design" wording is
+  gone.
+- **GVS live gate (was MAJOR)** — exclusion narrowed to
+  `isPostLiveDvr` ONLY, per the original's `Parser.addPoToken`
+  (`uj6.y`); plain live streams get `pot=` again. Extractor-level
+  tests cover all four cases (throw → client fails, null →
+  token-less, live → appended, post-live-DVR → excluded).
+- **§3.1 wiring (was MAJOR)** — `YouTubeDataAdapterClient.
+  postInnertube` now uses the ported components in the original's
+  order: `ScrapedClientSettings.headers()` (no more ad-hoc headers),
+  `ForceRestrictInterceptor` on every InnerTube URL, the 20 MiB
+  `BoundedAdapterCache` (consulted pre-POST, populated on success;
+  the original's carrier is the OkHttp disk cache — the desktop seam
+  sits in that position), `WebApiFallbackSelector` (country
+  short-circuit seam + throwable fallback decision using the
+  sanitiser's login check). NOT wired, with evidence recorded in
+  code: the API-adapter leg itself (no protobuf BrowseResponseV2
+  adapter exists in the desktop tree — the selector decides and the
+  host-supplied `apiFallback` seam engages; default rethrows, as
+  before), PREF sanitiser entry points (they run in the original's
+  cookie-jar layer; this client owns no cookie store), and the
+  5-engine dispatch (only the enumeration was ever ported; the
+  original's dispatch sits in a proxy class with no desktop call
+  site).
+- **Small corrections** — MovieVideoConfig predicate ported from
+  `data/a.java` (strict `>`, 600 s default, title-only keywords,
+  isYoutube + format-is-video gates; the boundary test corrected);
+  Onesie TV headers are now `tu7.c()` verbatim — the K5 PlayStation
+  UA literal was INVENTED and is replaced by the real one, `Sec-GPC:
+  1` added, header order/casing corrected; decoder strictness aligned
+  (Okio-equivalent decoding for Okio-decoded fields, wa0 whitespace
+  tolerance, MIME/Okio semantics on the videoId path), `tu7` edges
+  (TTL-0 → 300 s default, anti-hijack prefix strip, redirector/URL
+  error shapes), `vu7` two-level error wrapping; availability gate
+  error no longer uses the invented ERR_NETWORK numeric — it throws
+  NOT_SUPPORTED with the original's `"Code:…"` message (the desktop
+  merged `ExtractionException` still requires a code argument, so
+  ERR_UNKNOWN/0 stands in for the original's code-less exception —
+  flagged here for the spot re-audit); YOUTUBEAPI is in the default
+  sweep candidate list and supplied-component failures are recorded
+  as failures, not "unavailable"; registry routing in
+  `YtDlpService.extractInfo` is host-match based (`find(url) !=
+  null`), so FacebookWebExtractor is reachable (NOT_SUPPORTED →
+  yt-dlp fall-through), matching the original's host dispatch.
+- **Housekeeping** — `tools/gen_fixtures.py` committed (the K5
+  builders' independent encoder); the SABR fixture test header now
+  states provenance accurately; the pattern-5 wording is corrected
+  everywhere (P5 is P3's c-specialisation with different strings,
+  shadowed because P3 matches a superset first — NOT a verbatim
+  duplicate); direct l9d resolver unit tests added (gate + all 8
+  patterns); HLS explicit-IV execution test added (raw UTF-8 IV
+  attribute, deliberately non-hex string).

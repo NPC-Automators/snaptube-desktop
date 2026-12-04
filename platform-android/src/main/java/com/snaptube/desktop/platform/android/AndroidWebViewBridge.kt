@@ -188,6 +188,17 @@ class AndroidWebViewBridge(context: Context) : WebViewBridge {
         return result.await()
     }
 
+    /**
+     * K6-2 BotGuard handoff: [data] is the `o.xf5.h` output — a JSON
+     * object string built natively by the provider — so it is embedded
+     * as the object literal argument of the page's `runBotGuard(data)`
+     * call, exactly the value the original's callback assigns before
+     * invoking `runBotGuard`. The evaluated result is the page's
+     * botguardResponse, stringified by [evaluateJavascript].
+     */
+    override suspend fun runBotGuard(data: String): String? =
+        evaluateJavascript("runBotGuard($data)")
+
     override fun setRequestInterceptor(handler: (suspend (url: String) -> String?)?) {
         requestInterceptor = handler
     }

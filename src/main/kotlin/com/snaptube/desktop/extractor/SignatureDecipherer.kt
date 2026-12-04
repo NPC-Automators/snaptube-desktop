@@ -96,7 +96,12 @@ object SigFunctionLocator {
         """\bm=([a-zA-Z0-9$]{2,})\(decodeURIComponent\(h\.s\)\)"""
     )
 
-    // Pattern 5 — g49 int form, group 1. (Verbatim: the source pattern has no closing paren.)
+    // Pattern 5 — g49 int form, group 1. NOT a verbatim duplicate of
+    // pattern 3: it is pattern 3's c-specialisation, with different
+    // strings (the variable is pinned to the literal `c`, and the source
+    // pattern has no closing paren). Pattern 3 matches a superset of
+    // pattern 5's shape and is tried first, so pattern 5 is unreachable
+    // (shadowed) through locate() — it is kept for table fidelity.
     private val PATTERN_C = Regex(
         """\bc&&\(c=([a-zA-Z0-9$]{2,})\(decodeURIComponent\(c\)\)"""
     )
