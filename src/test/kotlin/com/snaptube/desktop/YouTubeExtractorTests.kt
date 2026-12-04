@@ -51,6 +51,20 @@ class YouTubeExtractorTests {
         }
     }
 
+    /**
+     * Player-response fixture. Two non-obvious requirements of the sweep
+     * pipeline (SABR strategy filter half, which runs inside
+     * attemptClient BEFORE the GVS pot step — CI run 47300367873):
+     *  - every parsed format needs a `contentLength`: without one the
+     *    parser sets estimatedBytes = 0, the filter's shouldDrop drops
+     *    zero-length formats, and with no survivor it throws
+     *    ERR_PARSE "No valid media items" before GVS is ever reached;
+     *  - a second surviving parsed format (itag 140 audio) is needed:
+     *    a sole itag-18 survivor trips the filter's isOnly360pResult
+     *    rule and throws ERR_PARSE "Only 360P item".
+     * The URLs carry no `dur` parameter, so the truncated-format test
+     * (which requires dur > 0) cannot drop either format.
+     */
     private fun playerResponseJson(isLive: Boolean, isLiveContent: Boolean, isPostLiveDvr: Boolean): String =
         """
         {
@@ -66,7 +80,8 @@ class YouTubeExtractorTests {
           },
           "streamingData": {
             "formats": [
-              {"itag": 18, "url": "https://example.com/videoplayback?itag=18", "approxDurationMs": "10000"}
+              {"itag": 18, "url": "https://example.com/videoplayback?itag=18", "contentLength": "1000000", "approxDurationMs": "10000"},
+              {"itag": 140, "url": "https://example.com/videoplayback?itag=140", "contentLength": "200000", "approxDurationMs": "10000"}
             ]
           }
         }
