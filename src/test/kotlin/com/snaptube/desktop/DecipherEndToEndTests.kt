@@ -94,13 +94,13 @@ class DecipherEndToEndTests {
         assertEquals("marapn", nOut)
     }
 
-    // Pattern 2 — CONSTANT + INPUT: x&&(x=CF(5,decodeURIComponent)(x))
+    // Pattern 2 — CONSTANT + INPUT: x&&(x=CF(5,decodeURIComponent(x)))
     // renders the call CF(5, a): the constant 5 is the splice count.
     @Test
     fun pattern2ConstantInputEndToEnd() {
         val js = fixture(
             """var CF=function(k,a){a=a.split('');XY["rv"](a);XY["sp"](a,k);return a.join('')};""",
-            """x&&(x=CF(5,decodeURIComponent)(x));"""
+            """x&&(x=CF(5,decodeURIComponent(x)));"""
         )
         assertEndToEnd(
             js, "CF",

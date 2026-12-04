@@ -200,7 +200,8 @@ class OnesieTransportTests {
             OnesieEndpointResolver(http).resolve()
         }
         assertEquals(ExtractionException.ERR_ONESIE_REQUEST, ex.code)
-        assertTrue(ex.message!!.startsWith("url invalid"))
+        // ExtractionException formats messages as "[<code>] <msg>" (§1.1).
+        assertTrue(ex.message!!.startsWith("[25] url invalid"))
     }
 
     // -- vu7 orchestration ---------------------------------------------------
