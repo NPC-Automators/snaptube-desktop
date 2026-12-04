@@ -419,12 +419,12 @@ object PatternNFunctionNameResolver : NFunctionNameResolver {
     private val NAME_PATTERNS = listOf(
         Regex("""null\)(?:&&)?\(?[a-zA-Z]=([_a-zA-Z0-9$]+)\[(\d+)]\([a-zA-Z0-9]\)"""),
         Regex("""(?x)&&\(b="n+"\[[a-zA-Z0-9.+$]+\],c=a\.get\(b\)\)&&\(c=([a-zA-Z0-9$]+)(?:\[(\d+)\])?\([a-zA-Z0-9]\)"""),
-        Regex("""[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+\),[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+]\|\|null\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]\("""),
-        Regex("""[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+\),[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+]\|\|null\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]"""),
-        Regex("""[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+\)\).+\|\|([a-zA-Z0-9$_]+)\(""\)"""),
-        Regex("""[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+\)\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]"""),
-        Regex("""\([a-zA-Z0-9$_]=String\.fromCharCode\(110\),[a-zA-Z0-9$_]=[a-zA-Z0-9$_]\.get\([a-zA-Z0-9$_]\)\)&&\([a-zA-Z0-9$_]=([a-zA-Z0-9$_]+)(?:\[(\d+)])?\([a-zA-Z0-9$_]\)"""),
-        Regex("""\.get\("n"\)\)&&\([a-zA-Z0-9$_]=([a-zA-Z0-9$_]+)(?:\[(\d+)])?\([a-zA-Z0-9$_]\)""")
+        Regex("""[a-zA-Z0-9${'$'}_]+\([a-zA-Z0-9${'$'}_]+\),[a-zA-Z0-9${'$'}_]+=[a-zA-Z0-9${'$'}_]+\.[a-zA-Z0-9${'$'}_]+\[[a-zA-Z0-9${'$'}_]+]\|\|null\)&&\([a-zA-Z0-9${'$'}_]+=([a-zA-Z0-9${'$'}_]+)\[(\d+)]\("""),
+        Regex("""[a-zA-Z0-9${'$'}_]="nn"\[\+[a-zA-Z0-9${'$'}_]+\.[a-zA-Z0-9${'$'}_]+],[a-zA-Z0-9${'$'}_]+\([a-zA-Z0-9${'$'}_]+\),[a-zA-Z0-9${'$'}_]+=[a-zA-Z0-9${'$'}_]+\.[a-zA-Z0-9${'$'}_]+\[[a-zA-Z0-9${'$'}_]+]\|\|null\)&&\([a-zA-Z0-9${'$'}_]+=([a-zA-Z0-9${'$'}_]+)\[(\d+)]"""),
+        Regex("""[a-zA-Z0-9${'$'}_]="nn"\[\+[a-zA-Z0-9${'$'}_]+\.[a-zA-Z0-9${'$'}_]+],[a-zA-Z0-9${'$'}_]+=[a-zA-Z0-9${'$'}_]+\.get\([a-zA-Z0-9${'$'}_]+\)\).+\|\|([a-zA-Z0-9${'$'}_]+)\(""\)"""),
+        Regex("""[a-zA-Z0-9${'$'}_]="nn"\[\+[a-zA-Z0-9${'$'}_]+\.[a-zA-Z0-9${'$'}_]+],[a-zA-Z0-9${'$'}_]+=[a-zA-Z0-9${'$'}_]+\.get\([a-zA-Z0-9${'$'}_]+\)\)&&\([a-zA-Z0-9${'$'}_]+=([a-zA-Z0-9${'$'}_]+)\[(\d+)]"""),
+        Regex("""\([a-zA-Z0-9${'$'}_]=String\.fromCharCode\(110\),[a-zA-Z0-9${'$'}_]=[a-zA-Z0-9${'$'}_]\.get\([a-zA-Z0-9${'$'}_]\)\)&&\([a-zA-Z0-9${'$'}_]=([a-zA-Z0-9${'$'}_]+)(?:\[(\d+)])?\([a-zA-Z0-9${'$'}_]\)"""),
+        Regex("""\.get\("n"\)\)&&\([a-zA-Z0-9${'$'}_]=([a-zA-Z0-9${'$'}_]+)(?:\[(\d+)])?\([a-zA-Z0-9${'$'}_]\)""")
     )
 
     /** l9d.d: true iff any legacy marker occurs in [js]. */
@@ -441,7 +441,7 @@ object PatternNFunctionNameResolver : NFunctionNameResolver {
             val match = NAME_PATTERNS.firstNotNullOfOrNull { it.find(js) }
                 ?: throw PlayerJsException("no l9d pattern matched")
             val candidate = match.groupValues[1]
-            if (match.groupCount == 1) return candidate
+            if (match.groupValues.size == 2) return candidate
             // Step 3 — group 2 indexes the `var <candidate> = [...]` name array.
             val index = match.groups[2]?.value?.toIntOrNull()
                 ?: throw PlayerJsException("l9d pattern matched without an array index")

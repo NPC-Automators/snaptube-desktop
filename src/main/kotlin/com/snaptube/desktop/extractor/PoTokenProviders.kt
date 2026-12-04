@@ -709,7 +709,7 @@ class BotGuardPoTokenProvider(
                 ?.jsonPrimitive?.contentOrNull
         }
         val rebuilt = buildJsonObject {
-            put("messageId", stringAt(0) ?: return null)
+            put("messageId", JsonPrimitive(stringAt(0) ?: return null))
             put("interpreterJavascript", buildJsonObject {
                 put(
                     "privateDoNotAccessOrElseSafeScriptWrappedValue",
@@ -720,10 +720,10 @@ class BotGuardPoTokenProvider(
                     firstStringInArrayAt(2)?.let { JsonPrimitive(it) } ?: JsonNull
                 )
             })
-            put("interpreterHash", stringAt(3) ?: return null)
-            put("program", stringAt(4) ?: return null)
-            put("globalName", stringAt(5) ?: return null)
-            put("clientExperimentsStateBlob", stringAt(7) ?: return null)
+            put("interpreterHash", JsonPrimitive(stringAt(3) ?: return null))
+            put("program", JsonPrimitive(stringAt(4) ?: return null))
+            put("globalName", JsonPrimitive(stringAt(5) ?: return null))
+            put("clientExperimentsStateBlob", JsonPrimitive(stringAt(7) ?: return null))
         }
         return rebuilt.toString()
     }
