@@ -111,3 +111,229 @@ Every library/module in the Kotlin/Java app must have a named Rust/Tauri counter
 - engine `comments.rs`: `parse_comments_json(text:&str)->Vec<VideoComment>` pure (yt-dlp -J `comments` array) + `pub async fn fetch_comments(tools:&ToolPaths, url:&str, limit:u32)->EngineResult<Vec<VideoComment>>`.
 - Frontend: `js/icons.js` (Material Icons replacement), `js/remote_image.js` (Coil replacement), `js/player_extras.js` (LyricsSyncBox + keyboard shortcuts: Space/K play-pause, arrows seek ±10 / volume, M mute, F fullscreen), `js/search_filters.js`, `js/play_filters.js`.
 - The Python native-host script (stdlib only) is bundled unchanged at `app/src-tauri/resources/snaptube-native-host.py`.
+
+
+---
+
+# Addendum — Extractor Port Program (R0 survey + plan, 2026-12-05) (BINDING)
+
+User order 2026-12-05: after Kotlin `main` was made 100% same (K8), the
+extension improved, and `main` released as v0.0.2, work starts on this branch
+("pore rust branch e kaj suru koro" — the plain-words go-ahead for processing
+this repo's `rust-tauri` branch). This addendum governs the port of the
+**recovered native extractor** (Kotlin K1→K8) into Rust. The sections above
+(the Nov desktop-app rewrite) remain in force where they do not conflict;
+where they conflict for extractor scope, THIS addendum wins.
+
+## Reference implementation (spec of record, READ-ONLY)
+
+Kotlin on branch `main`, extractor code at head `d792446` (K8-complete;
+`main` has since advanced only in `extension/`). 480 desktop `@Test` in 37
+files + 32 Android `@Test` (Android module out of scope except contracts).
+Behavioural evidence: `docs/EXTRACTOR-IMPL.md` on `main` (K1→K8 sections),
+`~/workspace/snaptube-re/EXTRACTOR-RE.md`, the parity matrix
+`~/workspace/snaptube-re/full/01-parity-matrix.md` (32/32 rows closed:
+23 PARITY, 6 CLOSED-BY-BOUND, 2 WAIVED, 1 deliberate DIVERGENCE — plugin
+pinned-cert verification, user-sanctioned; **port the divergence too**).
+
+## R0 survey — what is actually on this branch (2026-12-05)
+
+- Workspace: `snaptube-core` (pure logic: models, site catalog, detect,
+  filename/format/id3/subtitle utilities), `snaptube-db` (rusqlite app
+  persistence), `snaptube-engine` (yt-dlp/ffmpeg orchestration, download
+  manager, axum bridge on 127.0.0.1:17420), `app/src-tauri` (Tauri 2
+  commands) + vanilla-JS UI. 80 `.rs` files, 28,721 lines, **884 tests**.
+- **There is NO recovered-extractor code on this branch.** No Innertube
+  client, no sig/nsig, no PO tokens, no SABR, no Onesie, no plugin system,
+  no native downloaders (mtdownload/HLS), no onlineConfig. Extraction is
+  yt-dlp only (`engine/extract.rs`, `ytdlp_args.rs`, `ytdlp_parse.rs`).
+  This matches the Kotlin app's own fallback role for yt-dlp; the native
+  extractor is added as the primary path, yt-dlp stays as fallback —
+  exactly the Kotlin `YtDlpService` behaviour.
+- CI: `.github/workflows/rust-tauri.yml` — one `rust` job (test, release
+  build, fmt hard gate, clippy `-D warnings` hard gate) + Linux bundle job.
+  Push to `rust-tauri` under `rust/**` triggers it; `workflow_dispatch`
+  available for the second verification run.
+- Deps on hand: serde/serde_json/thiserror/tokio (workspace), reqwest
+  (rustls) + axum + sha2 (engine), rusqlite + argon2 (db), url + uuid (core).
+
+## Architecture decisions (binding for all R-waves)
+
+1. **New crate `crates/snaptube-extract`** holds the ported extractor:
+   pure logic + transport *traits* (mirroring the Kotlin seams). It must not
+   depend on reqwest/Tauri directly. `snaptube-engine` provides the concrete
+   transports (reqwest HTTP, JS engine) and the orchestration service;
+   `app/src-tauri` only calls engine. `#![forbid(unsafe_code)]` everywhere.
+2. **HTTP seam**: an `HttpTransport` trait in snaptube-extract mirroring the
+   Kotlin Ktor seam's call shape; reqwest implementation in engine (rustls,
+   as already configured). Tests use fake transports, as the Kotlin tests do.
+3. **JS engine seam**: a `JsEngine` trait in snaptube-extract mirroring
+   Kotlin's `JsEngine.kt` seam (Kotlin chose Rhino behind the seam; the
+   WebView leg stays a host seam). Rust desktop implementation = **Boa**
+   (`boa_engine`, pure Rust) in engine, added in R3. Decipher code must
+   never call Boa directly — only the trait.
+4. **SABR Wire codecs are hand-written** (as in Kotlin K4a): no prost /
+   protobuf codegen. This is what makes the unknown-enum preservation rule
+   (parity row 12, K7 A2) expressible exactly. Unknown fields round-trip
+   through `unknown_fields` storage, as in Kotlin.
+5. **Plugin payload execution is a documented bound, not a fake**: the
+   Kotlin desktop loader executes JVM JAR plugins; a Rust runtime cannot.
+   R10 ports the gate (ck8-exact), the `PluginStatus` machine, persistence,
+   startup loading (K7.1 convention) and the pinned-cert verification
+   divergence (fail-closed), and records payload execution as a
+   JVM-runtime-bound seam in this contract — the analogue of Kotlin's own
+   "desktop-infeasible" notes. Nothing may pretend a JAR ran.
+6. **Evidence bounds carry over**: parity-matrix bounds for rows
+   7/8/9/15/17/22/24/27/31 are documented bounds in the Rust port too
+   (device/Google POT, BotGuard VM bytecode, BaseJsPatch mint snippet,
+   Onesie live key, `o.qh8` HLS parser, `o.iq` network leg, Facebook inject
+   JS, attestation, legacy rule tables). Honest seams stay honest: desktop
+   PO mint returns `webview_unsupported`; Onesie runs only with a
+   configured key (`SNAPTUBE_ONESIE_API_KEY`).
+7. **Tests are the parity instrument**: each wave translates the named
+   Kotlin test files; per-area Rust counts are reported against Kotlin
+   counts in the wave report and in the reconciliation table (§R16).
+   Tests that cannot translate (host/WebView/device-dependent) are recorded
+   in the table with the reason — never silently dropped. Superseded
+   Nov-era tests are never deleted silently: a removal is named in the
+   wave report and replaced by the Kotlin-derived counterpart where one
+   exists.
+8. **Native-libs reuse verdicts** (`turjaun985123/snaptube-native-libs-rs`,
+   340 tests): `libvideo-rs` (MP4 muxer) and `mp3cvt-rs` (M4A→MP3) are
+   *candidates* for the R9 download post-processing path — the Kotlin
+   desktop code itself uses ffmpeg there, so reuse is optional and decided
+   in R9 with the parity behaviour as the judge; `mmkv-rs`, `fastmd5-rs`,
+   `imagehash-rs`, `zstd-jni-rs`, `nms-rs`, `pglarmor-rs`, `daemon-rs`,
+   `crashlytics-rs`, `matrix-hook-rs`, `buffer-pgl-rs`, `file-lock-pgl-rs`,
+   `tt-ugen-layout-rs` have **no desktop-extractor equivalent** in the
+   Kotlin reference (Android-native concerns) — not reused, recorded here
+   so the question is settled, not re-litigated per wave.
+
+## Kotlin → Rust module map (extractor scope)
+
+| Kotlin (main, `com.snaptube.desktop`) | Rust target | Wave |
+|---|---|---|
+| `extractor/ExtractorFramework.kt`, error model | `extract::framework`, `extract::error` | R1 |
+| `extractor/YouTubeClientConfig.kt` (32 clients + hosts) | `extract::clients` | R1 |
+| `extractor/InnertubeClient.kt` (request/context) | `extract::innertube` | R1 |
+| Circuit breaker + persisted store (in `InnertubeClient`/platform) | `extract::breaker` | R2 |
+| `extractor/YouTubeStreamingParser.kt` | `extract::streaming_parser` | R2 |
+| `extractor/MovieVideoConfig.kt`, `YouTubeCodecTable.kt` | `extract::movie_config`, `extract::codec_table` | R2 |
+| `extractor/AudioTrackLogic.kt`, `OriginalTrackGraft.kt`, `VideoAudioMuxPairing.kt` | `extract::audio_tracks`, `extract::mux_pairing` | R2 |
+| `extractor/JsEngine.kt` (seam) + `SignatureDecipherer.kt` | `extract::js_engine` (trait), `extract::decipher`; Boa impl in engine | R3 |
+| `extractor/NsigChain.kt`, `DecipherStages.kt` (eg1→znc→vd7→iz1→t2d) | `extract::nsig_chain`, `extract::decipher_stages` | R4 |
+| `extractor/PoTokenProviders.kt` (incl. BaseJsPatch, caching, breaker tie-in) | `extract::po_token` | R5 |
+| Player POT leg (doc 27 semantics, in `YouTubeExtractor.kt`) | `extract::player_pot` | R5 |
+| xf5 parsers (in `PoTokenProviders.kt` / extractor) | `extract::xf5` | R5 |
+| GVS token rules (in `YouTubeExtractor.kt`) | `extract::gvs` | R5 |
+| `extractor/sabr/wire/*` (8 files: codec, varint, enums, messages) | `extract::sabr::wire` | R6 |
+| `extractor/sabr/UmpStreamReader.kt`, `UmpRequestHelper.kt` | `extract::sabr::ump` | R6 |
+| `extractor/sabr/SabrPlaybackDataSource.kt`, `SabrState.kt`, `SabrDescriptor.kt`, `SabrFormatStrategy.kt`, `SabrPairedAudio.kt`, `KtorSabrTransport.kt` | `extract::sabr::playback`, engine transport impl | R7 |
+| `extractor/onesie/*` (6 files: orchestrator, transports, endpoint resolver, Wa0 codec, Su7 crypto, Urb reader) | `extract::onesie` | R8 |
+| `engine/MtDownloader.kt`, `MtSections.kt`, `MtScheduler.kt` | `extract::mtdownload` (+ engine manager integration) | R9 |
+| `engine/HlsDownloader.kt` | `extract::hls` | R9 |
+| `platform/PluginSystem.kt`, `platform/PluginLoader.kt` | `extract::plugins` | R10 |
+| `platform/OnlineConfig.kt`, `platform/AvailabilityChecker.kt` | `extract::online_config`, `extract::availability` | R11 |
+| `engine/YtDlpService.kt` (orchestration), `extractor/WebExtractFailureStore.kt` | engine `extract_service` + `extract::failure_store` | R12 |
+| `extractor/YouTubeDataAdapter.kt`, `BrowseResponseV2Wire.kt`, §3.1 dispatch + cookie sanitizer | `extract::data_adapter` | R12 |
+| `extractor/PageScrapeClients.kt` (+ real fetcher, K8 G8) | `extract::page_scrape` | R13 |
+| `extractor/FacebookWebExtractor.kt` (+ background-web provider) | `extract::facebook` | R13 |
+| `extractor/OtherSiteFramework.kt`, `OtherSiteExtractors.kt`, `NativeSiteExtractors.kt`, `MetaSearchExtractors.kt`, `SiteInjectCode.kt` | `extract::sites` | R14 |
+| `extractor/wandoujia/*` (wire + protostuff models, MixedListClient) | `extract::wandoujia` | R15 |
+| `platform/FeedbackClient.kt` (o.pdd mechanism) | `extract::feedback` | R15 |
+| App wiring: native-first `extract_info` in Tauri commands, bridge unchanged | engine + `app/src-tauri` | R16 |
+
+Out of scope: Kotlin app UI (`ui/`, `theme/`, `Main.kt` Compose) — the
+Tauri UI already exists; `platform-android/` and `platform-seams/` Android
+actuals (contracts only, where the desktop seams name them); `data/`
+(SQLite app DB — superseded by `snaptube-db`, already at parity for the
+app shell); `engine/BrowserBridgeServer.kt` (superseded by engine
+`bridge.rs`, contract-compatible); `engine/DownloadManager.kt` app-level
+queue (superseded by engine `manager.rs`; the *native downloader* parts
+port in R9 behind it).
+
+## Wave plan (dependency order; each wave: consolidated push, CI
+## twice-verified green on identical head, report with per-area counts)
+
+- **R0** — this survey + plan (docs only).
+- **R1** — extract crate foundation: framework + error model (row 25),
+  32-client table + hosts (row 1), Innertube request/context (row 2),
+  HTTP transport trait + engine reqwest impl. Tests ←
+  `YouTubeExtractorTests` (config/request parts), `ExtractorFrameworkTests`.
+- **R2** — breaker + persisted store (row 3), streaming parser (row 4),
+  MovieVideoConfig, codec table, audio-track logic + mux pairing.
+  Tests ← `BreakerLiteralDurationTests`, `YouTubeExtractorTests` (parser
+  parts), `OriginalTrackAndPairingTests`.
+- **R3** — JS engine trait + Boa impl, SignatureDecipherer (row 5):
+  player-JS fetch/cache, function extraction, sig execution; preload
+  scheduler hook shape (wired in R12). Tests ← `SignatureDeciphererTests`,
+  `DecipherEndToEndTests` (sig parts).
+- **R4** — nsig chain (row 6): eg1→znc→vd7→iz1→t2d, byte-identical
+  patterns incl. ne8 preamble; znc via WebView seam (desktop honest
+  absence, as Kotlin desktop). Tests ← `K82ChainStagesTests`,
+  `DecipherEndToEndTests` (nsig parts).
+- **R5** — PO tokens (rows 7, 8, 9, 11): providers (WebView seam →
+  `webview_unsupported` on desktop; BaseJsPatch), caching provider,
+  player-POT leg per doc 27, xf5 parsers (row 10), GVS rules.
+  Tests ← `PoTokenProvidersTests`.
+- **R6** — SABR wire (rows 12, 13): hand-written codecs, enums WITH
+  unknown-value preservation, unknown-fields round-trip, UMP reader +
+  retry. Tests ← `SabrWireCodecTests`, `SabrWireInventoryFixtureTests`,
+  `SabrUmpTransportTests` (reader parts).
+- **R7** — SABR playback (row 14): data source, session state,
+  descriptor, format strategy, paired audio, transport impl in engine.
+  Tests ← `SabrPlaybackIntegrationTests`, `SabrUmpTransportTests`.
+- **R8** — Onesie (row 15): orchestrator, transports, endpoint resolver,
+  Wa0 client-key codec, Su7 crypto, Urb UMP reader; POT table pinned
+  (K8 G10). Tests ← `OnesieTransportTests`, `K81PotTableAndApiTests`.
+- **R9** — downloaders (rows 16, 17): mtdownload (sections, **bare-array
+  resume shape**, scheduler), HLS; native path integrated behind engine's
+  DownloadManager next to yt-dlp. Tests ← `MtDownloaderTests`,
+  `DownloaderExecutionTests`, `HlsAndPairingTests`.
+- **R10** — plugin system (rows 18, 19): ck8-exact gate, PluginStatus
+  machine, `PLUGIN_INFO_<name>` persistence, startup loading
+  (`SNAPTUBE_PLUGIN_DIR`, `<name>--<version>.jar`, pinned certs via
+  `SNAPTUBE_PLUGIN_TRUSTED_CERT_SHA256`), **pinned-cert verification
+  divergence ported, fail-closed**; payload execution = JVM-bound seam
+  (decision 5). Tests ← `PluginSystemTests`, `PluginLoaderTests`.
+  Known-hard item: JAR signer-cert fingerprint from META-INF PKCS#7 in
+  pure Rust — if it cannot be done with available crates, the loader
+  fails closed and the bound is documented here, never bypassed.
+- **R11** — onlineConfig + availability (row 20): client over persisted
+  file KV store, startup refresh (fail-open), `rewriteLocation` in the
+  extraction flow, availability gate default-ON + `SNAPTUBE_AVAILABILITY_GATE`
+  kill switch. Tests ← `PlatformConfigTests`, `K85OnlineConfigWiringTests`.
+- **R12** — host orchestration + dataadapter (rows 21, 22): engine
+  `extract_service` (native-first sweep with yt-dlp fallback, preload
+  scheduler ≈5 s + dummy `jNQXAC9IVRw`, failure-store drain/clear),
+  YouTubeDataAdapter search/browse, engine dispatch (the `o.iq` network
+  leg stays a seam — K8 bound), cookie sanitizer call site.
+  Tests ← `K5HostOrchestrationTests`, `K5SmallCompletionsTests`,
+  `DataAdapterWiringTests`, `K7WiringTests`, `K71ClosureTests` (applicable).
+- **R13** — page-scrape + YOUTUBEAPI (row 23), Facebook (row 24):
+  PageScrapeClients with the real reqwest fetcher, host-gated API client;
+  FacebookWebExtractor + background-web provider seam.
+  Tests ← `K83EngineAndFacebookTests`, `ExtractorIntegrationTests`.
+- **R14** — other-site extractors (row 31): framework + 13 extractors +
+  meta-search + SiteInjectCode; documented-unrecovered rule tables stay
+  honest seams (`NOT_SUPPORTED`, claiming nothing). Tests ←
+  `K81OtherSiteExtractorTests`.
+- **R15** — wandoujia-em + feedback: wire/protostuff models (proto-v2
+  types: `nextOffset` int32 ×2, `clear` bool), MixedListClient;
+  FeedbackClient with the recovered `o.pdd` local-flag host mechanism.
+  Tests ← `K83WandoujiaWireTests`, `K83FeedbackClientTests`.
+- **R16** — app integration + closure: Tauri `extract_info` native-first
+  (bridge contract untouched), full 480-test reconciliation table
+  (translated / recorded-untranslatable with reasons), `PARITY.md`
+  addendum scoring the extractor program, final self-audit of this
+  contract's claims. Tests ← `SnaptubeDesktopTests`,
+  `ExtractorIntegrationTests` (remaining), `K7WiringTests` (remaining).
+
+## Standing rules (unchanged, restated for this program)
+
+NO local builds — GitHub Actions CI only; consolidated pushes per wave;
+report every CI verdict, pass or fail; finish standard per wave =
+twice-verified green (two consecutive successful runs, identical head);
+`main` is read-only reference; `extension/` untouched; bridge
+127.0.0.1:17420 contract keeps working throughout; fmt + clippy
+`-D warnings` are hard gates on this branch.
