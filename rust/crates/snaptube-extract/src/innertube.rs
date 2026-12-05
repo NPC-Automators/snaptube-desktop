@@ -761,11 +761,16 @@ mod tests {
     use std::future::Future;
     use std::pin::Pin;
 
+    /// One recorded GET call: (url, headers).
+    type RecordedGet = (String, Vec<(String, String)>);
+    /// One recorded POST call: (url, headers, body).
+    type RecordedPost = (String, Vec<(String, String)>, String);
+
     /// Scripted fake transport: records every call, serves canned bodies.
     #[derive(Default)]
     struct FakeTransport {
-        gets: Mutex<Vec<(String, Vec<(String, String)>)>>,
-        posts: Mutex<Vec<(String, Vec<(String, String)>, String)>>,
+        gets: Mutex<Vec<RecordedGet>>,
+        posts: Mutex<Vec<RecordedPost>>,
         get_body: Mutex<String>,
         post_status: Mutex<u16>,
         post_body: Mutex<String>,
