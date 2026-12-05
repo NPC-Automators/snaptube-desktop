@@ -15,9 +15,11 @@ pub mod cookies;
 pub mod error;
 pub mod framework;
 pub mod innertube;
+pub mod js_engine;
 pub mod model;
 pub mod movie_config;
 pub mod mux_pairing;
+pub mod signature;
 pub mod streaming_parser;
 pub mod transport;
 

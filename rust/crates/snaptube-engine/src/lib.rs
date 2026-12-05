@@ -16,6 +16,7 @@ pub mod events;
 pub mod extinstall;
 pub mod extract;
 pub mod extract_http;
+pub mod extract_js;
 pub mod feed;
 pub mod ffmpeg;
 pub mod manager;
