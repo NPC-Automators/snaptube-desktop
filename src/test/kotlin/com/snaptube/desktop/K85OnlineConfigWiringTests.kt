@@ -87,7 +87,7 @@ class K85OnlineConfigWiringTests {
     )
 
     @Test
-    fun startupClientUsesPersistedFileStoreAndStateSurvivesNewInstance() = runBlocking {
+    fun startupClientUsesPersistedFileStoreAndStateSurvivesNewInstance() { runBlocking {
         val dir = Files.createTempDirectory("k85-store").toFile()
         try {
             val first = service(dir, clientReturning({ rulesDoc() }))
@@ -118,10 +118,11 @@ class K85OnlineConfigWiringTests {
         } finally {
             dir.deleteRecursively()
         }
+        }
     }
 
     @Test
-    fun fetchAppliesRulesAndExtractInfoObservesTheRewrite() = runBlocking {
+    fun fetchAppliesRulesAndExtractInfoObservesTheRewrite() { runBlocking {
         val dir = Files.createTempDirectory("k85-rewrite").toFile()
         try {
             val recorder = RecordingExtractor()
@@ -146,10 +147,11 @@ class K85OnlineConfigWiringTests {
         } finally {
             dir.deleteRecursively()
         }
+        }
     }
 
     @Test
-    fun remoteSwitchesOverrideFlowsIntoPageContextExtras() = runBlocking {
+    fun remoteSwitchesOverrideFlowsIntoPageContextExtras() { runBlocking {
         val dir = Files.createTempDirectory("k85-switches").toFile()
         try {
             val recorder = RecordingExtractor()
@@ -174,10 +176,11 @@ class K85OnlineConfigWiringTests {
         } finally {
             dir.deleteRecursively()
         }
+        }
     }
 
     @Test
-    fun versionEqualSkipsReapply() = runBlocking {
+    fun versionEqualSkipsReapply() { runBlocking {
         val dir = Files.createTempDirectory("k85-version").toFile()
         try {
             var body = rulesDoc(version = "11", target = rewrite)
@@ -201,10 +204,11 @@ class K85OnlineConfigWiringTests {
         } finally {
             dir.deleteRecursively()
         }
+        }
     }
 
     @Test
-    fun masterSwitchOffMeansNoRewriteAtExtraction() = runBlocking {
+    fun masterSwitchOffMeansNoRewriteAtExtraction() { runBlocking {
         val dir = Files.createTempDirectory("k85-off").toFile()
         try {
             val recorder = RecordingExtractor()
@@ -223,10 +227,11 @@ class K85OnlineConfigWiringTests {
         } finally {
             dir.deleteRecursively()
         }
+        }
     }
 
     @Test
-    fun fetchFailureIsRecordedAndExtractionProceeds() = runBlocking {
+    fun fetchFailureIsRecordedAndExtractionProceeds() { runBlocking {
         val dir = Files.createTempDirectory("k85-failure").toFile()
         try {
             val recorder = RecordingExtractor()
@@ -248,6 +253,7 @@ class K85OnlineConfigWiringTests {
             assertEquals(location, recorder.seenContext?.url)
         } finally {
             dir.deleteRecursively()
+        }
         }
     }
 
