@@ -375,7 +375,9 @@ class K81OtherSiteExtractorTests {
 
     private fun okEmbedHtml(metadataJson: String): String {
         val optionsJson = "{\"flashvars\":{\"metadata\":${jsonString(metadataJson)}}}"
+        // Full HTML-attribute escaping, as the served page carries it.
         val attr = optionsJson.replace("&", "&amp;").replace("\"", "&quot;")
+            .replace("<", "&lt;").replace(">", "&gt;")
         return "<html><body><div data-module=\"OKVideo\" data-options=\"$attr\"></div></body></html>"
     }
 

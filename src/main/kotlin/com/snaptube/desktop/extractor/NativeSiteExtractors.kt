@@ -274,6 +274,10 @@ class OkRuExtractor(
             "<div[^>]*data-module\\s*=\\s*\"OKVideo\"[^>]*>",
             RegexOption.IGNORE_CASE
         ).find(html)?.value?.let { VkExtractor.attrValue(it, "data-options") }
+            // Fallback: the attribute anywhere in the document (the
+            // value is entity-escaped in the page, so a raw scan is safe).
+            ?: Regex("data-options\\s*=\\s*\"([^\"]*)\"", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.get(1)?.let { htmlUnescape(it) }
             ?: throw ExtractionException(
                 ExtractError.OTHER,
                 ExtractionException.ERR_PARSE,
