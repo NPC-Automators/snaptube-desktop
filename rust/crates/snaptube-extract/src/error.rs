@@ -128,7 +128,10 @@ mod tests {
         assert_eq!("IO_EXCEPTION", ExtractError::IoException.name());
         assert_eq!("NO_VIDEO", ExtractError::NoVideo.name());
         assert_eq!("NOT_SUPPORTED", ExtractError::NotSupported.name());
-        assert_eq!("UNHANDLED_EXCEPTION", ExtractError::UnhandledException.name());
+        assert_eq!(
+            "UNHANDLED_EXCEPTION",
+            ExtractError::UnhandledException.name()
+        );
         assert_eq!("OTHER", ExtractError::Other.name());
     }
 

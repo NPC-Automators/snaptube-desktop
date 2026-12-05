@@ -102,10 +102,7 @@ impl HttpTransport for ReqwestTransport {
             // Any status is success here (see the module docs): the
             // body goes back to the caller, who decides what the
             // status means. Only a body-read failure is an error.
-            response
-                .text()
-                .await
-                .map_err(|err| network_error(url, err))
+            response.text().await.map_err(|err| network_error(url, err))
         })
     }
 

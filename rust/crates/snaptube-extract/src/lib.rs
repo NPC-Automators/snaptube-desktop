@@ -18,5 +18,7 @@ pub mod transport;
 
 pub use clients::{ClientSpec, YouTubeClientConfig};
 pub use error::{ExtractError, ExtractResult, ExtractionException};
-pub use framework::{fix_url, ExtractorRegistry, PageContext, PartialResultListener, SiteExtractor};
+pub use framework::{
+    fix_url, ExtractorRegistry, PageContext, PartialResultListener, SiteExtractor,
+};
 pub use model::{ExtractedMediaInfo, FormatOption, MediaItem, MediaKind, SubtitleOption};

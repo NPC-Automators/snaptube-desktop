@@ -197,7 +197,9 @@ const IOS_API_SPEC: ClientSpec = ClientSpec {
     deprecated: true,
     use_sabr_link: false,
     player_params: None,
-    user_agent: Some("com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"),
+    user_agent: Some(
+        "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    ),
     context_fields: IOS_FIELDS,
 };
 
@@ -1008,10 +1010,7 @@ mod tests {
             // No spec field anywhere carries an API key.
             assert!(!spec.client_name.contains("key="), "{client:?}");
             assert!(!spec.client_version.contains("key="), "{client:?}");
-            assert!(
-                !spec.host.unwrap_or("").contains("key="),
-                "{client:?}"
-            );
+            assert!(!spec.host.unwrap_or("").contains("key="), "{client:?}");
             assert!(
                 !spec.user_agent.unwrap_or("").contains("key="),
                 "{client:?}"
@@ -1091,15 +1090,24 @@ mod tests {
                 "{client:?}"
             );
         }
-        assert_eq!(None, YouTubeClientConfig::from_extractor_type("no_such_client"));
-        assert_eq!(Some(OnesieMweb), YouTubeClientConfig::from_extractor_type("onesie_mweb"));
+        assert_eq!(
+            None,
+            YouTubeClientConfig::from_extractor_type("no_such_client")
+        );
+        assert_eq!(
+            Some(OnesieMweb),
+            YouTubeClientConfig::from_extractor_type("onesie_mweb")
+        );
     }
 
     #[test]
     fn source_quirks_are_kept_verbatim() {
         // IOS_CREATOR: the missing "(" after the version is in the source.
         let ios_creator_ua = IosCreator.spec().user_agent.expect("UA present");
-        assert!(ios_creator_ua.contains("24.30.100iPhone16,2"), "{ios_creator_ua}");
+        assert!(
+            ios_creator_ua.contains("24.30.100iPhone16,2"),
+            "{ios_creator_ua}"
+        );
         // ANDROID_API / ONESIE_ANDROID_API: double space in the UA.
         for client in [AndroidApi, OnesieAndroidApi] {
             let ua = client.spec().user_agent.expect("UA present");

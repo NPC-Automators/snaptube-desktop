@@ -208,7 +208,10 @@ mod tests {
                         "fake failure",
                     ));
                 }
-                Ok(ExtractedMediaInfo::new(ctx.url.clone(), format!("from-{}", self.id)))
+                Ok(ExtractedMediaInfo::new(
+                    ctx.url.clone(),
+                    format!("from-{}", self.id),
+                ))
             })
         }
     }
@@ -288,7 +291,9 @@ mod tests {
         }));
         let registry = ExtractorRegistry::new(vec![fake.clone()]);
         let info = registry
-            .extract(PageContext::new("https://example.com/watch?v=1 extra words"))
+            .extract(PageContext::new(
+                "https://example.com/watch?v=1 extra words",
+            ))
             .await
             .expect("extraction succeeds");
         assert_eq!("https://example.com/watch?v=1", info.url);

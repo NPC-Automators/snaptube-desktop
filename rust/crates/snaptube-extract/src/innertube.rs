@@ -208,10 +208,7 @@ impl<T: HttpTransport> InnertubeClient<T> {
         );
         let mut body = Map::new();
         body.insert("context".to_string(), context_obj);
-        body.insert(
-            "videoId".to_string(),
-            Value::String(video_id.to_string()),
-        );
+        body.insert("videoId".to_string(), Value::String(video_id.to_string()));
         // params only when playerParams is non-empty (only
         // ONESIE_ANDROID_X86, §2.1).
         if let Some(params) = spec.player_params {
@@ -227,10 +224,7 @@ impl<T: HttpTransport> InnertubeClient<T> {
         );
         if matches!(config, YouTubeClientConfig::ReelApiAndroid) {
             let mut player_request = Map::new();
-            player_request.insert(
-                "videoId".to_string(),
-                Value::String(video_id.to_string()),
-            );
+            player_request.insert("videoId".to_string(), Value::String(video_id.to_string()));
             body.insert("playerRequest".to_string(), Value::Object(player_request));
             body.insert("disablePlayerResponse".to_string(), Value::Bool(false));
         }
@@ -274,10 +268,7 @@ impl<T: HttpTransport> InnertubeClient<T> {
                 headers.push(("Cookie".to_string(), cookie.to_string()));
             }
         }
-        headers.push((
-            "Content-Type".to_string(),
-            "application/json".to_string(),
-        ));
+        headers.push(("Content-Type".to_string(), "application/json".to_string()));
         headers.push(("Origin".to_string(), format!("https://{host}")));
         if spec.innertube_client_name > 0 {
             headers.push((
@@ -341,12 +332,8 @@ impl<T: HttpTransport> InnertubeClient<T> {
         let cookie_header = cookies::read_cookie_header(&ctx.cookies_path);
         let sapisid = cookie_header.as_deref().and_then(cookies::extract_sapisid);
         let sapisid_pair = sapisid.map(|value| (unix_now_seconds(), value));
-        let headers = self.build_headers(
-            config,
-            cookie_header.as_deref(),
-            visitor_data,
-            sapisid_pair,
-        );
+        let headers =
+            self.build_headers(config, cookie_header.as_deref(), visitor_data, sapisid_pair);
         let body = self.build_player_body(
             video_id,
             config,
@@ -419,8 +406,7 @@ fn sts_json_pattern() -> &'static Regex {
 
 fn sts_assignment_pattern() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN
-        .get_or_init(|| Regex::new(r"signatureTimestamp[=:](\d+)").expect("static STS regex"))
+    PATTERN.get_or_init(|| Regex::new(r"signatureTimestamp[=:](\d+)").expect("static STS regex"))
 }
 
 /// Kotlin `JsonPrimitive.contentOrNull`: the string content of a string /
@@ -517,7 +503,10 @@ impl<T: HttpTransport> YtcfgProvider<T> {
             InnertubeClient::<T>::SEED_USER_AGENT.to_string(),
         )];
         if matches!(config, YouTubeClientConfig::WebEmbedded) {
-            headers.push(("Referer".to_string(), Self::EMBEDDED_REFERER_URL.to_string()));
+            headers.push((
+                "Referer".to_string(),
+                Self::EMBEDDED_REFERER_URL.to_string(),
+            ));
         }
         let html = self.transport.get_text(&url, headers).await.ok()?;
         let snapshot = self.parse_ytcfg(&html, config)?;
@@ -710,7 +699,10 @@ impl<T: HttpTransport> VisitorDataProvider<T> {
         }
         let body = visitor_id_body();
         let headers = vec![
-            ("User-Agent".to_string(), Self::CHROME_127_MAC_UA.to_string()),
+            (
+                "User-Agent".to_string(),
+                Self::CHROME_127_MAC_UA.to_string(),
+            ),
             ("Origin".to_string(), "https://www.youtube.com".to_string()),
             ("Referer".to_string(), "https://www.youtube.com".to_string()),
             ("X-YouTube-Client-Name".to_string(), "1".to_string()),
@@ -803,10 +795,7 @@ mod tests {
             headers: Vec<(String, String)>,
         ) -> Pin<Box<dyn Future<Output = ExtractResult<String>> + Send + 'a>> {
             Box::pin(async move {
-                self.gets
-                    .lock()
-                    .unwrap()
-                    .push((url.to_string(), headers));
+                self.gets.lock().unwrap().push((url.to_string(), headers));
                 Ok(self.get_body.lock().unwrap().clone())
             })
         }
@@ -952,11 +941,8 @@ mod tests {
             "client": { "clientName": "WEB_EMBEDDED_PLAYER", "hl": "de" }
         });
         // DESKTOP is not in the verbatim set: the minimal context is built.
-        let context = client.build_context(
-            &YouTubeClientConfig::Desktop,
-            Some(&ytcfg_context),
-            "en",
-        );
+        let context =
+            client.build_context(&YouTubeClientConfig::Desktop, Some(&ytcfg_context), "en");
         assert_eq!(context["client"]["clientName"], serde_json::json!("WEB"));
         assert_eq!(context["client"]["hl"], serde_json::json!("en"));
     }
@@ -1106,10 +1092,7 @@ mod tests {
         // no client-name headers at all.
         let config = YouTubeClientConfig::WebEmbedded;
         let headers = client.build_headers(&config, None, None, None);
-        assert_eq!(
-            header(&headers, "User-Agent"),
-            config.spec().user_agent
-        );
+        assert_eq!(header(&headers, "User-Agent"), config.spec().user_agent);
         assert_eq!(header(&headers, "X-Youtube-Client-Name"), None);
         assert_eq!(header(&headers, "X-Youtube-Client-Version"), None);
     }
@@ -1117,21 +1100,11 @@ mod tests {
     #[test]
     fn build_headers_cookie_and_origin() {
         let client = InnertubeClient::new(FakeTransport::new());
-        let headers = client.build_headers(
-            &YouTubeClientConfig::Desktop,
-            Some("SID=abc"),
-            None,
-            None,
-        );
+        let headers =
+            client.build_headers(&YouTubeClientConfig::Desktop, Some("SID=abc"), None, None);
         assert_eq!(header(&headers, "Cookie"), Some("SID=abc"));
-        assert_eq!(
-            header(&headers, "Origin"),
-            Some("https://www.youtube.com")
-        );
-        assert_eq!(
-            header(&headers, "Content-Type"),
-            Some("application/json")
-        );
+        assert_eq!(header(&headers, "Origin"), Some("https://www.youtube.com"));
+        assert_eq!(header(&headers, "Content-Type"), Some("application/json"));
     }
 
     #[test]
@@ -1192,10 +1165,9 @@ mod tests {
         let (prefix, hex) = hash.split_once('_').expect("underscore separator");
         assert_eq!(prefix, "1700000000");
         assert_eq!(hex.len(), 40);
-        assert!(
-            hex.chars()
-                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-        );
+        assert!(hex
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
         // Deterministic, and input-sensitive.
         assert_eq!(
             hash,
@@ -1232,7 +1204,10 @@ mod tests {
             None,
         ))
         .expect("player response");
-        assert_eq!(value["playabilityStatus"]["status"], serde_json::json!("OK"));
+        assert_eq!(
+            value["playabilityStatus"]["status"],
+            serde_json::json!("OK")
+        );
         let posts = client.transport.posts.lock().unwrap();
         assert_eq!(posts.len(), 1);
         assert_eq!(
@@ -1468,9 +1443,8 @@ mod tests {
         );
         assert_eq!(visitor.as_deref(), Some("plain-vd"));
         let other = snapshot_with_visitor("other-vd");
-        let visitor = block_on(
-            provider.obtain_visitor_data(&YouTubeClientConfig::TvSamsung, Some(&other)),
-        );
+        let visitor =
+            block_on(provider.obtain_visitor_data(&YouTubeClientConfig::TvSamsung, Some(&other)));
         assert_eq!(visitor.as_deref(), Some("plain-vd"));
 
         // (2) ONESIE_ANDROID_X86 fetches fresh visitorData; the global
@@ -1480,9 +1454,8 @@ mod tests {
         *transport.post_body.lock().unwrap() =
             "{\"responseContext\":{\"visitorData\":\"fresh-vd\"}}".to_string();
         let provider = VisitorDataProvider::new(transport);
-        let visitor = block_on(
-            provider.obtain_visitor_data(&YouTubeClientConfig::OnesieAndroidX86, None),
-        );
+        let visitor =
+            block_on(provider.obtain_visitor_data(&YouTubeClientConfig::OnesieAndroidX86, None));
         assert_eq!(visitor.as_deref(), Some("fresh-vd"));
         assert_eq!(provider.transport.post_count(), 1);
         {
@@ -1491,7 +1464,9 @@ mod tests {
                 posts[0].0,
                 "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false"
             );
-            assert!(posts[0].2.contains("\"clientVersion\":\"2.20240718.01.00\""));
+            assert!(posts[0]
+                .2
+                .contains("\"clientVersion\":\"2.20240718.01.00\""));
             assert_eq!(header(&posts[0].1, "Cookie"), Some("SOCS=CAE="));
             assert_eq!(header(&posts[0].1, "X-YouTube-Client-Name"), Some("1"));
         }

@@ -127,7 +127,10 @@ mod tests {
 
     #[test]
     fn remove_pref_params_drops_app_m_entries() {
-        assert_eq!(remove_pref_params("app=m&hl=en&f2=8000000"), "hl=en&f2=8000000");
+        assert_eq!(
+            remove_pref_params("app=m&hl=en&f2=8000000"),
+            "hl=en&f2=8000000"
+        );
         assert_eq!(remove_pref_params("hl=en"), "hl=en");
         assert_eq!(remove_pref_params(""), "");
         // An entry whose *name* is in the remove list is dropped too, and
