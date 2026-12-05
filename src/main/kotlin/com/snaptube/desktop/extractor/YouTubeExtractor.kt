@@ -131,27 +131,6 @@ class YouTubeExtractor(
 
     override val id: String = "youtube"
 
-    companion object {
-        /**
-         * PageContext extras keys for the §3.4 remote-switch set (the
-         * original's `BaseVideoUrlExtractor.D()` writes these exact
-         * names into the PageContext; the shipped host supplies them
-         * from its `RemoteSwitches` at the PageContext construction in
-         * `YtDlpService.extractInfo` — Wave K8.5). Of the three carried
-         * here, only [EXTRA_UMP_TEST_ENABLED] has a consumer in this
-         * extractor (the SABR-force flag in `finishAttempt`, the
-         * original's `Youtube.l()` consumption); [EXTRA_PLAY_MUX_ENABLED]
-         * and [EXTRA_REMOVE_UNPLAYABLE] are carried in the context —
-         * their original consumers (muxed-playback offering and the
-         * post-extraction unplayable-format drop) are player/result
-         * stages with no desktop extraction-side carrier, recorded in
-         * docs/EXTRACTOR-IMPL.md Wave K8.5 rather than invented here.
-         */
-        const val EXTRA_UMP_TEST_ENABLED = "is_ump_test_enabled"
-        const val EXTRA_PLAY_MUX_ENABLED = "is_play_mux_enabled"
-        const val EXTRA_REMOVE_UNPLAYABLE = "is_remove_unplayable"
-    }
-
     private val innertubeClient = InnertubeClient(httpClient)
     private val ytcfgProvider = YtcfgProvider(httpClient)
     private val visitorDataProvider = VisitorDataProvider(httpClient)
@@ -769,6 +748,25 @@ class YouTubeExtractor(
     }
 
     companion object {
+        /**
+         * PageContext extras keys for the §3.4 remote-switch set (the
+         * original's `BaseVideoUrlExtractor.D()` writes these exact
+         * names into the PageContext; the shipped host supplies them
+         * from its `RemoteSwitches` at the PageContext construction in
+         * `YtDlpService.extractInfo` — Wave K8.5). Of the three carried
+         * here, only [EXTRA_UMP_TEST_ENABLED] has a consumer in this
+         * extractor (the SABR-force flag in `finishAttempt`, the
+         * original's `Youtube.l()` consumption); [EXTRA_PLAY_MUX_ENABLED]
+         * and [EXTRA_REMOVE_UNPLAYABLE] are carried in the context —
+         * their original consumers (muxed-playback offering and the
+         * post-extraction unplayable-format drop) are player/result
+         * stages with no desktop extraction-side carrier, recorded in
+         * docs/EXTRACTOR-IMPL.md Wave K8.5 rather than invented here.
+         */
+        const val EXTRA_UMP_TEST_ENABLED = "is_ump_test_enabled"
+        const val EXTRA_PLAY_MUX_ENABLED = "is_play_mux_enabled"
+        const val EXTRA_REMOVE_UNPLAYABLE = "is_remove_unplayable"
+
         private val VIDEO_ID_PATTERNS = listOf(
             Regex("""[?&]v=([A-Za-z0-9_-]{11})"""),
             Regex("""youtu\.be/([A-Za-z0-9_-]{11})"""),
