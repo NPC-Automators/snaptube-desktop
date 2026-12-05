@@ -320,7 +320,7 @@ mod tests {
             &video,
             &[m4a_96.clone(), m4a_160.clone(), webm_128.clone()],
         );
-        assert_eq!(Some(m4a_96), picked);
+        assert_eq!(Some(m4a_96.clone()), picked);
         // A strictly closer in-range m4a wins regardless of order.
         let m4a_140 = audio("141", "m4a", 140);
         let picked = VideoAudioMuxPairing::pick_audio_format(
