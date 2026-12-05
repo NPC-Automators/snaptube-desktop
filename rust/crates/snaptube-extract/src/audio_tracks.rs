@@ -459,33 +459,33 @@ mod tests {
         assert_eq!(
             Some((Some("original".to_string()), Some("en".to_string()))),
             AudioTrackLogic::track_type_from_url(
-                "https://example.test/v?xtags=acont=original:lang=en&x=1"
+                Some("https://example.test/v?xtags=acont=original:lang=en&x=1")
             )
         );
         assert_eq!(
             Some((Some("dubbed".to_string()), None)),
-            AudioTrackLogic::track_type_from_url("https://example.test/v?xtags=acont=dubbed")
+            AudioTrackLogic::track_type_from_url(Some("https://example.test/v?xtags=acont=dubbed"))
         );
         assert_eq!(
             Some((None, Some("hi".to_string()))),
-            AudioTrackLogic::track_type_from_url("https://example.test/v?xtags=lang=hi")
+            AudioTrackLogic::track_type_from_url(Some("https://example.test/v?xtags=lang=hi"))
         );
         // Missing xtags / empty xtags / malformed entries -> None.
         assert_eq!(
             None,
-            AudioTrackLogic::track_type_from_url("https://example.test/v?x=1")
+            AudioTrackLogic::track_type_from_url(Some("https://example.test/v?x=1"))
         );
         assert_eq!(
             None,
-            AudioTrackLogic::track_type_from_url("https://example.test/v?xtags=")
+            AudioTrackLogic::track_type_from_url(Some("https://example.test/v?xtags="))
         );
         assert_eq!(
             None,
-            AudioTrackLogic::track_type_from_url("https://example.test/v?xtags=foo:bar")
+            AudioTrackLogic::track_type_from_url(Some("https://example.test/v?xtags=foo:bar"))
         );
         assert_eq!(
             None,
-            AudioTrackLogic::track_type_from_url("https://example.test/v?xtags=acont=:lang=")
+            AudioTrackLogic::track_type_from_url(Some("https://example.test/v?xtags=acont=:lang="))
         );
         assert_eq!(None, AudioTrackLogic::track_type_from_url(None));
         assert_eq!(None, AudioTrackLogic::track_type_from_url(Some("")));
@@ -493,7 +493,7 @@ mod tests {
         assert_eq!(
             Some((Some("original".to_string()), Some("en".to_string()))),
             AudioTrackLogic::track_type_from_url(
-                "https://example.test/v?xtags=acont%3Doriginal%3Alang%3Den"
+                Some("https://example.test/v?xtags=acont%3Doriginal%3Alang%3Den")
             )
         );
         assert!(AudioTrackLogic::is_original_track_type(Some("original")));
@@ -502,7 +502,7 @@ mod tests {
         assert_eq!(
             Some("original".to_string()),
             AudioTrackLogic::track_type_of(
-                "https://example.test/v?xtags=acont=original:lang=en"
+                Some("https://example.test/v?xtags=acont=original:lang=en")
             )
         );
     }

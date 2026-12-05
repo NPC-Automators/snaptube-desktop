@@ -325,7 +325,7 @@ mod tests {
         let m4a_140 = audio("141", "m4a", 140);
         let picked = VideoAudioMuxPairing::pick_audio_format(
             &video,
-            &[m4a_96, m4a_140.clone(), webm_128],
+            &[m4a_96.clone(), m4a_140.clone(), webm_128],
         );
         assert_eq!(Some(m4a_140), picked);
     }
