@@ -61,7 +61,7 @@ const baseManifest = {
     content_scripts: [
         {
             matches: ["http://*/*", "https://*/*"],
-            js: ["content.js"],
+            js: ["shared/fab-logic.js", "content.js"],
             run_at: "document_idle"
         }
     ],

@@ -67,6 +67,62 @@
             font-size: 13px;
             min-width: 140px;
         }
+        .opacity-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .opacity-control input[type="range"] {
+            width: 140px;
+            accent-color: var(--brand);
+        }
+        .opacity-control input[type="number"] {
+            min-width: 0;
+            width: 68px;
+        }
+        .opacity-unit { font-size: 13px; color: var(--sub); }
+        .fab-preview-stage {
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px;
+            display: flex;
+            justify-content: flex-end;
+            align-items: flex-end;
+            min-height: 76px;
+            background: repeating-conic-gradient(#2e2e2e 0% 25%, #202020 0% 50%) 0 0 / 18px 18px;
+        }
+        .fab-preview {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #FFCD22;
+            color: #171717;
+            border-radius: 999px;
+            padding: 7px 12px 7px 10px;
+            font-size: 12.5px;
+            font-weight: 800;
+            border: 1.5px solid rgba(255,255,255,0.25);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+            user-select: none;
+        }
+        .fab-preview-dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #171717;
+            color: #FFCD22;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 900;
+        }
+        .fab-preview-more {
+            padding-left: 6px;
+            border-left: 1px solid rgba(23,23,23,0.22);
+            font-size: 11px;
+            opacity: 0.85;
+        }
         .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
         .btn {
             border: 1px solid var(--border);
@@ -152,6 +208,26 @@
 
             <div class="row">
                 <div>
+                    <label for="fabOpacityRange">Floating button transparency</label>
+                    <div class="desc">Opacity of the floating Snaptube button and its menu on downloadable-media pages (20%–100%)</div>
+                </div>
+                <div class="opacity-control">
+                    <input id="fabOpacityRange" type="range" min="20" max="100" step="5" />
+                    <input id="fabOpacityNumber" type="number" min="20" max="100" step="5" />
+                    <span class="opacity-unit">%</span>
+                </div>
+            </div>
+
+            <div class="fab-preview-stage">
+                <div class="fab-preview" id="fabOpacityPreview">
+                    <span class="fab-preview-dot">↓</span>
+                    <span>Snaptube</span>
+                    <span class="fab-preview-more">▾</span>
+                </div>
+            </div>
+
+            <div class="row">
+                <div>
                     <label for="themeSelect">Popup Theme</label>
                     <div class="desc">Auto syncs with your Snaptube Desktop Dark/Light setting</div>
                 </div>
@@ -183,6 +259,7 @@
             </div>
         </div>
     </div>
+    <script src="shared/fab-logic.js"></script>
     <script type="module" src="options.js"></script>
 </body>
 </html>

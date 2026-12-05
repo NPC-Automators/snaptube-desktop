@@ -29,6 +29,7 @@
     let fabHost = null;
     let menuOpen = false;
     let currentHidden = false;
+    let currentOpacity = 100;
     let lastCheckedUrl = location.href;
 
     function isSupportedSite(hostname) {
@@ -36,25 +37,89 @@
         return SUPPORTED_HOSTS.some((d) => h === d || h.endsWith("." + d));
     }
 
-    function isMediaPageCandidate() {
-        const host = location.hostname.toLowerCase();
-        if (host.includes("youtube.com")) {
-            return (
-                location.pathname.startsWith("/watch") ||
-                location.pathname.startsWith("/shorts") ||
-                location.pathname.startsWith("/playlist")
-            );
-        }
-        if (isSupportedSite(host)) {
+    // Collect the plain-data "facts" the pure gate in shared/fab-logic.js
+    // decides on: the floating button is shown only where the page actually
+    // offers something downloadable (see fab-logic.js for the criteria).
+    function collectFabFacts() {
+        const meta = (selector) =>
+            document.querySelector(selector)?.getAttribute("content")?.trim() || "";
+
+        const elementSrcs = (el) => {
+            const srcs = [];
+            if (el.currentSrc) srcs.push(el.currentSrc);
+            if (el.src && el.src !== el.currentSrc) srcs.push(el.src);
+            el.querySelectorAll("source[src]").forEach((s) => {
+                if (s.src) srcs.push(s.src);
+            });
+            return srcs;
+        };
+
+        const isRendered = (el) => {
+            if (!el.getClientRects || el.getClientRects().length === 0) return false;
+            const cs = window.getComputedStyle ? getComputedStyle(el) : null;
+            if (cs && (cs.display === "none" || cs.visibility === "hidden")) return false;
             return true;
-        }
-        const videos = document.querySelectorAll("video, audio");
-        for (const el of videos) {
-            if (el.currentSrc || el.src || el.querySelector("source[src]")) {
-                return true;
+        };
+
+        const videos = [];
+        document.querySelectorAll("video").forEach((v) => {
+            videos.push({
+                srcs: elementSrcs(v),
+                muted: Boolean(v.muted),
+                autoplay: Boolean(v.autoplay),
+                loop: Boolean(v.loop),
+                controls: Boolean(v.controls),
+                rendered: isRendered(v)
+            });
+        });
+
+        const audios = [];
+        document.querySelectorAll("audio").forEach((a) => {
+            audios.push({ srcs: elementSrcs(a) });
+        });
+
+        let embedPlayer = false;
+        document.querySelectorAll("iframe[src]").forEach((frame) => {
+            if (/youtube\.com\/embed\/|player\.vimeo\.com\/|dailymotion\.com\/embed\//i.test(frame.src || "")) {
+                embedPlayer = true;
             }
+        });
+
+        return {
+            hostname: location.hostname,
+            pathname: location.pathname,
+            supportedSite: isSupportedSite(location.hostname),
+            ogVideo:
+                meta('meta[property="og:video:secure_url"]') ||
+                meta('meta[property="og:video:url"]') ||
+                meta('meta[property="og:video"]'),
+            ogAudio:
+                meta('meta[property="og:audio:secure_url"]') ||
+                meta('meta[property="og:audio:url"]') ||
+                meta('meta[property="og:audio"]'),
+            twitterPlayer: Boolean(
+                meta('meta[name="twitter:player"]') || meta('meta[name="twitter:player:stream"]')
+            ),
+            embedPlayer,
+            videos,
+            audios
+        };
+    }
+
+    function isMediaPageCandidate() {
+        const logic = globalThis.SnaptubeFabLogic;
+        if (!logic) {
+            // fab-logic.js is listed before content.js in the manifest; if it
+            // somehow failed to load, fall back to the supported-site rule.
+            return isSupportedSite(location.hostname);
         }
-        return false;
+        return logic.evaluateFabVisibility(collectFabFacts());
+    }
+
+    function applyFabOpacity() {
+        if (!fabHost) return;
+        const logic = globalThis.SnaptubeFabLogic;
+        fabHost.style.opacity = logic ? logic.fabOpacityCss(currentOpacity) : "1";
     }
 
     function collectDomMediaInfo() {
@@ -181,6 +246,7 @@
         fabHost.id = "snaptube-desktop-fab-root";
         fabHost.style.cssText =
             "position:fixed;right:20px;bottom:22px;z-index:2147483645;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;";
+        applyFabOpacity();
 
         const shadow = fabHost.attachShadow({ mode: "open" });
         shadow.innerHTML = `
@@ -331,16 +397,65 @@
                 const s = data?.snaptubeSettings || {};
                 const enabled = s.showFloatingButton !== false;
                 const hiddenHosts = Array.isArray(s.hiddenHosts) ? s.hiddenHosts : [];
+                const logic = globalThis.SnaptubeFabLogic;
+                currentOpacity = logic ? logic.normalizeFabOpacity(s.fabOpacity) : 100;
                 currentHidden = !enabled || hiddenHosts.includes(location.hostname);
                 if (currentHidden) {
                     removeFloatingButton();
                 } else {
                     renderFloatingButton();
+                    applyFabOpacity();
                 }
             });
         } catch {
             // Extension context invalidated
         }
+    }
+
+    // Re-evaluate the downloadable-media gate against the live DOM. Used by
+    // the MutationObserver and the periodic tick so the button tracks media
+    // appearing/disappearing on dynamic pages without a reload or a URL
+    // change (SPA in-page navigation, lazy-loaded players, feeds).
+    let reevaluateTimer = null;
+    function reevaluateFab() {
+        if (reevaluateTimer) return;
+        reevaluateTimer = setTimeout(() => {
+            reevaluateTimer = null;
+            let candidate = false;
+            try {
+                candidate = isMediaPageCandidate();
+            } catch {
+                candidate = false;
+            }
+            if (!candidate) {
+                removeFloatingButton();
+            } else if (!fabHost) {
+                syncFloatingVisibility();
+            }
+        }, 250);
+    }
+
+    function startMediaObserver() {
+        if (!document.documentElement || typeof MutationObserver === "undefined") return;
+        const observer = new MutationObserver(() => reevaluateFab());
+        observer.observe(document.documentElement, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["src", "content"]
+        });
+    }
+
+    // Apply settings changes (including the transparency setting) live,
+    // without waiting for the options page's broadcast message.
+    try {
+        ext.storage?.onChanged?.addListener((changes, areaName) => {
+            if (areaName === "local" && changes.snaptubeSettings) {
+                syncFloatingVisibility();
+            }
+        });
+    } catch {
+        // Extension context invalidated
     }
 
     function onRouteMaybeChanged() {
@@ -373,15 +488,20 @@
     window.addEventListener("hashchange", () => {
         setTimeout(onRouteMaybeChanged, 250);
     });
-    setInterval(onRouteMaybeChanged, 1200);
+    setInterval(() => {
+        onRouteMaybeChanged();
+        reevaluateFab();
+    }, 1200);
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", () => {
             syncFloatingVisibility();
+            startMediaObserver();
             setTimeout(syncFloatingVisibility, 1800);
         });
     } else {
         syncFloatingVisibility();
+        startMediaObserver();
         setTimeout(syncFloatingVisibility, 1800);
     }
 })();

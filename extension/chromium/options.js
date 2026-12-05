@@ -24,6 +24,18 @@ function renderHiddenHosts(hiddenHosts) {
     });
 }
 
+function normalizeOpacity(value) {
+    const logic = globalThis.SnaptubeFabLogic;
+    if (logic) return logic.normalizeFabOpacity(value);
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 100;
+    return Math.min(100, Math.max(20, Math.round(n)));
+}
+
+function setOpacityPreview(pct) {
+    el("fabOpacityPreview").style.opacity = String(pct / 100);
+}
+
 async function init() {
     const s = await getSettings();
     el("bridgePortInput").value = s.bridgePort;
@@ -31,6 +43,24 @@ async function init() {
     el("floatingBtnChk").checked = s.showFloatingButton !== false;
     el("themeSelect").value = s.themeMode || "auto";
     renderHiddenHosts(s.hiddenHosts || []);
+
+    const initialOpacity = normalizeOpacity(s.fabOpacity);
+    el("fabOpacityRange").value = initialOpacity;
+    el("fabOpacityNumber").value = initialOpacity;
+    setOpacityPreview(initialOpacity);
+    el("fabOpacityRange").addEventListener("input", () => {
+        const pct = normalizeOpacity(el("fabOpacityRange").value);
+        el("fabOpacityNumber").value = pct;
+        setOpacityPreview(pct);
+    });
+    el("fabOpacityNumber").addEventListener("input", () => {
+        const pct = normalizeOpacity(el("fabOpacityNumber").value);
+        el("fabOpacityRange").value = pct;
+        setOpacityPreview(pct);
+    });
+    el("fabOpacityNumber").addEventListener("change", () => {
+        el("fabOpacityNumber").value = normalizeOpacity(el("fabOpacityNumber").value);
+    });
 
     el("extIdInfo").innerHTML = `Runtime Extension ID: <code>${ext.runtime.id}</code>`;
 
@@ -40,6 +70,7 @@ async function init() {
             bridgePort: port,
             autoExtractPopup: el("autoExtractChk").checked,
             showFloatingButton: el("floatingBtnChk").checked,
+            fabOpacity: normalizeOpacity(el("fabOpacityNumber").value),
             themeMode: el("themeSelect").value
         });
         const tabs = await ext.tabs.query({}).catch(() => []);

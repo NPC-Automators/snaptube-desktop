@@ -4,6 +4,7 @@ export const DEFAULT_SETTINGS = {
     bridgePort: 17420,
     autoExtractPopup: true,
     showFloatingButton: true,
+    fabOpacity: 100, // floating button opacity, percent 20-100 (see shared/fab-logic.js)
     defaultQuickPreset: "720p",
     themeMode: "auto", // "auto" | "dark" | "light"
     hiddenHosts: []
