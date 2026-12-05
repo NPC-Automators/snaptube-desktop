@@ -732,7 +732,6 @@ class K81OtherSiteExtractorTests {
             MovieTvSnifferSemantics.FORBIDDEN_MESSAGE
         )
         assertEquals(10L, MovieTvSnifferSemantics.TIMEOUT_SECONDS)
-        assertNotNull(AbsentMovieTvSniffer)
     }
 
     // -----------------------------------------------------------------
