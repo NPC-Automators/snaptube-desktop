@@ -6,6 +6,7 @@ edition = "2021"
 [dependencies]
 snaptube-core = { path = "../snaptube-core" }
 snaptube-db = { path = "../snaptube-db" }
+snaptube-extract = { path = "../snaptube-extract" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

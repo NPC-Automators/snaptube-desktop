@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/snaptube-core",
     "crates/snaptube-db",
+    "crates/snaptube-extract",
     "crates/snaptube-engine",
     "app/src-tauri",
 ]
