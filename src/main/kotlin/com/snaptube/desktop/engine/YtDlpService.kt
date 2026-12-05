@@ -88,6 +88,17 @@ class YtDlpService(
         System.getenv("SNAPTUBE_FACEBOOK_BG_WEB")?.equals("true", ignoreCase = true) ?: false,
     private val facebookBackgroundWebProvider: BackgroundWebExtractProvider? = null,
     /**
+     * K8.3-G9: a host-supplied background-WebView bridge. When a
+     * bridge is supplied (Android's real WebView host, or any host
+     * embedding one) and no explicit [facebookBackgroundWebProvider]
+     * override was given, the shipped construction engages the REAL
+     * [com.snaptube.desktop.extractor.FacebookBackgroundWebProvider]
+     * over it — replacing the K5–K7.1 permanent null. Desktop supplies
+     * no bridge (no WebView host), so the provider stays absent there:
+     * the honest `webview_unsupported` absence, not a fake provider.
+     */
+    private val backgroundWebBridge: com.snaptube.desktop.extractor.BackgroundWebBridge? = null,
+    /**
      * K7-B6 kill-switch for the availability gate: the original ALWAYS
      * gates non-player sources, so the gate defaults ON here (the
      * pre-K7 opt-in default was a divergence). A host disables it only
@@ -362,7 +373,15 @@ class YtDlpService(
         // K7-B7: Facebook's background-web provider comes from app
         // configuration; the enable flag is supplied per-request in
         // extractInfo's PageContext extras.
-        val facebookExtractor = FacebookWebExtractor(facebookBackgroundWebProvider)
+        // K8.3-G9: an explicit provider override wins; otherwise a
+        // supplied background-WebView bridge engages the real
+        // FacebookBackgroundWebProvider (no more permanent null when
+        // a host IS available).
+        val effectiveFacebookProvider = facebookBackgroundWebProvider
+            ?: backgroundWebBridge?.let {
+                com.snaptube.desktop.extractor.FacebookBackgroundWebProvider(it)
+            }
+        val facebookExtractor = FacebookWebExtractor(effectiveFacebookProvider)
         return ExtractorRegistry(
             com.snaptube.desktop.extractor.OtherSiteRegistryFactory.build(
                 youtube = youtubeExtractor,

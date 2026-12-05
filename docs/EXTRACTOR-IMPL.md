@@ -1727,3 +1727,253 @@ matrix is NOT re-scored in this wave.
   the codebase's established `"Failed to find pattern …"` shape
   for that failure (the failure itself, and that it propagates out
   of znc uncaught, are recovered).
+
+## Wave K8.3 — engine dispatch evidence-first (G5), wandoujia-em models (G6), feedback client (G7), Facebook background-web provider (G9)
+
+Spec: the K8.3 brief. Evidence: EXTRACTOR-RE.md §3.1, docs 14 §4,
+15 §1.1/§1.5, 22 §2.8/§4, 27 §1/§2, doc 03 §1.2/§3, and the deposited
+sources/protos they cite (`o/pdd.java`, `o/hp3.java`, `o/qq3.java`,
+the protomodel sources, `com_wandoujia_em_common_protomodel_wire.proto`,
+`com_wandoujia_em_common_proto_protostuff_v2.proto`,
+`com_youtube_proto_wire.proto`, `BaseYouTubeApiDataAdapter.java`).
+The parity matrix is NOT re-scored in this wave.
+
+### G5 — §3.1 engine dispatch: IMPLEMENTED where recovered, bounded where not
+
+Re-check of the evidence for the five engines' DISTINCT behaviours
+found exactly these recovered differences, and they are now real
+dispatch in `YouTubeDataAdapterClient` (`DataEngineDispatch.planFor`,
+used by `postInnertube` for the URL + UA of every request; settings
+scraping is per-type via `scrapeClientSettings(type)`, one cached
+settings object per type as in `SessionStore`):
+
+- **CHART**: browse POSTs to the engine's own endpoint literal
+  `ApiEndPoints.getChartBrowseApi()` =
+  `https://charts.youtube.com/youtubei/v1/browse?alt=json` (no
+  `key=`/`prettyPrint` in the literal); settings scrape from
+  `https://charts.youtube.com`; entry point `getChartTopVideos()`
+  with the recovered browseId `FEmusic_analytics_charts_home`.
+- **DESKTOP_MUSIC**: browse POSTs to `Constants.YTB_MUSIC_BROWSE` =
+  `https://music.youtube.com/youtubei/v1/browse` (no query in the
+  literal); settings scrape from `https://music.youtube.com/`;
+  entry point `browseMusic(...)`.
+- **MOBILE**: settings scrape and engine requests carry
+  `UserAgents.IPHONE` (the recovered SessionStore rule: IPHONE for
+  mobile types, DESKTOP otherwise). The InnerTube URL itself stays
+  `BaseDataAdapter.getUrl`'s shape — the evidence gives NO
+  mobile-specific InnerTube host (the `m.youtube.com` literals in
+  §3.1 are the page/AJAX family, not the engine's InnerTube POST),
+  and none was invented.
+- **WEB**: `BaseDataAdapter.getUrl` =
+  `https://www.youtube.com/youtubei/v1/<path>?key=<apiKey>&prettyPrint=false`,
+  DESKTOP UA — unchanged from K6/K7.
+- Non-browse paths of CHART/DESKTOP_MUSIC use the WEB shape: their
+  endpoint literals are browse-only in the evidence.
+
+**API-adapter leg — PARTIALLY implemented, network leg BOUND.**
+Implemented: the top-level `BrowseResponseV2` Wire codec
+(`extractor/BrowseResponseV2Wire.kt`) at its recovered tags
+(watch=7, more=8, content=9, continuation=10, second=13, from doc 22
+§4 file 9 / the deposited proto), with the recovered browse IDs
+(`ID_HOME = "FEwhat_to_watch"`, `ID_TRENDING = "FEtrending"`), and
+the `ApiBrowseTransport` seam carrying the leg's recovered call
+shape (`loadByBrowseId = iq.a(id)`, `loadMore = iq.b(null, null,
+token)` from `BaseYouTubeApiDataAdapter.java`). BOUND, verbatim
+reasoning: (1) the nested renderer messages under those five tags
+are NOT faithfully recoverable — doc 22 §4.3 states the census
+extractor flattened deeply nested Wire classes into the top-level
+file, the nested field lists carry hash-like tags (e.g.
+`BrowseContentV2.tabList = 58173949`), and "the nesting hierarchy is
+not reconstructed" (doc 22 §5 residue 1); the codec therefore
+carries each sub-message as raw preserved bytes rather than
+inventing nested structure, and the `YoutubeApiParser` UI-model
+mapping is bounded by the same residue. (2) The `o.iq` client's own
+transport — the endpoint and request encoding the protobuf browse
+client POSTs — appears NOWHERE in the searched evidence (§3.1 names
+only the proxy structure and the browse IDs; doc 22 §4.3 establishes
+only that `com.youtube.proto` is "the `o.iq` client's language"; the
+deposited `BaseYouTubeApiDataAdapter.java` delegates every load to
+`iq.g()`). With no endpoint evidenced, no network call was invented:
+the shipped `apiFallback` seam stays host-supplied (default absent ⇒
+a FALL_BACK_TO_API decision rethrows the web error, as since K6),
+now fronted by the recovered `ApiBrowseTransport` shape for a host
+that recovers/supplies the iq transport.
+
+**COMMON/POST — BOUND.** Verbatim reasoning: the §3.1 evidence
+states each engine pins a `ClientSettings.Type` and gives exactly
+one pin (`ChartDataEngine.getClientType() = CHART`); the `Type` enum
+itself has six values (MOBILE, DESKTOP, MOBILE_NULL, DESKTOP_NULL,
+DESKTOP_MUSIC, CHART) — none for COMMON or POST; and no endpoint
+literal, request shape or selection rule for CommonDataEngine /
+PostDataEngine appears in EXTRACTOR-RE.md §3.1, doc 22, or the
+deposited dataadapter sources searched for this wave. With no
+pinned type and no selection rule in evidence, there is nothing to
+implement without inventing engine behaviour: COMMON/POST remain
+never selected, and `DataEngineDispatch.planFor` has no plan for
+them. What would unblock this: a deposit of
+`dataadapter/youtube/engine/CommonDataEngine.java` /
+`PostDataEngine.java` (or their `getClientType()` / request
+overrides) showing a pin or a distinct shape.
+
+### G6 — wandoujia-em backend models: IMPLEMENTED
+
+- **Wire protomodel generation** (`extractor/wandoujia/
+  WandoujiaWireModels.kt`, package
+  `com.wandoujia.em.common.protomodel` shape): `Card` (cardId INT32
+  tag 1 REQUIRED — decoded leniently per the SABR rule, annotation=2,
+  subcard=3, action=5, cardType=6, extension=7; non-wire `data`-role
+  state `isExposed`/`isFixed`/`isIndependentContainer`/`listId`
+  carried, never encoded), `CardAnnotation` (annotationId=1,
+  stringValue=2, intValue=3, longValue INT64=4, doubleValue=5,
+  action=6 per the deposited adapter's decode switch; `hypertextValue`
+  non-wire), `ExtensionMeta` (clickUrl=1, downloadUrl=2),
+  `ListPageResponse` (card=1, nextOffset STRING=2, clear BOOL=3,
+  totalCount INT64=4 — the deposited decode switch's INT64 adapter
+  is authoritative over one listing's INT32 annotation; plus the
+  non-wire `extras`/`recommendExtras` maps, the five
+  `EXTRAS_KEY_*`/`EXTRAS_VALUE_*` constants verbatim, and `EMPTY`
+  built exactly as the deposited static initialiser:
+  `clear(false).totalCount(0)`), `Tab` (name=1, action=2 required,
+  selected=3), `TabResponse` (tab=1, page=2).
+- **Protostuff generation** (`extractor/wandoujia/
+  WandoujiaProtostuffModels.kt`, package `…wandoujia.protostuff`):
+  `ProtoListPageResponse` (card=1, nextOffset STRING=2, clear
+  BOOL=3 — v2-resolved; NO totalCount — a DISTINCT message from the
+  Wire generation's, in a distinct package, modelled separately as
+  required), its `ProtoCard`/`ProtoCardAnnotation`/
+  `ProtoExtensionMeta` tree, `AlbumList` (albumMeta=1, nextOffset
+  INT32=2 v2-resolved, total INT32=3), `SongList` (song=1,
+  nextOffset INT32=2 v2-resolved, total=3), and the nested
+  `AlbumMeta`/`ArtistMeta`/`SongMeta`/`SingleSong`/`Photo` from the
+  v2 proto. One documented structural modelling: `SongMeta.videoInfo`
+  (tag 7, the 20-field Protostuff `Video`, outside this wave's
+  subset) is carried as raw preserved bytes at its recovered tag.
+  All codecs are hand-written in the SABR-wire style (presence
+  semantics, ascending tags, unknown-field preservation).
+- **Client surface** (`MixedListClient` over an injectable
+  `MixedListTransport`; shipped `KtorMixedListTransport` on the
+  app's Ktor stack): `fetchPage(url)` / `fetchTabs(url)` decode
+  Wire pages. BOUND, verbatim reasoning: doc 15 §1.5 recovers the
+  fragment's flow — a server-supplied URL (fragment argument
+  `"url"`) plus a `nextOffset` cursor passed to `o.ut5.d(url,
+  nextOffset, …)` — but no deposited `o.ut5` source was part of
+  this wave's evidence, so HOW the cursor is combined with the URL
+  on the wire (parameter name/encoding) is not evidenced. The
+  client therefore takes the complete server-supplied URL verbatim
+  (per doc 15 §1.5's URL shape) and invents no pagination
+  parameter; composition of the next URL from `nextOffset` stays
+  the caller's, exactly where the evidence stops.
+- Fixture tests (`K83WandoujiaWireTests`): hand-derived golden
+  bytes per message (derivations in comments, independent of the
+  encoders), round-trips, unknown-field preservation, the
+  EMPTY/extras semantics, both generations' ListPageResponse
+  distinction, and client decode of a fixture page via a fake
+  transport and via Ktor MockEngine.
+
+### G7 — feedback client: IMPLEMENTED
+
+`platform/FeedbackClient.kt`, over an injectable `FeedbackTransport`
+(shipped: `KtorFeedbackTransport` on the app's Ktor stack):
+
+- **Host selection EXACTLY per `o.pdd`** (deposited `o/pdd.java`):
+  `pdd.c()` = `https://api.thejeu.com` iff `pdd.i()`, else
+  `https://staging.api.snappea.com`; `pdd.i()` =
+  `TextUtils.equals("online", prefs.getString("api", "online"))`
+  over the SharedPreferences file `hz7.a` = `"com.snaptube.premium"`.
+  Desktop role: `FeedbackApiPreference` (in-memory + a file store
+  named after the prefs file — the desktop file FORMAT is a
+  modelling choice; name/key/default are the original's). Stored
+  `"online"` or absent ⇒ production; ANY other value ⇒ staging.
+  Pinned both ways + default by tests.
+- **Ticket surface per `o.hp3`** (deposited annotations, exact paths
+  and query names): POST `…/bc-user-growth-ops-server/api/ticket/create?app&u&uid`,
+  GET `…/ticket/search?app&query&u`, GET `…/ticket/comment/get?app&ticketId`,
+  GET `…/ticket/unread?app&u`, PUT `…/ticket/update?app&ticketId&uid`;
+  bodies are the recovered `FeedbackCreateUpdateRequest{ticket}`
+  wrapper with the deposited Gson models (`Ticket`, `Comment`,
+  `Requester`, `CustomField`, `Attachment` + the recovered
+  `@SerializedName`s: `custom_fields`, `author_id`, `created_at`,
+  `upload_detail`, `file_name`, `content_url`, `content_type`,
+  `unread_count`, `ticket_id`, `comment_id`).
+- **Attachment upload per `o.qq3`**: POST
+  `https://aquila-space.zendesk.com/api/v2/uploads.json?filename&token`
+  — the upload base is `pdd.g()`'s SEPARATE literal for the qq3
+  Retrofit instance, NOT the `pdd.c()` ticket host (a distinction
+  the brief's "two-step upload" summary does not state; the deposit
+  does). Body = the filePath string (the recovered `@Body String`
+  shape). `createTicketWithAttachments` runs the two-step flow:
+  every upload first, each returned `UploadResult.upload.token`
+  collected, then create with the tokens as the comment's `uploads`.
+  The token is a server-returned runtime value; no token constant
+  exists in the code.
+- **BOUND**: response-envelope fields beyond the deposited model
+  classes, any request headers/auth for the ticket API (doc 22 §2.8:
+  "none evidenced"), and the `tt4` params-provider's app/udid/uid
+  VALUES (host-supplied parameters here, as in the original's
+  injected provider) are not modelled — the evidence gives the
+  parameter NAMES and positions (hp3 annotations), not values or
+  headers, and none were invented. `GlobalConfig.getFeedbackUrl()`'s
+  in-app/web switch (doc 14 §4.4) is a UI entry decision in
+  `NavigationManager`, not part of this client; the client is the
+  in-app leg it switches to.
+
+### G9 — Facebook background-web provider: IMPLEMENTED (seam supplied both hosts)
+
+- **New seam** (`platform-seams`: `BackgroundWebBridge` +
+  `BackgroundWebExtractionScript` + `UnavailableBackgroundWebBridge`):
+  load one page at its own URL in a background WebView, evaluate one
+  extraction script, return its string result — the
+  `BackgroundWebExtractor` shape (Facebook's delegate IS that
+  extractor, doc 03 §3: `sites/Facebook.java` constructs it with
+  `SiteInjectCode.FACEBOOK` + `getBackgroundWebExtractor()`).
+  Deliberately separate from `WebViewBridge` (PO lifecycle) and
+  `WebViewDecipherBridge` (single-function player execution), for
+  the same reason K8.2 separated decipher: the shapes differ.
+- **Provider** (`FacebookBackgroundWebProvider`, app module):
+  builds the script (the fh5 FACEBOOK payload first when the host
+  carries the bundle via `InjectBundleProvider`, then the port's
+  DOM collection script), loads the page through the bridge, and
+  maps the page's OWN result JSON
+  (`{title, thumbnail, formats[{url, ext}]}`) onto
+  `ExtractedMediaInfo`. It fakes nothing: no media in the page ⇒
+  `ERR_NO_VIDEO`; an unsupported bridge ⇒ NOT_SUPPORTED
+  `webview_unsupported`; bridge failures surface as extraction
+  failures (and are recorded by `FacebookWebExtractor` in
+  `WebExtractFailureStore`, as before). BOUND, stated plainly: the
+  FACEBOOK bundle's JS content is not transcribed in this port
+  (K8.1 bundle seam), so the collection script is the port's own
+  DOM script — it reads only what the loaded page's DOM exposes
+  (`<video>`/`<source>`, `og:video`, `og:title`, `og:image`) and
+  invents no URLs or titles beyond the `og:title`-or-`"Facebook
+  video"` title fallback the VK leg's pattern already uses for
+  title-less pages.
+- **Android actual** (`AndroidBackgroundWebBridge`,
+  platform-android): real WebView host via the K4d
+  `AndroidWebViewBridge` machinery (page load at the page URL, then
+  script evaluation); JVM tests pin the pure layers (script shape,
+  unavailable bridge, bridge name). On-device Facebook extraction
+  is UNPROVEN, the same status as the K4d host.
+- **Desktop + shipped wiring**: `YtDlpService` gained a
+  `backgroundWebBridge` construction parameter; when a bridge is
+  supplied and no explicit provider override exists, the shipped
+  construction engages `FacebookBackgroundWebProvider` over it —
+  the K5–K7.1 permanent null is gone. Desktop supplies no bridge
+  (no WebView host exists there), so the desktop absence remains
+  the honest `webview_unsupported` one; the provider implementation
+  itself exists and is test-pinned against a fake bridge (page load
+  observed, script shape, result mapping, no-fake failures) plus a
+  shipped-service test that extracts a Facebook URL natively
+  through the supplied bridge.
+
+### Honest residue (K8.3)
+
+- G5's API-adapter network leg and COMMON/POST engines are
+  evidence-bound as written above — not implemented, not invented.
+- G6's `SongMeta.videoInfo` is raw-bytes carriage; the Protostuff
+  `Video` message and the remaining 90-odd Protostuff messages of
+  doc 22 §4.1 are not modelled (outside the exercised subset).
+- G7 has never spoken to the real ticket servers; request shapes
+  are fixture-pinned from the deposited Retrofit interfaces only.
+- G9's Android extraction has not run on a device; desktop has no
+  WebView host, so its provider engages only where a host supplies
+  the bridge (Android).

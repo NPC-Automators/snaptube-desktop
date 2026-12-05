@@ -155,8 +155,9 @@ class YouTubeDataAdapterClient(
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    @Volatile
-    private var cachedSettings: ScrapedClientSettings? = null
+    /** Per-type settings cache (`SessionStore` caches one per type, §3.1). */
+    private val cachedSettingsByType = java.util.concurrent.ConcurrentHashMap<
+        ClientSettingsType, ScrapedClientSettings>()
 
     /**
      * The engine the proxy dispatch selected for the most recent
@@ -167,16 +168,25 @@ class YouTubeDataAdapterClient(
         private set
 
     /** GET https://www.youtube.com with the desktop UA and regex-extract the client settings (§3.1). */
-    suspend fun scrapeClientSettings(): ScrapedClientSettings {
-        cachedSettings?.let { return it }
-        // `SessionStore.updateClientSettings` GETs `type.getClientWebUrl()`
-        // (§3.1); this client is the desktop type, whose URL is
-        // "https://www.youtube.com".
-        val html = httpClient.get(ClientSettingsType.DESKTOP.clientWebUrl()) {
-            header("User-Agent", ScrapedClientSettings.DESKTOP_USER_AGENT)
+    suspend fun scrapeClientSettings(): ScrapedClientSettings =
+        scrapeClientSettings(ClientSettingsType.DESKTOP)
+
+    /**
+     * K8.3-G5: `SessionStore.updateClientSettings(client, type)` per
+     * engine type (§3.1): GETs `type.getClientWebUrl()` with the
+     * type's UA — `UserAgents.IPHONE` for the mobile types,
+     * `UserAgents.DESKTOP` otherwise (the recovered SessionStore
+     * rule) — and caches one settings object per type. The returned
+     * settings carry [type], which is what [DataEngineDispatch]
+     * dispatches on.
+     */
+    suspend fun scrapeClientSettings(type: ClientSettingsType): ScrapedClientSettings {
+        cachedSettingsByType[type]?.let { return it }
+        val html = httpClient.get(type.clientWebUrl()) {
+            header("User-Agent", DataEngineDispatch.userAgentFor(type))
         }.bodyAsText()
-        val settings = parseClientSettings(html)
-        cachedSettings = settings
+        val settings = parseClientSettings(html).copy(type = type)
+        cachedSettingsByType[type] = settings
         return settings
     }
 
@@ -262,6 +272,20 @@ class YouTubeDataAdapterClient(
         continuation: String? = null
     ): JsonObject {
         val settings = scrapeClientSettings()
+        return browseWithSettings(settings, browseId, params, continuation)
+    }
+
+    /**
+     * K8.3-G5: browse with caller-supplied (already scraped) settings —
+     * the entry the non-web engines use; the request shape comes from
+     * [DataEngineDispatch.planFor] inside [postInnertube].
+     */
+    suspend fun browseWithSettings(
+        settings: ScrapedClientSettings,
+        browseId: String,
+        params: String? = null,
+        continuation: String? = null
+    ): JsonObject {
         val body = buildJsonObject {
             put("context", buildContext(settings))
             put("browseId", browseId)
@@ -269,6 +293,28 @@ class YouTubeDataAdapterClient(
             if (continuation != null) put("continuation", continuation)
         }
         return postInnertube("browse", settings, body)
+    }
+
+    /**
+     * K8.3-G5 CHART engine (§3.1): charts top videos via the Chart
+     * engine's own endpoint (`ApiEndPoints.getChartBrowseApi()` =
+     * `https://charts.youtube.com/youtubei/v1/browse?alt=json`) with
+     * the recovered charts browseId
+     * `BROWSE_ID_MUSIC_ANALYTICS_CHARTS_HOME`.
+     */
+    suspend fun getChartTopVideos(): JsonObject {
+        val settings = scrapeClientSettings(ClientSettingsType.CHART)
+        return browseWithSettings(settings, BROWSE_ID_MUSIC_ANALYTICS_CHARTS_HOME)
+    }
+
+    /**
+     * K8.3-G5 DESKTOP_MUSIC engine (§3.1): a Music browse through the
+     * music engine's own endpoint (`Constants.YTB_MUSIC_BROWSE` =
+     * `https://music.youtube.com/youtubei/v1/browse`).
+     */
+    suspend fun browseMusic(browseId: String, params: String? = null): JsonObject {
+        val settings = scrapeClientSettings(ClientSettingsType.DESKTOP_MUSIC)
+        return browseWithSettings(settings, browseId, params)
     }
 
     /** POST /youtubei/v1/search with the query, parsed via [parseSearchResults]. */
@@ -356,10 +402,15 @@ class YouTubeDataAdapterClient(
         ) {
             return buildJsonObject { }
         }
-        // (2) URL + ForceRestrict (§3.1).
-        val url = forceRestrictInterceptor.apply(
-            "https://www.youtube.com/youtubei/v1/$path?key=${settings.innertubeApiKey}&prettyPrint=false"
-        )
+        // (2) URL + ForceRestrict (§3.1). K8.3-G5: the URL/UA are the
+        // serving ENGINE's recovered shape (DataEngineDispatch.planFor),
+        // not a single hard-coded web shape: CHART browse goes to the
+        // charts endpoint with alt=json, DESKTOP_MUSIC browse to the
+        // music endpoint, mobile types carry the IPHONE UA; the
+        // force-restrict interceptor still rewrites every InnerTube
+        // URL, as in the proxy factory.
+        val plan = DataEngineDispatch.planFor(settings, path)
+        val url = forceRestrictInterceptor.apply(plan.url)
         val bodyText = body.toString()
         // (3) Cache consult (§3.1).
         val cacheKey = "$url\n$bodyText"
@@ -369,7 +420,7 @@ class YouTubeDataAdapterClient(
         }
         val text = try {
             httpClient.post(url) {
-                header("User-Agent", ScrapedClientSettings.DESKTOP_USER_AGENT)
+                header("User-Agent", plan.userAgent)
                 // (4) Ported `ClientSettings.inject` headers (§3.1).
                 for ((name, value) in settings.headers()) header(name, value)
                 contentType(ContentType.Application.Json)
@@ -552,6 +603,19 @@ enum class DataEngineKind {
  * `ClientSettings.Type`, so the serving engine follows from the
  * request's settings type.
  */
+/** `ApiEndPoints.BROWSE_ID_MUSIC_ANALYTICS_CHARTS_HOME` (§3.1). */
+const val BROWSE_ID_MUSIC_ANALYTICS_CHARTS_HOME = "FEmusic_analytics_charts_home"
+
+/**
+ * One engine's recovered request shape (K8.3-G5): the InnerTube URL
+ * the engine POSTs to and the UA it carries, for one adapter path.
+ */
+data class EngineRequestPlan(
+    val engine: DataEngineKind,
+    val url: String,
+    val userAgent: String
+)
+
 object DataEngineDispatch {
     fun engineFor(settings: ScrapedClientSettings): DataEngineKind =
         when (settings.type) {
@@ -561,6 +625,64 @@ object DataEngineDispatch {
             ClientSettingsType.DESKTOP, ClientSettingsType.DESKTOP_NULL,
             ClientSettingsType.DESKTOP_MUSIC -> DataEngineKind.WEB
         }
+
+    /**
+     * The UA `SessionStore.updateClientSettings` scrapes with (§3.1):
+     * IPHONE for the mobile types, DESKTOP for every other type.
+     */
+    fun userAgentFor(type: ClientSettingsType): String = when (type) {
+        ClientSettingsType.MOBILE, ClientSettingsType.MOBILE_NULL ->
+            ScrapedClientSettings.IPHONE_USER_AGENT
+        else -> ScrapedClientSettings.DESKTOP_USER_AGENT
+    }
+
+    /**
+     * K8.3-G5: the serving engine's REAL request shape, from the
+     * §3.1 endpoint evidence — this is dispatch, not a label:
+     *
+     *  - CHART (browse): `ApiEndPoints.getChartBrowseApi()` =
+     *    `https://charts.youtube.com/youtubei/v1/browse?alt=json`
+     *    (no `key=`/`prettyPrint` in the recovered literal).
+     *  - DESKTOP_MUSIC (browse): `Constants.YTB_MUSIC_BROWSE` =
+     *    `https://music.youtube.com/youtubei/v1/browse`
+     *    (no query in the recovered literal).
+     *  - MOBILE: the InnerTube URL is `BaseDataAdapter.getUrl`'s
+     *    (the evidence gives no mobile-specific InnerTube host), but
+     *    the request carries the mobile types' recovered UA
+     *    (IPHONE, the SessionStore rule above).
+     *  - WEB / every non-browse path of the specialised engines:
+     *    `BaseDataAdapter.getUrl` =
+     *    `https://www.youtube.com/youtubei/v1/<path>?key=<apiKey>&prettyPrint=false`.
+     *
+     * COMMON and POST have no [ClientSettingsType] pin and no
+     * endpoint literal anywhere in the §3.1 evidence (searched:
+     * EXTRACTOR-RE.md §3.1, doc 22, the dataadapter deposits), so no
+     * plan exists for them — see the Wave K8.3 doc bound. They are
+     * never selected, exactly as [engineFor] has always recorded.
+     */
+    fun planFor(settings: ScrapedClientSettings, path: String): EngineRequestPlan {
+        val engine = engineFor(settings)
+        val ua = userAgentFor(settings.type)
+        return when {
+            engine == DataEngineKind.CHART && path == "browse" -> EngineRequestPlan(
+                engine,
+                "https://charts.youtube.com/youtubei/v1/browse?alt=json",
+                ua
+            )
+            settings.type == ClientSettingsType.DESKTOP_MUSIC && path == "browse" ->
+                EngineRequestPlan(
+                    engine,
+                    "https://music.youtube.com/youtubei/v1/browse",
+                    ua
+                )
+            else -> EngineRequestPlan(
+                engine,
+                "https://www.youtube.com/youtubei/v1/$path" +
+                    "?key=${settings.innertubeApiKey}&prettyPrint=false",
+                ua
+            )
+        }
+    }
 }
 
 /** Decision of the web-first/API-fallback proxy (§3.1). */
