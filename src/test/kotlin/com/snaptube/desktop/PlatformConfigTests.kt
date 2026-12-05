@@ -20,8 +20,8 @@ import kotlin.test.assertTrue
 
 /**
  * Wave K3 tests: online config (§3.4) and availability (§3.3).
- * Network-free via MockEngine; both clients are opt-in and these tests are
- * the only callers.
+ * Network-free via MockEngine. (The online-config client gained its
+ * shipped caller in Wave K8.5 — see K85OnlineConfigWiringTests.)
  */
 class PlatformConfigTests {
 

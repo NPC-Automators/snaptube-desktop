@@ -25,13 +25,17 @@ import com.snaptube.desktop.extractor.onesie.OnesieBridgeTransport
 import com.snaptube.desktop.extractor.onesie.OnesieEndpointResolver
 import com.snaptube.desktop.extractor.onesie.OnesieHttpTransport
 import com.snaptube.desktop.extractor.onesie.OnesieOrchestrator
+import com.snaptube.desktop.platform.FileKeyValueStore
 import com.snaptube.desktop.platform.FilePluginInfoStore
+import com.snaptube.desktop.platform.KeyValueStore
 import com.snaptube.desktop.platform.LoadedPlugin
+import com.snaptube.desktop.platform.OnlineConfigClient
 import com.snaptube.desktop.platform.PluginId
 import com.snaptube.desktop.platform.PluginInfoCache
 import com.snaptube.desktop.platform.PluginLoader
 import com.snaptube.desktop.platform.PluginRuntime
 import com.snaptube.desktop.platform.PluginVersion
+import com.snaptube.desktop.platform.RemoteSwitches
 import com.snaptube.desktop.model.ExtractedMediaInfo
 import com.snaptube.desktop.model.FormatOption
 import com.snaptube.desktop.model.MediaItem
@@ -147,7 +151,22 @@ class YtDlpService(
     private val pluginDir: File? =
         System.getenv("SNAPTUBE_PLUGIN_DIR")?.takeIf { it.isNotBlank() }?.let { File(it) },
     private val pluginTrustedCertSha256: Set<String> =
-        parseTrustedCertSha256(System.getenv("SNAPTUBE_PLUGIN_TRUSTED_CERT_SHA256"))
+        parseTrustedCertSha256(System.getenv("SNAPTUBE_PLUGIN_TRUSTED_CERT_SHA256")),
+    /**
+     * K8.5 (parity Row 20): test/host seam for the online-config
+     * client. The shipped default (null) constructs the real client
+     * over the persisted store — see [onlineConfigClient].
+     */
+    private val onlineConfigClientOverride: OnlineConfigClient? = null,
+    /**
+     * K8.5: test/host seam for the §3.4 PageContext switch set. The
+     * shipped default (null) derives [remoteSwitches] from app
+     * configuration (the Facebook background-web env flag seeds
+     * `is_extract_background_web_enabled`, as it did pre-K8.5; the
+     * remaining switches take the [RemoteSwitches] defaults, which
+     * carry the original defaults).
+     */
+    private val remoteSwitchesOverride: RemoteSwitches? = null
 ) {
     companion object {
         /** The availability gate is ON unless the flag is literally `false`. */
@@ -217,6 +236,14 @@ class YtDlpService(
         fun parseTrustedCertSha256(value: String?): Set<String> =
             value?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
                 ?: emptySet()
+
+        /**
+         * K8.5: the startup online-config fetch is bounded — a hung
+         * config endpoint must never block extraction indefinitely.
+         * On timeout the previous rules stay in force and the timeout
+         * is recorded (see [refreshOnlineConfig]).
+         */
+        const val ONLINE_CONFIG_FETCH_TIMEOUT_MILLIS: Long = 15_000
     }
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val feedCache = ConcurrentHashMap<String, List<MediaItem>>()
@@ -299,6 +326,106 @@ class YtDlpService(
     val availabilityChecker: com.snaptube.desktop.platform.AvailabilityChecker =
         availabilityCheckerOverride
             ?: com.snaptube.desktop.platform.AvailabilityChecker(httpClient)
+
+    /**
+     * K8.5 (parity Row 20): the host's main-preferences store — the
+     * desktop role of the original's main SharedPreferences file (the
+     * one `isOnlineApi()` reads the `api` selection key from). Separate
+     * from the rules store, as in the original.
+     */
+    private val hostPreferencesStore: KeyValueStore =
+        FileKeyValueStore(File(appDataDir, "host-preferences.store"))
+
+    /**
+     * K8.5: the online-config rules store — PERSISTED, file-backed
+     * under the app data dir (the `pref.sites_replace_rules`
+     * SharedPreferences role), the same treatment the breaker and
+     * plugin-info stores got in K7/K7.1. Applied rules, the stored
+     * `_version` and `content_update_time` now survive restarts; the
+     * pre-K8.5 in-memory-only default is the gap this wave closes.
+     */
+    val onlineConfigStore: KeyValueStore =
+        FileKeyValueStore(File(appDataDir, "online-config-rules.store"))
+
+    /**
+     * K8.5: the shipped online-config client (§3.4). Host selection
+     * follows the recovered mechanism: the persisted `api` preference
+     * (default `"online"`) — production unless the stored value is not
+     * `"online"`, per `PluginOnlineResourceManager.isOnlineApi()`.
+     * Constructing it performs no network I/O; [refreshOnlineConfig]
+     * fetches.
+     */
+    val onlineConfigClient: OnlineConfigClient = onlineConfigClientOverride
+        ?: OnlineConfigClient(
+            httpClient,
+            store = onlineConfigStore,
+            staging = OnlineConfigClient.stagingFromApiPref(
+                hostPreferencesStore.getString(OnlineConfigClient.KEY_API)
+            )
+        )
+
+    /**
+     * K8.5: the §3.4 PageContext remote-switch set as the shipped host
+     * supplies it. Its values flow into every extraction's
+     * [PageContext] extras at the [extractInfo] construction — the
+     * original's `BaseVideoUrlExtractor.D()` position — instead of
+     * remaining a standalone model. The Facebook background-web env
+     * flag seeds `is_extract_background_web_enabled` (its pre-K8.5
+     * route into the same extra); the other switches carry the
+     * [RemoteSwitches] defaults (the original defaults).
+     */
+    val remoteSwitches: RemoteSwitches = remoteSwitchesOverride ?: RemoteSwitches(
+        isExtractBackgroundWebEnabled = facebookBackgroundWebEnabled
+    )
+
+    private val recordedOnlineConfigFailures = mutableListOf<String>()
+
+    /**
+     * Online-config refresh failures recorded so far (K8.5) — a failed
+     * or timed-out startup fetch is NEVER swallowed silently and never
+     * fails extraction: it lands here, and the previously applied
+     * rules stay in force (fail-open, as in the original).
+     */
+    val onlineConfigRefreshFailures: List<String>
+        get() = synchronized(recordedOnlineConfigFailures) {
+            recordedOnlineConfigFailures.toList()
+        }
+
+    /**
+     * K8.5: the shipped startup fetch of the one live online-config
+     * document — invoked from `Main.kt` at app startup alongside
+     * [loadStartupPlugins] (the original's host config framework
+     * fetches the document for the plugin; a startup fetch is the
+     * honest desktop equivalent — §3.4 evidences no other timing).
+     * Bounded by [ONLINE_CONFIG_FETCH_TIMEOUT_MILLIS]; returns true
+     * when an update was applied. A failure or timeout is recorded in
+     * [onlineConfigRefreshFailures] and returns false; extraction is
+     * never blocked or failed by it.
+     */
+    suspend fun refreshOnlineConfig(): Boolean {
+        val failuresBefore = onlineConfigClient.refreshFailureCount
+        val applied = kotlinx.coroutines.withTimeoutOrNull(
+            ONLINE_CONFIG_FETCH_TIMEOUT_MILLIS
+        ) {
+            onlineConfigClient.refresh()
+        }
+        if (applied == null) {
+            synchronized(recordedOnlineConfigFailures) {
+                recordedOnlineConfigFailures +=
+                    "online config fetch timed out after " +
+                    "$ONLINE_CONFIG_FETCH_TIMEOUT_MILLIS ms — previous rules kept"
+            }
+            return false
+        }
+        if (onlineConfigClient.refreshFailureCount > failuresBefore) {
+            onlineConfigClient.lastRefreshFailure?.let { failure ->
+                synchronized(recordedOnlineConfigFailures) {
+                    recordedOnlineConfigFailures += failure
+                }
+            }
+        }
+        return applied
+    }
 
     private fun buildDefaultRegistry(): ExtractorRegistry {
         // K8.1-G1: the shipped registry is the full PluginProvider
@@ -672,28 +799,45 @@ class YtDlpService(
                     )
                 )
             }
+            // K8.5 (§3.4): the online-config site-replacement rules are
+            // consulted at the extraction entry — a matched location is
+            // rewritten BEFORE registry dispatch (the original applies
+            // the persisted rules to the URLs it hands to extraction
+            // via RewriteUrlUtils; key.enable_rewrite_locations is the
+            // master switch, honoured inside rewriteLocation). No match
+            // ⇒ the caller's URL is used unchanged. The rewritten URL
+            // drives dispatch, the PageContext and the yt-dlp fallback
+            // below; failure-store records key on the PageContext URL,
+            // so clears below use it too.
+            val effectiveUrl = onlineConfigClient.rewriteLocation(url) ?: url
             // Native extraction first whenever a registered extractor matches the
             // URL's host (K6: the original dispatches by host through its registry
             // with no YouTube-only pre-gate — YouTubeExtractor still matches first
             // for YouTube URLs, FacebookWebExtractor is now actually reachable);
             // any native failure falls through to the yt-dlp implementation below,
             // unchanged.
-            if (extractorRegistry.find(url) != null) {
+            if (extractorRegistry.find(effectiveUrl) != null) {
                 runCatching {
                     extractorRegistry.extract(
                         PageContext(
-                            url = url,
+                            url = effectiveUrl,
                             cookiesPath = cookiesPath,
-                            // K7-B7: the Facebook background-web host
-                            // flag comes from app configuration, as in
-                            // the original's host switch (§3.2).
-                            extras = if (facebookBackgroundWebEnabled) {
-                                mapOf(
-                                    FacebookWebExtractor.EXTRA_BACKGROUND_WEB_ENABLED to "true"
-                                )
-                            } else {
-                                emptyMap()
-                            }
+                            // K7-B7 + K8.5: the PageContext switch set
+                            // (§3.4) is supplied here, at the original's
+                            // BaseVideoUrlExtractor.D() position, from
+                            // the host's RemoteSwitches — including the
+                            // Facebook background-web flag (§3.2), whose
+                            // consumer reads EXTRA_BACKGROUND_WEB_ENABLED.
+                            extras = mapOf(
+                                FacebookWebExtractor.EXTRA_BACKGROUND_WEB_ENABLED to
+                                    remoteSwitches.isExtractBackgroundWebEnabled.toString(),
+                                YouTubeExtractor.EXTRA_UMP_TEST_ENABLED to
+                                    remoteSwitches.isUmpTestEnabled.toString(),
+                                YouTubeExtractor.EXTRA_PLAY_MUX_ENABLED to
+                                    remoteSwitches.isPlayMuxEnabled.toString(),
+                                YouTubeExtractor.EXTRA_REMOVE_UNPLAYABLE to
+                                    remoteSwitches.isRemoveUnplayable.toString()
+                            )
                         )
                     )
                 }.getOrNull()?.let { nativeInfo ->
@@ -701,7 +845,7 @@ class YtDlpService(
                     // pending web-extract failure record for the URL,
                     // so a stale record cannot surface at the picker
                     // after a later attempt succeeded.
-                    WebExtractFailureStore.clearFor(url)
+                    WebExtractFailureStore.clearFor(effectiveUrl)
                     return@withContext Result.success(nativeInfo)
                 }
             }
@@ -715,7 +859,7 @@ class YtDlpService(
                 add("--no-warnings")
                 add("--playlist-end")
                 add("25")
-                if (SiteCatalog.detectPlatform(url) == "YouTube") {
+                if (SiteCatalog.detectPlatform(effectiveUrl) == "YouTube") {
                     // Requesting android + default includes muxed progressive MP4 (e.g. format 18) for instant playback
                     // alongside full HD adaptive streams for downloading.
                     add("--extractor-args")
@@ -725,19 +869,19 @@ class YtDlpService(
                     add("--cookies")
                     add(cookiesPath)
                 }
-                add(url)
+                add(effectiveUrl)
             }
             val res = runCatching {
                 val output = executeCommand(cmd)
-                parseExtractedInfo(output, url)
+                parseExtractedInfo(output, effectiveUrl)
             }
-            if (res.isFailure && isDirectStreamUrl(url)) {
+            if (res.isFailure && isDirectStreamUrl(effectiveUrl)) {
                 // K7.1-B5: fallback success also clears pending records.
-                WebExtractFailureStore.clearFor(url)
-                Result.success(buildDirectStreamFallbackInfo(url))
+                WebExtractFailureStore.clearFor(effectiveUrl)
+                Result.success(buildDirectStreamFallbackInfo(effectiveUrl))
             } else {
                 // K7.1-B5: a yt-dlp success clears pending records too.
-                if (res.isSuccess) WebExtractFailureStore.clearFor(url)
+                if (res.isSuccess) WebExtractFailureStore.clearFor(effectiveUrl)
                 res
             }
         }

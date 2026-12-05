@@ -402,7 +402,15 @@ version.
 
 ### Online config + availability (`platform/OnlineConfig.kt`, `platform/AvailabilityChecker.kt`, §3.4 / §3.3)
 
-- **OPT-IN — no phone-home by default.** Nothing in the app constructs or
+- **SUPERSEDED IN PART BY WAVE K8.5 (see the end of this document):**
+  the online-config half of this section describes the K3 state —
+  library-only, opt-in, persistence not wired. Since K8.5 the shipped
+  service constructs `OnlineConfigClient` over a persisted file store,
+  `Main.kt` fetches at startup, and `extractInfo` applies the rules;
+  the availability half below is unchanged. The K3 semantics recorded
+  here (version gate, document shape, switch defaults) remain the
+  client's semantics.
+- **OPT-IN — no phone-home by default (K3 state).** Nothing in the app constructs or
   calls either client unless a host explicitly enables it; constructing
   them performs no network I/O. The desktop app does not contact
   thejeu.com on its own.
@@ -1127,8 +1135,11 @@ resume + new bare-array resume).
   format-picker failure point in `Main.kt` (the
   ChooseFormatViewModel position) and the drained failure is
   surfaced with the extraction error; `MovieVideoConfig.isMovie`
-  has its real caller in the format picker (movie badge on the
-  header when the selected format classifies the video as a movie).
+  has its real caller in `ui/components/FormatPickerDialog.kt`
+  (movie badge on the header when the selected format classifies
+  the video as a movie) — not in `Main.kt`; only the failure-store
+  drain is. (Attribution corrected in Wave K8.5 per the K8.4
+  re-score's minor doc finding.)
 - **B6 (availability gate):** the shipped service always supplies
   `AvailabilityChecker` and the gate is ON by default, as in the
   original; the documented host kill-switch is
@@ -1997,3 +2008,97 @@ in `Main.kt`; the actual caller is `ui/components/FormatPickerDialog.kt`
 (the failure-store drain is in `Main.kt`). All other spot-checked
 K7/K7.1/K8.1/K8.2/K8.3 claims (Rows 3, 5, 6, 12, 16, 22, 31 in depth)
 matched the shipped code. This note is doc-only; no code changed.
+
+## Wave K8.5 — Row 20 closure: online config wired into the shipped flow
+
+The K8.4 re-score left parity Row 20 (onlineConfig + availability) OPEN
+on one half: `OnlineConfigClient` (K3) was library-only — zero
+production callers in `src/main`, an in-memory store, and `RemoteSwitches`
+a standalone model. The availability half was already PARITY. K8.5 wires
+the online-config half; the behaviour was recoverable, so it is wired,
+not bounded.
+
+- **Persisted store.** New `FileKeyValueStore` (`platform/OnlineConfig.kt`)
+  is the file-backed `KeyValueStore` — one `java.util.Properties` file per
+  preferences file, write-through on every mutation, best-effort on I/O
+  failure (the breaker / plugin-info stores' posture). `YtDlpService`
+  constructs the client over
+  `FileKeyValueStore(<appData>/online-config-rules.store)` — the
+  `pref.sites_replace_rules` SharedPreferences role, the same treatment
+  the breaker (K7-B8) and plugin-info (K7-B3) stores got. Applied rules,
+  the stored `_version` and `content_update_time` survive restarts; a
+  fresh service over the same app-data dir sees them with no fetch
+  (pinned by test).
+- **Startup fetch.** `Main.kt`'s startup `LaunchedEffect` — the same
+  point that calls `loadStartupPlugins()` — now also calls
+  `YtDlpService.refreshOnlineConfig()` on `Dispatchers.IO`. §3.4
+  evidences the document and its handling (`PluginOnlineResourceManager`
+  + the host's pref-config fetch) but no fetch timing; a startup fetch
+  is the honest desktop equivalent, recorded here as a choice. The fetch
+  is bounded (`ONLINE_CONFIG_FETCH_TIMEOUT_MILLIS` = 15 s,
+  `withTimeoutOrNull`) and fail-open: transport errors, non-200 status,
+  unparseable or `_version`-less documents are recorded on the client
+  (`lastRefreshFailure` / `refreshFailureCount`) and mirrored on the
+  service (`onlineConfigRefreshFailures`), the previously applied rules
+  stay in force, and extraction is never blocked or failed by them. The
+  original's failure semantics are silent-keep-old-config; the evidence
+  is silent on any user-visible surfacing, so recording (not surfacing)
+  is the desktop choice, flagged as such. A version-equal response is a
+  skip, not a failure, and records nothing.
+- **Rules routed into extraction.** `YtDlpService.extractInfo` consults
+  `onlineConfigClient.rewriteLocation(url)` immediately after the
+  availability gate: a matched location is rewritten BEFORE
+  `ExtractorRegistry.find` dispatch, and the rewritten URL drives the
+  `PageContext`, the yt-dlp fallback and the failure-store clears
+  (records key on the PageContext URL). `key.enable_rewrite_locations`
+  remains the master switch, honoured inside `rewriteLocation`
+  (master-off ⇒ no rewrite, pinned by test).
+- **Switches routed into PageContext.** The service holds the host's
+  `RemoteSwitches` (constructor seam; the shipped default seeds
+  `is_extract_background_web_enabled` from the existing
+  `SNAPTUBE_FACEBOOK_BG_WEB` app-config flag, the other switches take
+  the original defaults). `extractInfo` writes all four §3.4 switches
+  into the `PageContext` extras at their original names — the original's
+  `BaseVideoUrlExtractor.D()` position. Consumers: `is_extract_background_web_enabled`
+  is read by `FacebookWebExtractor` (pre-existing carrier);
+  `is_ump_test_enabled` is now read by `YouTubeExtractor.finishAttempt`
+  and OR-ed into the SABR-force flag at `SabrFormatStrategy.resolve` —
+  the original's `Youtube.l()` consumption (§3.4). `is_play_mux_enabled`
+  and `is_remove_unplayable` are carried in the PageContext with **no
+  desktop consumer**: their original consumers are the muxed-playback
+  offering and the post-extraction unplayable-format drop, which are
+  player/result stages this port has no extraction-side carrier for;
+  they are named here rather than given invented consumers.
+- **Host selection.** Follows the recovered mechanism (§3.4):
+  `PluginOnlineResourceManager.isOnlineApi()` reads the host
+  preferences key `api`, default `"online"`; production iff the value
+  equals `"online"`, any other value selects the staging base
+  (`http://staging.api.snaptube.app/onlineConfig/`). The service reads
+  it at construction from a separate persisted host-preferences store
+  (`<appData>/host-preferences.store` — the main SharedPreferences role,
+  a different file from the rules store, as in the original) via
+  `OnlineConfigClient.stagingFromApiPref`. This is NOT the feedback
+  client's `o.pdd` mechanism (doc 27): that is a separate consumer with
+  its own staging host (`staging.api.snappea.com`); the two share only
+  the preference-key convention. Default (nothing stored) ⇒ production.
+- **Tests.** `K85OnlineConfigWiringTests` (8 tests, MockEngine fake
+  transport, no real network): persisted-store construction + state
+  surviving a fresh service instance; fetch applies rules and a
+  subsequent `extractInfo` observes the rewrite at dispatch; the switch
+  set (defaults and override) in the PageContext extras; version-equal
+  ⇒ skip with the store untouched and nothing recorded; master-switch
+  off ⇒ no rewrite at extraction; HTTP-500 fetch failure recorded on
+  client + service with extraction proceeding fail-open; staging
+  selection by the persisted `api` preference; `FileKeyValueStore`
+  round-trip of URL keys and typed values.
+- **Doc fix (K8.4 minor finding).** The K7-B5 text's `MovieVideoConfig`
+  attribution is corrected above: the caller is
+  `ui/components/FormatPickerDialog.kt`; only the failure-store drain
+  is in `Main.kt`.
+
+**Row 20 closure.** Both halves are now shipped behaviour: the
+availability gate (PARITY since K7-B6) and online config — client
+constructed by the shipped service over a persisted store, fetched at
+startup, rules applied at the extraction entry, switches flowing into
+PageContext. The parity matrix itself is closed by the coordinator,
+not edited here.

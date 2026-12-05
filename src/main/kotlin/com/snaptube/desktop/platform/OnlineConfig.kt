@@ -13,12 +13,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Wave K3 — online config (EXTRACTOR-RE.md §3.4).
- *
- * **OPT-IN, no phone-home by default.** Nothing in the app constructs or
- * calls [OnlineConfigClient] unless a host explicitly enables it; merely
- * constructing it performs no network I/O. The desktop app does not contact
- * `thejeu.com` on its own.
+ * Wave K3 — online config (EXTRACTOR-RE.md §3.4). Wired into the shipped
+ * flow in Wave K8.5 (parity Row 20): `YtDlpService` constructs
+ * [OnlineConfigClient] with the file-backed store ([FileKeyValueStore]
+ * under the app-data dir, the `pref.sites_replace_rules` SharedPreferences
+ * role), `Main.kt` triggers a bounded startup fetch
+ * (`YtDlpService.refreshOnlineConfig`), and `extractInfo` consults
+ * [OnlineConfigClient.rewriteLocation] before registry dispatch. Merely
+ * constructing the client still performs no network I/O; only `refresh`
+ * fetches. Fetch failures are recorded on the client
+ * ([OnlineConfigClient.lastRefreshFailure]) and on the service, never
+ * thrown into extraction (the original silently keeps the old config on
+ * any failure — fail-open).
  *
  * The original fetches exactly ONE live document for extraction:
  * `android_extractor_site_replacement_rules.json` under
@@ -40,9 +46,11 @@ import kotlinx.serialization.json.jsonPrimitive
  *    `{urls: [{location, rewrite}]}` — each pair becomes a
  *    location → rewrite rule.
  *
- * Storage is a seam ([KeyValueStore]) with an in-memory implementation; the
- * original's SharedPreferences file is `pref.sites_replace_rules`. Wiring a
- * persistent store is the host's choice and is not done here.
+ * Storage is a seam ([KeyValueStore]): an in-memory implementation (tests
+ * and bare constructions) and, since K8.5, the shipped file-backed
+ * implementation. The original's SharedPreferences file for the rules is
+ * `pref.sites_replace_rules`; the `api` host-selection preference lives in
+ * the host's main preferences file, a separate store.
  */
 
 /** Tiny key-value storage seam (the original's SharedPreferences role). */
@@ -55,6 +63,85 @@ interface KeyValueStore {
     fun putLong(key: String, value: Long)
     fun clear()
     fun keys(): Set<String>
+}
+
+/**
+ * File-backed [KeyValueStore] (Wave K8.5): the SharedPreferences role with
+ * real persistence — one file per preferences file, in
+ * `java.util.Properties` format (its escaping round-trips URL keys and
+ * values safely). Values are stored as strings; booleans and longs are
+ * written in their canonical text form and parsed back on read. Every
+ * mutation is written through to disk; a failed write is dropped
+ * (best-effort, matching the breaker / plugin-info stores' posture), and
+ * an unreadable file loads as empty. Supplied by `YtDlpService` for both
+ * the online-config rules store (`pref.sites_replace_rules` role) and the
+ * host-preferences store (the main SharedPreferences role, holding the
+ * `api` selection key).
+ */
+class FileKeyValueStore(private val file: java.io.File) : KeyValueStore {
+    private val values = mutableMapOf<String, String>()
+
+    init {
+        try {
+            if (file.isFile) {
+                val props = java.util.Properties()
+                file.inputStream().use { props.load(it) }
+                for (name in props.stringPropertyNames()) {
+                    props.getProperty(name)?.let { values[name] = it }
+                }
+            }
+        } catch (e: Exception) {
+            // Best-effort: an unreadable store loads as empty.
+            values.clear()
+        }
+    }
+
+    @Synchronized
+    override fun getString(key: String): String? = values[key]
+
+    @Synchronized
+    override fun getBoolean(key: String): Boolean? = values[key]?.toBooleanStrictOrNull()
+
+    @Synchronized
+    override fun getLong(key: String): Long? = values[key]?.toLongOrNull()
+
+    @Synchronized
+    override fun putString(key: String, value: String) {
+        values[key] = value
+        persist()
+    }
+
+    @Synchronized
+    override fun putBoolean(key: String, value: Boolean) {
+        values[key] = value.toString()
+        persist()
+    }
+
+    @Synchronized
+    override fun putLong(key: String, value: Long) {
+        values[key] = value.toString()
+        persist()
+    }
+
+    @Synchronized
+    override fun clear() {
+        values.clear()
+        persist()
+    }
+
+    @Synchronized
+    override fun keys(): Set<String> = values.keys.toSet()
+
+    private fun persist() {
+        try {
+            file.parentFile?.mkdirs()
+            val props = java.util.Properties()
+            for ((k, v) in values) props.setProperty(k, v)
+            file.outputStream().use { props.store(it, null) }
+        } catch (e: Exception) {
+            // Best-effort: a failed persist must not fail the caller.
+        }
+    }
 }
 
 /** In-memory [KeyValueStore] (no persistence; the default). */
@@ -113,9 +200,10 @@ data class SiteReplacementRules(
 }
 
 /**
- * Fetches and applies the one live online-config document. See the file
- * KDoc for the opt-in rule: constructing this client is harmless and does
- * no network I/O; only [refresh] fetches.
+ * Fetches and applies the one live online-config document. Constructing
+ * this client is harmless and does no network I/O; only [refresh]
+ * fetches. Since Wave K8.5 the shipped flow (`YtDlpService`) constructs
+ * it with a [FileKeyValueStore] and refreshes it at startup.
  */
 class OnlineConfigClient(
     private val httpClient: HttpClient,
@@ -128,21 +216,66 @@ class OnlineConfigClient(
     @Volatile
     private var cachedRules: SiteReplacementRules? = null
 
+    /**
+     * K8.5: the most recent refresh failure, or null when the last
+     * refresh applied an update or was skipped by the version gate.
+     * Failures are RECORDED here (and mirrored by the host service),
+     * never thrown: the original silently keeps the old config on any
+     * failure, and extraction proceeds with whatever rules are current.
+     */
+    @Volatile
+    var lastRefreshFailure: String? = null
+        private set
+
+    /** K8.5: total recorded refresh failures since construction. */
+    @Volatile
+    var refreshFailureCount: Int = 0
+        private set
+
+    private fun recordFailure(reason: String) {
+        lastRefreshFailure = reason
+        refreshFailureCount++
+    }
+
     /** Full URL of the one live document, per the selected environment. */
     fun documentUrl(): String = (if (staging) BASE_URL_STAGING else BASE_URL_ONLINE) + DOCUMENT_NAME
 
     /**
      * Fetch the document and apply it through the version gate.
      * Returns true when an update was applied, false when the fetch failed
-     * (the original silently keeps the old config on any failure) or the
-     * version gate skipped the update.
+     * (the original silently keeps the old config on any failure; the
+     * failure is recorded in [lastRefreshFailure]) or the version gate
+     * skipped the update (not a failure — nothing is recorded).
      */
     suspend fun refresh(): Boolean {
-        val response = runCatching { httpClient.get(documentUrl()) }.getOrNull() ?: return false
-        if (response.status != HttpStatusCode.OK) return false
-        val body = runCatching { response.bodyAsText() }.getOrNull() ?: return false
-        val doc = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return false
-        return applyDocument(doc)
+        val response = try {
+            httpClient.get(documentUrl())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            recordFailure("online config fetch failed: ${e.message ?: e.javaClass.simpleName}")
+            return false
+        }
+        if (response.status != HttpStatusCode.OK) {
+            recordFailure("online config fetch failed: HTTP ${response.status.value}")
+            return false
+        }
+        val body = runCatching { response.bodyAsText() }.getOrElse { e ->
+            recordFailure("online config body read failed: ${e.message ?: e.javaClass.simpleName}")
+            return false
+        }
+        val doc = runCatching { json.parseToJsonElement(body).jsonObject }.getOrElse { e ->
+            recordFailure("online config document parse failed: ${e.message ?: e.javaClass.simpleName}")
+            return false
+        }
+        val applied = applyDocument(doc)
+        if (applied) {
+            lastRefreshFailure = null
+        } else if (doc[KEY_VERSION]?.jsonPrimitive?.contentOrNull == null) {
+            // Not a version-gate skip: the document is malformed.
+            recordFailure("online config document has no $KEY_VERSION — not applied")
+        }
+        return applied
     }
 
     /**
@@ -236,6 +369,22 @@ class OnlineConfigClient(
 
         const val PREF_SITES_REPLACE_RULES = "pref.sites_replace_rules"
         const val KEY_VERSION = "_version"
+
+        /**
+         * The host-selection preference (§3.4): `PluginOnlineResourceManager
+         * .isOnlineApi()` reads the host preferences key `"api"` with
+         * default `"online"`; the production base is used iff the value
+         * equals `"online"`, any other value selects staging. (Not to be
+         * confused with the feedback client's separate `o.pdd` mechanism,
+         * which reads the same-named key for its own Retrofit base —
+         * different consumer, different staging host.)
+         */
+        const val KEY_API = "api"
+        const val API_ONLINE = "online"
+
+        /** True when [apiPref] selects the staging base (see [KEY_API]). */
+        fun stagingFromApiPref(apiPref: String?): Boolean =
+            (apiPref ?: API_ONLINE) != API_ONLINE
 
         /** The original's SharedPreferences default when no version is stored. */
         const val OLD_VERSION_DEFAULT = "_old_version"

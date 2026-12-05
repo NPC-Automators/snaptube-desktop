@@ -139,10 +139,16 @@ fun main(args: Array<String>) {
         // the live registry here (PluginProvider.init position);
         // failures are recorded on the service (pluginLoadFailures),
         // never swallowed silently.
+        // K8.5: the same startup point is the live caller for the
+        // online-config fetch — the one live rules document is fetched
+        // and applied here (bounded, fail-open; failures are recorded
+        // on the service as onlineConfigRefreshFailures), so the
+        // site-replacement rules are in force for extraction.
         LaunchedEffect(ytDlpService) {
             ytDlpService.startPreloadScheduler()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ytDlpService.loadStartupPlugins()
+                ytDlpService.refreshOnlineConfig()
             }
         }
         val downloadManager = remember { DownloadManager(ytDlpService = ytDlpService) }
