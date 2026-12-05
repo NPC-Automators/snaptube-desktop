@@ -72,15 +72,17 @@ pub fn fix_url(url: &str) -> String {
     url.chars().take_while(|c| !c.is_whitespace()).collect()
 }
 
+/// The boxed future returned by [`SiteExtractor::extract`] (named to
+/// satisfy clippy's type-complexity gate without changing the shape).
+pub type ExtractFuture<'a> =
+    Pin<Box<dyn Future<Output = ExtractResult<ExtractedMediaInfo>> + Send + 'a>>;
+
 /// One site extractor (original: the per-site `lz4` interface, §1.1).
 /// `id` is the extractor type reported in results (e.g. `"youtube"`).
 pub trait SiteExtractor: Send + Sync {
     fn id(&self) -> &str;
     fn host_matches(&self, url: &str) -> bool;
-    fn extract<'a>(
-        &'a self,
-        ctx: PageContext,
-    ) -> Pin<Box<dyn Future<Output = ExtractResult<ExtractedMediaInfo>> + Send + 'a>>;
+    fn extract<'a>(&'a self, ctx: PageContext) -> ExtractFuture<'a>;
 }
 
 /// Original: the single-method partial-result callback `qw4` (§1.1).
@@ -194,10 +196,7 @@ mod tests {
             (self.matcher)(url)
         }
 
-        fn extract<'a>(
-            &'a self,
-            ctx: PageContext,
-        ) -> Pin<Box<dyn Future<Output = ExtractResult<ExtractedMediaInfo>> + Send + 'a>> {
+        fn extract<'a>(&'a self, ctx: PageContext) -> ExtractFuture<'a> {
             Box::pin(async move {
                 self.called.store(true, Ordering::SeqCst);
                 *self.last_url.lock().expect("last_url poisoned") = Some(ctx.url.clone());
