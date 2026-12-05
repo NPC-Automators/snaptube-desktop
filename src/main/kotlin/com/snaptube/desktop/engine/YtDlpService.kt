@@ -126,8 +126,8 @@ class YtDlpService(
     val poTokenProvider: com.snaptube.desktop.extractor.PoTokenProvider =
         poTokenProviderOverride ?: CachingPlayerPoTokenProvider(
             PoTokenProviders.webViewProvider(
-                httpClient = httpClient,
-                apiKey = <redacted>,
+                httpClient,
+                onesieApiKey,
                 breakerStore = poTokenBreakerStore
             )
         )
@@ -143,7 +143,7 @@ class YtDlpService(
     val onesieOrchestrator: OnesieOrchestrator? = onesieOrchestratorOverride
         ?: if (onesieApiKey.isNotBlank()) {
             OnesieOrchestrator(
-                apiKey = <redacted>,
+                onesieApiKey,
                 resolver = OnesieEndpointResolver(
                     OnesieHttpTransport { url, headers ->
                         httpClient.get(url) {
