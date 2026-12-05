@@ -98,8 +98,21 @@ class YtDlpService(
         availabilityGateEnabledFromEnv(System.getenv("SNAPTUBE_AVAILABILITY_GATE")),
     private val poTokenProviderOverride: com.snaptube.desktop.extractor.PoTokenProvider? = null,
     private val onesieOrchestratorOverride: OnesieOrchestrator? = null,
-    private val youTubeApiEnabled: Boolean =
+    val youTubeApiEnabled: Boolean =
         System.getenv("SNAPTUBE_YOUTUBEAPI_ENABLED")?.equals("true", ignoreCase = true) ?: false,
+    /**
+     * K8.1-G1 gates: the original's registry gates are HOST-MANIFEST
+     * meta-data switches (`un4.j()` = `is_meta_search_support`,
+     * `un4.k()` = `is_movie_tv_extract_support`, both default FALSE —
+     * doc 03 §2). The desktop equivalent is app configuration in the
+     * same SNAPTUBE_* pattern, DEFAULT FALSE (only the literal `true`
+     * enables), supplied here in the shipped construction: when on,
+     * the gated extractors register in PluginProvider order.
+     */
+    val metaSearchEnabled: Boolean =
+        gateEnabledFromEnv(System.getenv("SNAPTUBE_META_SEARCH_SUPPORT")),
+    val movieTvEnabled: Boolean =
+        gateEnabledFromEnv(System.getenv("SNAPTUBE_MOVIE_TV_EXTRACT_SUPPORT")),
     /**
      * K7.1-C1/Item 4: the player-POT preference gate
      * (`key.is_po_token_enabled`, default TRUE in the original) is now
@@ -133,6 +146,61 @@ class YtDlpService(
         /** The player-POT pref gate is ON unless the flag is literally `false`. */
         fun poTokenEnabledFromEnv(value: String?): Boolean =
             value?.equals("false", ignoreCase = true) != true
+
+        /**
+         * K8.1 gates (doc 03 §2): the meta-search / movie-TV manifest
+         * switches default FALSE — only the literal `true` enables.
+         */
+        fun gateEnabledFromEnv(value: String?): Boolean =
+            value?.equals("true", ignoreCase = true) == true
+
+        /**
+         * K8.1-G8: the REAL Ktor fetcher for the YOUTUBEAPI client —
+         * the same HTTP stack as [PageScrapeClients]. It POSTs the
+         * player request (the YOUTUBEAPI config's ANDROID client
+         * context + videoId) to the youtubei player endpoint on the
+         * googleapis host and returns the parsed player-response
+         * JSON. NO API key is sent: the client table has no apiKey
+         * by design (EXTRACTOR-RE §2.1) and none is invented here.
+         * A non-success HTTP status throws [java.io.IOException], so
+         * the sweep records the attempt as a failure (never as a
+         * silent null success).
+         */
+        fun youTubeApiFetcher(
+            client: HttpClient
+        ): suspend (videoId: String) -> JsonObject? = { videoId ->
+            val response = client.post(YOUTUBE_API_PLAYER_URL) {
+                header("Content-Type", "application/json")
+                header(
+                    "User-Agent",
+                    "com.google.android.youtube/19.28.35 (Linux; U;  Android 11) gzip"
+                )
+                setBody(
+                    "{\"context\":{\"client\":{\"clientName\":\"ANDROID\"," +
+                        "\"clientVersion\":\"19.28.35\",\"hl\":\"en\",\"gl\":\"US\"}}," +
+                        "\"videoId\":\"$videoId\",\"playbackContext\":" +
+                        "{\"contentPlaybackContext\":{\"vis\":0,\"lactMilliseconds\":\"-1\"}}," +
+                        "\"racyCheckOk\":true,\"contentCheckOk\":true}"
+                )
+            }
+            if (response.status.value !in 200..299) {
+                throw java.io.IOException(
+                    "YOUTUBEAPI player request failed: HTTP ${response.status.value}"
+                )
+            }
+            val text = response.bodyAsText()
+            if (text.isBlank()) {
+                null
+            } else {
+                runCatching {
+                    Json.parseToJsonElement(text) as? JsonObject
+                }.getOrNull()
+            }
+        }
+
+        /** The youtubei player endpoint host for the official-API path (no key, §2.1). */
+        const val YOUTUBE_API_PLAYER_URL =
+            "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false"
 
         /** Comma-separated SHA-256 fingerprints -> the pinned signer set. */
         fun parseTrustedCertSha256(value: String?): Set<String> =
@@ -221,9 +289,32 @@ class YtDlpService(
         availabilityCheckerOverride
             ?: com.snaptube.desktop.platform.AvailabilityChecker(httpClient)
 
-    private fun buildDefaultRegistry(): ExtractorRegistry = ExtractorRegistry(
-        listOf(
-            YouTubeExtractor(
+    private fun buildDefaultRegistry(): ExtractorRegistry {
+        // K8.1-G1: the shipped registry is the full PluginProvider
+        // order (doc 03 §3), assembled by OtherSiteRegistryFactory.
+        // The shared Ktor-backed fetcher is the same HTTP stack as
+        // PageScrapeClients; the redirect resolver reads the final
+        // request URL after Ktor's redirect handling.
+        val siteFetcher = com.snaptube.desktop.extractor.SitePageFetcher { url, headers ->
+            httpClient.get(url) {
+                headers.forEach { (k, v) -> header(k, v) }
+            }.bodyAsText()
+        }
+        val redirectResolver = com.snaptube.desktop.extractor.RedirectResolver { url ->
+            runCatching {
+                val response = httpClient.get(url) {
+                    header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
+                            "(KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
+                    )
+                }
+                response.bodyAsText()
+                val finalUrl = response.request.url.toString()
+                finalUrl.takeIf { it.isNotBlank() && it != url }
+            }.getOrNull()
+        }
+        val youtubeExtractor = YouTubeExtractor(
                 httpClient,
                 decipherer = PlayerJsDecipherer(
                     PlayerJsManager(
@@ -256,20 +347,33 @@ class YtDlpService(
                 ),
                 youTubeApiClient = YouTubeApiClient(
                     enabled = youTubeApiEnabled,
-                    apiFetcher = { null }
+                    // K8.1-G8: a REAL Ktor fetcher (was the null-returning
+                    // seam) — with SNAPTUBE_YOUTUBEAPI_ENABLED=true the
+                    // client makes real attempts and failures record as
+                    // failures. No API key exists by design (§2.1).
+                    apiFetcher = youTubeApiFetcher(httpClient)
                 ),
                 // K7-B2: Onesie transport when configured.
                 onesieOrchestrator = onesieOrchestrator,
                 // K7.1-C1/Item 4: the POT pref gate, supplied from
                 // app configuration (see [playerPotEnabled]).
                 playerPotEnabled = { playerPotEnabled }
-            ),
-            // K7-B7: Facebook's background-web provider comes from app
-            // configuration; the enable flag is supplied per-request in
-            // extractInfo's PageContext extras.
-            FacebookWebExtractor(facebookBackgroundWebProvider)
         )
-    )
+        // K7-B7: Facebook's background-web provider comes from app
+        // configuration; the enable flag is supplied per-request in
+        // extractInfo's PageContext extras.
+        val facebookExtractor = FacebookWebExtractor(facebookBackgroundWebProvider)
+        return ExtractorRegistry(
+            com.snaptube.desktop.extractor.OtherSiteRegistryFactory.build(
+                youtube = youtubeExtractor,
+                facebook = facebookExtractor,
+                fetcher = siteFetcher,
+                redirectResolver = redirectResolver,
+                metaSearchEnabled = metaSearchEnabled,
+                movieTvEnabled = movieTvEnabled
+            )
+        )
+    }
 
     /**
      * K7-B3: the app flow's gated hot-swap entry — loads [jar] as

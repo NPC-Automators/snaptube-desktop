@@ -174,10 +174,13 @@ class PageScrapeClients(
  *
  * Desktop seam: [enabled] carries the gate, and [apiFetcher] is the
  * injected official-API call returning a player-response-shaped
- * [JsonObject] (the desktop has no official-API transport or key —
- * structural). The disabled case throws [ExtractionException] with
- * [ExtractError.NOT_SUPPORTED] because the desktop has no
- * `IgnoreException` type; the message is the original's verbatim.
+ * [JsonObject]. Since Wave K8.1-G8 the shipped construction supplies
+ * a REAL Ktor fetcher (`YtDlpService.youTubeApiFetcher` — the same
+ * HTTP stack as [PageScrapeClients]); there is still no API key, by
+ * design (the client table has none, §2.1). The disabled case throws
+ * [ExtractionException] with [ExtractError.NOT_SUPPORTED] because
+ * the desktop has no `IgnoreException` type; the message is the
+ * original's verbatim.
  */
 class YouTubeApiClient(
     private val enabled: Boolean,

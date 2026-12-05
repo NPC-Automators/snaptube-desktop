@@ -1294,3 +1294,220 @@ The independent spot re-audit of K7 returned PASS-WITH-NOTES with
   (same host absence), and the Onesie orchestrator when no API
   key is configured (no key exists in the codebase to supply).
   No configuration the app does not have was invented.
+
+## Wave K8.1 — the 13 other-site extractors (G1), the POT table check (G10), the real YOUTUBEAPI fetcher (G8)
+
+Spec: `~/workspace/snaptube-re/full/03-other-site-extractors.md` (doc 03),
+evidence under `evidence/A1/filtered/classes4/o/…`. All of G1/G10/G8
+landed; per-item record below. The parity matrix is NOT re-scored in
+this wave (the coordinator re-scores at program end).
+
+### G1 — registry and framework
+
+- **Registry order (PluginProvider, doc 03 §3)** is now the shipped
+  order, assembled by `OtherSiteRegistryFactory.build(...)` and used
+  by `YtDlpService.buildDefaultRegistry()`: Youtube, Facebook,
+  TikTok (c8b), LOCAL_BUNDLE (jw5), [meta-search gate] Shazam (h3a),
+  Spotify (zka), Deezer (f52), Tidal (z7b), YoVideo (h1d), SnapTube
+  domains (yca), VK (g0c), OK.ru (ps7), IndiaMoviePro (s65), Google
+  video search (ef4), YMusic shim (c1d), share.google (ff4, wrapping
+  the registry-so-far), sniffer carrier (tea), Twitter (pob),
+  [movie/TV gate] d37(t27). Pinned by
+  `K81OtherSiteExtractorTests.registryOrderMatchesPluginProvider`
+  (gates off / both on / each independently).
+- **`o.y9a` port** (`PatternSiteExtractor`): host patterns are
+  FULL-match regexes against the URL host; path patterns full-match
+  against path+query; null pattern lists ⇒ no match.
+  `getInjectionCode`/`isJavaScriptControlled` delegate to the fh5
+  model (below).
+- **`o.o5c` port** (`LegacyAdapterExtractor`): PageContext extras are
+  copied into the dispatch map and `enable_js_video_multi_parse` is
+  added from a host-flag lambda (default false); malformed URIs fail
+  code 1 `"wrong uri syntax"`; legacy `ExtractException` codes pass
+  through (negatives clamp to 0) except an `IOException` cause ⇒
+  code 14. jw5's variant remap (codes ≥ 100 and 12 preserved) is
+  `remapBundleErrorCode`. Both remaps are unit-pinned.
+
+### G1 — per-extractor record
+
+- **TikTok (c8b) / Twitter (pob)** — the o5c pair, modelled
+  faithfully to the recovered design: `SiteInjectCode.TIKTOK` /
+  `TWITTER` + a legacy-engine delegate seam
+  (`LegacyVideoExtractorDelegate`). Their rule tables
+  (`videoextractor.impl.z` / `impl.a0`) are documented-unrecovered
+  (doc 03 §6.2), so the shipped delegate is `AbsentLegacyDelegate`:
+  it claims no hosts and its extract fails NOT_SUPPORTED with the
+  reason recorded — no site rules or results were invented.
+- **LOCAL_BUNDLE (jw5)** — y9a with null patterns, host/URL matching
+  overridden to the legacy manager's rules behind
+  `LegacyBundleDelegate` (shipped: absent, claims nothing — the
+  bundled `impl.*` tables are likewise unrecovered, §6.2). The
+  `g(ctx)` cookie-seed site list (animeflv.net/.one, animeyt.tv,
+  pornhub.com, instagram.com, twitter.com, host exactly x.com) is
+  modelled as `LocalBundleExtractor.needsCookieSeed`.
+- **Shazam (h3a)** — REAL native leg: the amp discovery fetch
+  `https://amp.shazam.com/discovery/v5/<lang>/SG/web/-/track/<id>`
+  with the recovered headers (Dalvik UA, `Range: bytes=0-131071`,
+  `Accept-Encoding: identity`), JSON item = title / `subtitle`
+  (artist) / `share.image` (cover), kind `track_api`; then the
+  page-meta worker (og: scrape, kind `document_meta`, og:title split
+  at `:` then `-` per h3a.d); then the intent-extra worker.
+- **Spotify (zka)** — REAL: page fetch with the
+  `facebookexternalhit/1.1` UA and og:/music: meta parse (og:title
+  with the "– Spotify" suffix cut, `music:musician_description` or
+  the og:description segment before "·", og:image), oEmbed fallback
+  (`open.spotify.com/oembed?url=…`), and the oEmbed worker's
+  explicit `"show is unsupported"` (code 6).
+- **Deezer (f52)** — REAL: `https://api.deezer.com<path>` per-type
+  parse (track: contributors joined "," else artist.name, cover
+  `album.cover`; album: `cover_medium`; artist: `name` +
+  `picture_medium`; playlist: `creator.name` + `picture_medium`);
+  `/show/` takes the page-scrape fallback; unmatched path code 28,
+  empty API body code 6, unknown type code 6. MODELLING CHOICE:
+  `link.deezer.com` `/s/…` short links are redirect-resolved by the
+  original before dispatch; with no resolver supplied they take the
+  page-scrape fallback here.
+- **Tidal (z7b)** — REAL: per-type API URLs from z7b.e (upload →
+  `https://api.tidal.com/v2/upload/open/items/shares/<id>` with no
+  query; artist → `tidal.com/v2/…&platform=WEB`; track/video/
+  playlist/album/mix → the v1 shapes), headers Accept/Referer/
+  Chrome-127 UA plus the recovered `x-tidal-token` for
+  tidal.com/v1|v2 (and the literal `x-tidal-client-version` header
+  for v2); per-type items per z7b's qv6 subclasses; covers via
+  `https://resources.tidal.com/images/<id '-'→'/'>/320x320.jpg`.
+  z7b's base is `o.uv6`, not y9a (doc 03 §6.1) — the 2-arg pattern
+  semantics are identical at every use site, so it shares the
+  `PatternSiteExtractor` port.
+- **YoVideo (h1d)** — inject-only stub, faithful: claims
+  yovideo.in/yevideo.com, `GENERAL` bundle, extract throws
+  NOT_SUPPORTED (the original's pluginlib exception carries no
+  integer code; ERR_UNKNOWN (0) stands in, per the K7-B6 precedent).
+- **SnapTube domains (yca)** — marker, faithful: the 16 own-domain
+  host patterns (including the sic spellings `enjoysapce.com` /
+  `funsapce.com` and the `100.64.5.\d+` pattern), `.*` paths,
+  extract throws NOT_SUPPORTED, `isUrlSupported` always false, and
+  `hostMatches` additionally matches any URL containing
+  `needSnaptubeJsBridge=true`.
+- **VK (g0c)** — REAL native leg: page fetch with the caller's
+  cookie/UA (default UA verbatim from g0c), `<video>`/`<source>`
+  parse (a source counts only for ext mp4 + type video/mp4),
+  poster → thumbnail, `.vv_summary` → title, quality
+  `\.(\d+)\.mp4` → `"<n>P"`, the hard-coded special-case id
+  `5b2a8728-d737-4f24-a37e-5202d067c7d1` routing to the `data`-param
+  JSON path, and the iframe/`.pi_medias` recursions (depth-bounded).
+  The original parses with Jsoup; the desktop has no Jsoup, so the
+  same elements are scraped structurally — recorded here as the
+  one parser substitution.
+- **OK.ru (ps7)** — REAL native leg: URL id regex (no match ⇒
+  `"url matcher failed."`), `https://ok.ru/videoembed/<id>` fetch,
+  `div[data-module=OKVideo]` `data-options` → `flashvars` →
+  `metadata` JSON; `movie` gives title/duration/poster; the
+  `metadataEmbedded` DASH MPD is parsed with DocumentBuilder as in
+  the original (each Representation height + mimeType + BaseURL →
+  a format, alias `"<height> P"`), with the `videos`-array fallback
+  (ps7.f) when no MPD is embedded.
+- **IndiaMoviePro (s65)** — inject-only stub, faithful: extract
+  returns null in the original. The desktop's typed `SiteExtractor`
+  cannot return null, so `IndiaMovieProExtractor.extractOrNull`
+  carries the exact behaviour (always null, pinned by test) and
+  `extract` translates null into the registry-level NOT_SUPPORTED
+  failure. MODELLING CHOICE, recorded per the wave brief.
+- **Google video search (ef4)** — REAL re-dispatch: the
+  `.*vid:(\w+),.*` id in the search URL first (→ the YouTube watch
+  URL, m9d.b's shape), else the page scrape for the first
+  `div[data-curl]` (non-YouTube target ⇒ code 6
+  `"site unsupported: …"`; empty HTML code 5; IOException code 14
+  `"download html fail"`), then the wrapped YouTube extractor runs.
+  Its `isUrlSupported` override (path+query+fragment) is ported.
+- **YMusic shim (c1d)** — REAL re-dispatch: host regex over the
+  whole URL (case-insensitive), watch-URL `v=` → YouTube watch URL →
+  the wrapped extractor; otherwise
+  `ExtractException(1, "youtube video id not found")`, verbatim.
+- **share.google (ff4)** — REAL re-dispatch: the redirect is
+  resolved through the `RedirectResolver` seam (shipped: the Ktor
+  client, final request URL after redirect handling) and the
+  resolved URL is re-dispatched through the registry-so-far; no
+  redirect / a redirect back to share.google ⇒ code 1
+  `"redirect url fail"`; a resolved URL no earlier extractor claims
+  ⇒ the synthetic ff4.c format (tag `"route"`, alias `"ROUTE"`,
+  mime `text/plain`, size 1). NOT ported: ff4.f's route-intent
+  classification (SEARCH/PLAYLIST/MIX/PROFILE via `un4.c()` +
+  `m9d` classifiers) — those classifier bodies are outside the
+  recovered evidence; the SEARCH route shape is ff4.c itself, which
+  is what the synthetic format models.
+- **Sniffer carrier (tea)** — faithful: `hostMatches` is exactly
+  the detect-video-v2.js URL equality; extract throws the coded
+  `ExtractException(29, "")`.
+- **Movie/TV (d37 + t27)** — gated (below). The three strategies
+  are modelled with their `VideoInfo.extractorType` tags:
+  `extract_mt_intercept` (a `requestUrl` context extra → the
+  `video/mp4` format of d37.c carrying the sniffed Referer, with
+  Origin derived and the recovered Accept-Language set),
+  `extract_mt_partial` (the `ts`/`video/mp4` format of d37.e), and
+  `extract_mt_bg_web` (the t27 sniff behind the `MovieTvSniffer`
+  WebView seam — shipped absent, reporting t27's
+  `"sniff finished without result"`). t27's semantics are pinned as
+  constants: 10 s timeout, `"sniff request forbidden,
+  statusCode=403"`, `"sniff timeout after 10s"`. RESIDUE:
+  `MovieTvParseHelper` (the site-knowledge helper d37 delegates
+  host/URL/intercept decisions to) is a separate readable-tree data
+  recovery that was not part of this wave's evidence deposit; the
+  desktop claim is d37's recovered ctor host patterns, and the
+  helper's `C()` open-browser decision is modelled by the
+  `open_browser_to_download` context extra. Recorded, not invented.
+
+### G1 — gates, inject bundles, HTTP seam
+
+- **Gates (un4.j/k)**: host-manifest meta-data in the original
+  (`is_meta_search_support` / `is_movie_tv_extract_support`,
+  default false). Desktop equivalent: `SNAPTUBE_META_SEARCH_SUPPORT`
+  / `SNAPTUBE_MOVIE_TV_EXTRACT_SUPPORT` app-configuration flags on
+  `YtDlpService`, DEFAULT FALSE (only the literal `true` enables),
+  supplied in the shipped construction; when on, the gated
+  extractors register in order. Pinned by gate on/off factory tests
+  + `gateEnabledFromEnv` pins.
+- **SiteInjectCode**: the 13-constant enum is modelled as data
+  (`SiteInjectCode.kt`); the fh5 payload shape
+  `{"source": "<COMMON|COMMON_LEGACY>!(function(app){<site
+  bundle>})(common)"}` is assembled by `SiteInjectHelper` exactly.
+  MODELLING CHOICE (per the wave brief): the 244 KB of bundle JS is
+  data in the original and is NOT transcribed; bundle content sits
+  behind the `InjectBundleProvider` seam (host supplies/runs it;
+  the desktop default supplies none, so no payload is produced —
+  the honest absence, like the WebView seams).
+- **HTTP**: every native leg runs behind the injectable
+  `SitePageFetcher` seam; the shipped construction backs it with
+  the app's Ktor client (the PageScrapeClients stack). Tests use
+  recording fakes / MockEngine only — no real network.
+
+### G10 — Onesie POT table check: VERIFIED, no wrong values
+
+`playerPotRequired` / `playerPotRecommended` for all 32 clients
+were checked against EXTRACTOR-RE.md §2.1 (the PReq/PRec columns)
+and doc 27 §3 (whose getpo chain consumes exactly these flags and
+confirms ONESIE_ANDROID_X86 as the sole required client). Result:
+**every shipped value already matches the recovered table** —
+`playerPotRequired` is true ONLY for ONESIE_ANDROID_X86, and
+`playerPotRecommended` is false for all 32 (the recommended leg is
+the skip-and-continue path the K7.1 pin exercises at flag level).
+No fix was needed; the full 32-row table is now pinned by
+`K81PotTableAndApiTests.potTableForAll32ClientsMatchesRecoveredTable`.
+This closes C1's "table check owed" note.
+
+### G8 — YOUTUBEAPI real fetcher: WIRED
+
+`YouTubeApiClient` previously received a null-returning fetcher
+(`apiFetcher = { null }`) from the shipped construction. It now
+receives `YtDlpService.youTubeApiFetcher(httpClient)`: a real Ktor
+POST of the player request (the YOUTUBEAPI config's ANDROID client
+context + videoId) to
+`https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false`,
+returning the parsed player-response JSON. No API key is sent —
+the client table has no apiKey by design (§2.1) and none was
+invented. A non-success HTTP status throws `IOException`, so with
+`SNAPTUBE_YOUTUBEAPI_ENABLED=true` attempts are real and failures
+record as failures in the sweep. Pinned by
+`K81PotTableAndApiTests`: MockEngine observes exactly one POST to
+the endpoint carrying the videoId (and no `key=`), a 403 surfaces
+as a thrown failure, and the shipped service exposes the flag +
+gate defaults.
