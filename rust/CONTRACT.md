@@ -216,7 +216,7 @@ pinned-cert verification, user-sanctioned; **port the divergence too**).
 | `extractor/ExtractorFramework.kt`, error model | `extract::framework`, `extract::error` | R1 |
 | `extractor/YouTubeClientConfig.kt` (32 clients + hosts) | `extract::clients` | R1 |
 | `extractor/InnertubeClient.kt` (request/context) | `extract::innertube` | R1 |
-| Circuit breaker + persisted store (in `InnertubeClient`/platform) | `extract::breaker` | R2 |
+| Circuit breaker + persisted store (`PoTokenFailureBreaker` + stores, in `PoTokenProviders.kt`) | `extract::po_token` | R5 |
 | `extractor/YouTubeStreamingParser.kt` | `extract::streaming_parser` | R2 |
 | `extractor/MovieVideoConfig.kt`, `YouTubeCodecTable.kt` | `extract::movie_config`, `extract::codec_table` | R2 |
 | `extractor/AudioTrackLogic.kt`, `OriginalTrackGraft.kt`, `VideoAudioMuxPairing.kt` | `extract::audio_tracks`, `extract::mux_pairing` | R2 |
@@ -260,10 +260,14 @@ port in R9 behind it).
   32-client table + hosts (row 1), Innertube request/context (row 2),
   HTTP transport trait + engine reqwest impl. Tests ←
   `YouTubeExtractorTests` (config/request parts), `ExtractorFrameworkTests`.
-- **R2** — breaker + persisted store (row 3), streaming parser (row 4),
-  MovieVideoConfig, codec table, audio-track logic + mux pairing.
-  Tests ← `BreakerLiteralDurationTests`, `YouTubeExtractorTests` (parser
-  parts), `OriginalTrackAndPairingTests`.
+  **DONE** — head `1bcbf98`, 54 tests, twice-verified green (push
+  47552298882 + dispatch 47553367764).
+- **R2** — streaming parser (row 4), MovieVideoConfig, codec table,
+  audio-track logic + mux pairing. (Row 3's breaker lives in
+  `PoTokenProviders.kt`, so it moved to R5 with the rest of that file.)
+  Tests ← `YouTubeExtractorTests` (parser parts),
+  `OriginalTrackAndPairingTests`, codec/movie tests in
+  `ExtractorFrameworkTests` + `K5HostOrchestrationTests`.
 - **R3** — JS engine trait + Boa impl, SignatureDecipherer (row 5):
   player-JS fetch/cache, function extraction, sig execution; preload
   scheduler hook shape (wired in R12). Tests ← `SignatureDeciphererTests`,
@@ -274,8 +278,9 @@ port in R9 behind it).
   `DecipherEndToEndTests` (nsig parts).
 - **R5** — PO tokens (rows 7, 8, 9, 11): providers (WebView seam →
   `webview_unsupported` on desktop; BaseJsPatch), caching provider,
-  player-POT leg per doc 27, xf5 parsers (row 10), GVS rules.
-  Tests ← `PoTokenProvidersTests`.
+  player-POT leg per doc 27, xf5 parsers (row 10), GVS rules, and the
+  row-3 circuit breaker (`PoTokenFailureBreaker` + in-memory/file stores).
+  Tests ← `PoTokenProvidersTests`, `BreakerLiteralDurationTests`.
 - **R6** — SABR wire (rows 12, 13): hand-written codecs, enums WITH
   unknown-value preservation, unknown-fields round-trip, UMP reader +
   retry. Tests ← `SabrWireCodecTests`, `SabrWireInventoryFixtureTests`,

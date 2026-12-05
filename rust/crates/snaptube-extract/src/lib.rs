@@ -8,12 +8,17 @@
 //! traits, cookie handling and the Innertube client (`transport`,
 //! `cookies`, `innertube`).
 
+pub mod audio_tracks;
 pub mod clients;
+pub mod codec_table;
 pub mod cookies;
 pub mod error;
 pub mod framework;
 pub mod innertube;
 pub mod model;
+pub mod movie_config;
+pub mod mux_pairing;
+pub mod streaming_parser;
 pub mod transport;
 
 pub use clients::{ClientSpec, YouTubeClientConfig};
