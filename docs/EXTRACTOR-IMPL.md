@@ -1044,6 +1044,9 @@ first resort. The port now models the chain in
 - **znc (WebView leg):** not runnable on desktop (no WebView host) —
   the same host-absence as the PO minters; the chain proceeds to the
   template leg, which is the original's own next step on failure.
+  **Superseded by Wave K8.2:** the leg is now fully implemented and
+  runs first through a decipher-bridge seam (see the K8.2 section);
+  only the bridge is absent on desktop.
 - **vd7 (template leg):** parts are extracted from the player JS by
   the ported FunctionExtractor machinery and assembled with the
   **ne8 preamble** (`Ne8Preamble`: `ne8.a`'s named split-variable
@@ -1060,7 +1063,11 @@ first resort. The port now models the chain in
   equivalence scope is exactly the single-parameter guard shape:
   the guard-strip assembly is equivalent for the single-parameter
   functions that guard shape occurs in, and no broader equivalence
-  is claimed.
+  is claimed. **Superseded by Wave K8.2:** the template legs now run
+  the recovered `a.a()` pipeline shape (name → `l9d.a` candidate →
+  FunctionExtractor parts over the candidate → `ne8.d`), and
+  `ne8.d`'s guard strip now quotes `funcParts[0]` verbatim as the
+  source does; see the K8.2 section.
 - **iz1 leg:** `DlpNFunctionNameResolver` — `f()` (legacy-marker
   gated candidate scan), `h()` (the D/E/F player patterns, SDK≥26
   branch taken unconditionally on desktop), `g()` = f-then-h with
@@ -1511,3 +1518,212 @@ record as failures in the sweep. Pinned by
 the endpoint carrying the videoId (and no `key=`), a 403 surfaces
 as a thrown failure, and the shipped service exposes the flag +
 gate defaults.
+
+## Wave K8.2 — the znc WebView leg (G2), the l9d.a/yf5/zf5 stages (G3), the recovered supplier structure (G4)
+
+Spec: RE doc 04 §2/§3 plus the deposited sources it cites
+(`o/eg1.java`, `o/znc.java`, `o/vd7.java`, `o/iz1.java`, `o/t2d.java`,
+`o/bi2.java`, `o/ci2.java`, `o/ne8.java`, `o/oe8.java`, `o/yf5.java`,
+`o/g49.java`, `deobfuscation/a.java`, `o/l9d.java`), EXTRACTOR-RE
+§2.4, and — for `ymc.l`/`zf5`'s providers — the full-dex deposits of
+`o/ymc.java`, `o/zf5.java`, `o/ag5.java` and `o/xr5.java`. The parity
+matrix is NOT re-scored in this wave.
+
+### G2 — znc, the WebView leg, REAL and FIRST in the chain
+
+- **`ZncWebViewLeg`** (type `"webview"`) is a faithful port of
+  `o.znc`: name resolution only when no name is cached and the
+  player code is non-empty — first `l9d.b(playerJs)`, Result-wrapped
+  (any failure → null); if that yields nothing, the URL-helper
+  fallback `b.j(playerJs, knownSignature)` (ported as
+  `UrlHelperClassExtractor`: null signature → `b.g` locate, failure →
+  null; non-URL_HELPER → null; otherwise the `g.*` class regex over
+  the `yf5.a` body). URL-helper success caches the literal name
+  `"__n_deobfuscate"` and sets the URL-helper mode flag. No name →
+  the source's exact `ParsingException("Parse nFunctionName fail
+  (both legacy and URL helper approaches failed)")`.
+- **Script building via `oe8`** is its own stage (`Oe8Scripts`):
+  `oe8.a(js, name)` plain wrapper and `oe8.b(js, helperClass)`
+  URL-helper wrapper injecting `window.__n_deobfuscate` exactly as
+  doc 04 §3.2 quotes it; `oe8.c` (the sig wrapper) is ported too.
+  All three are trailer replacements (`})(_yt_player);`); a missing
+  trailer leaves the script unchanged, as `xra.L` does. Fixture
+  tests pin the exact wrapper shapes (`K82ChainStagesTests.oe8*`).
+  When znc's name is already cached, the script passed to the
+  bridge is the empty string — the source's exact behaviour (its
+  `strB` stays `""` on the cached path); pinned by test.
+- **Bridge-seam decision: a NEW minimal seam.** The existing
+  `WebViewBridge` surface is the PO minters' page lifecycle
+  (inline/URL loads, BotGuard handoff, request interception); it has
+  no operation that loads an arbitrary script into a fresh page
+  context and calls a named function with a latch-style callback,
+  which is exactly `ymc.i().b(script, fnName, nValue)`'s shape.
+  Bolting decipher onto `evaluateJavascript` (which requires a
+  prior page load and returns the evaluation result, not a
+  `JsCallback` delivery) would misrepresent both seams. K8.2
+  therefore adds `WebViewDecipherBridge` in platform-seams (same
+  module/style as `WebViewBridge`): `isSupported()` +
+  `executeDecipher(script, functionName, input)`, with
+  `WebViewDecipherException` mirroring `ymc.b`'s
+  `ExtractException(22, …)` failures, and `WebViewDecipherScript`
+  building `ymc.h`'s evaluated wrapper verbatim (including the
+  `Function <fn> is not defined` throw and the `JsCallback`
+  onSuccess/onError delivery).
+- **Android actual supplied:** `AndroidWebViewDecipherBridge`
+  (platform-android) drives the real WebView host
+  (`AndroidWebViewBridge` machinery: main-thread marshalling, bridge
+  registered before load): empty `<html></html>` page at base URL
+  `https://www.youtube.com`, bridge name `JsCallback` (the host's
+  JS forwarder gained the `onSuccess`/`onError` methods), `ymc.h`
+  wrapper evaluated, 20 s init / 10 s execute timeouts with `ymc.b`'s
+  messages. JVM tests pin the pure layers (wrapper shape, JSON
+  escaping, the unavailable bridge, the timeout constants) at the
+  same standard as the existing Android tests; actual on-device
+  decipher execution is UNPROVEN, the same status as the K4d host.
+- **Desktop:** `PlayerJsManager` defaults to
+  `UnavailableWebViewDecipherBridge`, whose calls throw
+  `WebView init fail` exactly as `ymc.b` does without a WebView —
+  znc throws, the chain falls through to vd7 (the original's own
+  next step). The LEG is fully implemented and test-pinned against
+  a FAKE bridge on desktop: script content asserted for both the
+  plain and URL-helper paths, fnName selection (`<resolved name>`
+  vs the literal `"__n_deobfuscate"`), and cache behaviour.
+- **Caching / `ymc.l`:** znc caches the resolved name in a volatile
+  field; a `ymc.l`-classified execution failure clears it via the
+  leg's `reset()` (the source's `b()`), which also clears the
+  URL-helper flag. **No inference was needed for `ymc.l`:** the
+  brief anticipated its exact rule might not be in evidence, but
+  the full-dex deposit contains `o/ymc.java` verbatim —
+  `YmcFailureClassification` ports it exactly: walk the cause chain
+  (at most 16 links), true iff any link's message matches
+  `Function \S+ is not defined` (`find()`, not full match). Pinned
+  by tests, including the 16-link bound and the cache-kept contrast
+  for an unclassified failure (timeout).
+
+### G3 — l9d.a / yf5 / zf5 as separate recovered stages
+
+- **`yf5.a` VERBATIM** (`Yf5` in DecipherStages.kt): `indexOf`
+  needle search SKIPPING occurrences whose preceding char is a
+  letter/digit/`_`/`&`/`.` (restart after such an occurrence; the
+  source's `i > 1` loop condition is preserved, so an occurrence at
+  index 0/1 is accepted unchecked), then brace balance on the xr5
+  tokenizer; EOF → `ParsingException("Could not find matching
+  braces")`, needle absent → `ParsingException("Start not found")`.
+  It REPLACES the call-site reconstruction wherever `yf5.a` is the
+  recovered mechanism: `PlayerScriptAssembler.extractFunctionSource`
+  (b.d) and the body extraction inside `b.j` / `l9d.e`.
+  **`xr5` minimal port** (`Xr5Tokenizer`): covers exactly what
+  `yf5.a` consumes — the LC/EOF token distinction, token end
+  offsets, brace/paren balance (`xr5.g()`), and `xr5.c`/`xr5.d`'s
+  exact unmatched-closer messages (including the source's
+  "unmached" typo) — with enough lexical fidelity that braces in
+  strings, template literals, regex literals and comments do not
+  move the balance. NOT ported (documented in its KDoc): the full
+  Token enum, the 3-token history, and the object-vs-block brace
+  classification; the regex-vs-division decision is approximated by
+  a previous-token flag, and `${…}` template interpolations are not
+  tokenised (their braces do not move the balance).
+- **`l9d.a` as its own stage** (`L9dSourceExtraction`): `a()` =
+  `e()` with fallback to `f()` on any exception; `e()` =
+  `needle + yf5.a(js, needle) + ";"`; `f()` = the split/join regex
+  rebuild (`"function " + name + group`) validated through `l9d.g`
+  = `zf5.a` compile, failure → `ParsingException("validateFunction
+  fail", e)`. The template legs now run the recovered `a.a()`
+  pipeline shape (below), replacing the K7 assembly where it
+  differed mechanically: K7 built the script from FunctionExtractor
+  parts extracted from the PLAYER JS; the recovered pipeline
+  extracts the candidate source via `l9d.a`, runs
+  `FunctionExtractor.a` over the CANDIDATE (its parts feed only
+  `ne8.d`'s guard strip), and assembles candidate + preamble via
+  `ne8.d` (`TemplateScriptAssembly`, with `a.d`'s fallback to the
+  candidate on any assembly exception/empty result). `ne8.d`'s
+  guard strip now quotes `funcParts[0]` verbatim
+  (`Pattern.quote(list.get(0))`), as the source does.
+- **`zf5` as its own stage** (`Zf5Stage` over the `JsEngine` seam):
+  the recovered facade behaviour — `zf5.a(script)` is the COMPILE
+  step (the standalone provider `o.ag5` maps it to
+  `compileOrThrow` / Rhino `compileString`, compile WITHOUT
+  executing; the WebView provider's `a()` is a no-op) and
+  `zf5.b(script, name, value)` is execution. `JsEngine` gained
+  `compile(script)`: a real `compileString` on `RhinoJsEngine`,
+  the no-op as the interface default (mirroring `ymc.a()`). Compile
+  and execution are distinct, separately testable steps with
+  distinctly classified failures (`Zf5Stage.CompileFailure` vs
+  `Zf5Stage.ExecutionFailure`). Recovered compile call sites wired:
+  `l9d.g` validation inside `l9d.a`'s fallback, and `b.f`'s
+  `zf5.a(functionSource)` in `PlayerJsManager.decipherSignature`
+  (via the assembler's validator hook, wrapped as "Could not parse
+  deobfuscation function" exactly as `b.f` wraps it).
+- **Failure caching verified + completed:** the template legs
+  (`vd7`/`iz1`, via `TemplateNsigLeg`) cache a BUILD failure per
+  instance in the `a.c` field and rethrow it on later calls — a
+  `ParsingException` failure is cached/rethrown verbatim; a generic
+  build exception is rethrown verbatim for that call and cached as
+  the `ParsingException("Could not get throttling parameter
+  deobfuscation JavaScript function", e)` wrap for later calls (the
+  source's exact shape). Execution failures are wrapped
+  ("Could not run throttling parameter deobfuscation JavaScript
+  function") and NOT cached. `t2d` keeps its own shape
+  (`DescrambleNsigLeg`): descramble script built once, failure
+  cached in `t2d.b`, execution via `zf5.b` under
+  `descramble_nsig`. All pinned by `K82ChainStagesTests`.
+
+### G4 — structural fidelity of the chain
+
+- `PlayerJsManager.runNsigChain` now builds the recovered supplier
+  structure per player state: `DeobfuscationInput(playerCode,
+  knownSignature)` (the `ci2` value class, whose own `toString()`
+  names it) and an `Eg1NsigChain` (type `"combine"`) over distinct
+  legs with the recovered type names — znc `"webview"`, vd7
+  `"new_pipe"`, iz1 `"dlp"`, t2d `"youtube_js"` — in the recovered
+  order znc→vd7→iz1→t2d. `eg1` orchestration semantics are
+  unchanged and now carried by `Eg1NsigChain` itself: first
+  non-empty wins (+ the winner's script/name cached on the player
+  state for the manager's fast path, where the winner has a
+  standalone script), first failure remembered and rethrown wrapped
+  only if all legs fail, all-empty → `"can not deobfuscate param"`.
+- **Equivalence argument for what remains internal:** (1) The
+  manager's per-value n-result cache and its cached-script fast
+  path have no counterpart split in the original (they are
+  `a.java`'s own caches, wrapped AROUND `eg1` there too — `a.d`
+  calls `eg1.a` only on a cache miss), so keeping them in the
+  manager rather than the composite is the original's own layering,
+  not a modelling shortcut. (2) `eg1`'s analytics/timer calls
+  (`jh3.a().e(type)`, `z8b`) have no observable decipher behaviour
+  and are not ported, as elsewhere in this program. (3) The SDK
+  gates (composite adds iz1 only on SDK ≥ 23; iz1's pattern stage
+  and `ne8.c`'s named-group branch on SDK ≥ 26) are taken
+  unconditionally on desktop — there is no SDK on this host, and
+  the modern branch is the only one a modern player exercises;
+  this was already the K7 modelling and is unchanged. (4) The sig
+  path's WebView leg (`a.c()`/`oe8.c`) remains unported as a leg:
+  it is a different call site from znc (signature, not nsig), the
+  standalone sig path is the original's own fallback, and
+  URL_HELPER sigs are refused there exactly as the original's
+  standalone path refuses them; `oe8.c` itself IS ported (above)
+  so the wrapper shape is pinned if that leg is ever wired.
+- **Existing K7/K7.1 chain tests:** all stay green. Two K7.1 eg1
+  pins (`nsigChainRethrowsFirstFailureVerbatim`,
+  `nsigChainWrapsNonPlayerFirstFailure`) were ADAPTED, not weakened:
+  with znc now genuinely first, their fixtures supply a fake empty
+  decipher bridge and a URL-helper sig function, so znc yields
+  empty and the first failure is vd7's resolver — the branch the
+  pins exist for (first-failure verbatim rethrow / wrap). The
+  all-empty pin likewise supplies the empty bridge so every leg
+  yields empty. No assertion was loosened; the fixtures now model
+  the recovered chain order the K7 fixtures pre-dated.
+
+### Honest residue (K8.2)
+
+- Android decipher execution is real code against real WebView
+  APIs but has NOT run on a device/emulator (same status as the
+  K4d host); desktop has no WebView host, so znc's desktop
+  behaviour is the honest bridge absence, leg fully implemented.
+- The xr5 port is the documented minimum for `yf5.a` (see G3);
+  template-literal interpolations and the full regex/division
+  disambiguation are the named gaps.
+- `RegexParser.c`'s exact failure message for a missing helper
+  class in `b.j` is not in the deposited evidence; the port throws
+  the codebase's established `"Failed to find pattern …"` shape
+  for that failure (the failure itself, and that it propagates out
+  of znc uncaught, are recovered).

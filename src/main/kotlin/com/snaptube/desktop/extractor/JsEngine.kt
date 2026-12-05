@@ -12,16 +12,30 @@ import org.mozilla.javascript.Undefined
  * The original executes extracted player functions through the obfuscated
  * bridge `o.zf5` (`zf5.b(script, functionName, arg)` evaluates a whole script
  * string and invokes a named function with one string argument; `zf5.a(script)`
- * is its syntax check). `zf5` itself was not in the decompiled filter set, so
- * this seam reproduces only its observable contract. Keeping it an interface
- * means the engine is swappable (e.g. GraalJS later) without touching the
- * decipher pipeline.
+ * is its compile step). `zf5` was recovered in RE phase 1 (doc 04) as a
+ * facade over the host `lu4` provider; since Wave K8.2 the facade itself
+ * is ported as [Zf5Stage] over this seam, and [compile] below is the
+ * provider-side compile primitive `zf5.a` delegates to. Keeping it an
+ * interface means the engine is swappable (e.g. GraalJS later) without
+ * touching the decipher pipeline.
  */
 class JsEngineException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 interface JsEngine {
     /** Evaluate [script] in a fresh scope; returns the script's result value, if any. */
     fun evaluate(script: String): Any?
+
+    /**
+     * Compile-check [script] WITHOUT executing it — the `zf5.a` step
+     * (Wave K8.2): the recovered standalone provider (`o.ag5`) maps it
+     * to Rhino's `Context.compileString` / `compileOrThrow`, while the
+     * WebView provider's (`o.ymc`) `a()` is a no-op. The default here
+     * is therefore the no-op; engines with a real compile primitive
+     * override it. [RhinoJsEngine] does.
+     *
+     * @throws JsEngineException when compilation fails.
+     */
+    fun compile(script: String) = Unit
 
     /**
      * Evaluate [script], then call the named top-level function with [arg] as
@@ -52,6 +66,18 @@ class RhinoJsEngine : JsEngine {
         withContext { cx, scope ->
             val result = cx.evaluateString(scope, script, "<player>", 1, null)
             if (result == null || result == Undefined.instance) null else result
+        }
+    }
+
+    /**
+     * `ag5.c`: Rhino `Context.compileString` — parses/compiles the
+     * script and discards the compiled form; nothing is executed.
+     */
+    override fun compile(script: String) {
+        synchronized(lock) {
+            withContext { cx, _ ->
+                cx.compileString(script, "<player>", 1, null)
+            }
         }
     }
 

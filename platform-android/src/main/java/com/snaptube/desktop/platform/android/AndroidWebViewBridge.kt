@@ -395,6 +395,23 @@ class AndroidWebViewBridge(context: Context) : WebViewBridge {
             forward("potState", listOf(state, detail))
         }
 
+        /**
+         * Wave K8.2: the `o.ymc` `JsCallback` surface the WebView
+         * decipher leg uses (`window.JsCallback.onSuccess/onError`) —
+         * registered under the bridge name `JsCallback` by
+         * [AndroidWebViewDecipherBridge]; routing is by method name
+         * through the dispatcher, like the BotGuard callbacks.
+         */
+        @JavascriptInterface
+        fun onSuccess(result: String) {
+            forward("onSuccess", listOf(result))
+        }
+
+        @JavascriptInterface
+        fun onError(message: String) {
+            forward("onError", listOf(message))
+        }
+
         private fun forward(method: String, args: List<String>) {
             if (dispatcher.dispatch(method, args)) return
             val bridgeName = activeBridgeName ?: return

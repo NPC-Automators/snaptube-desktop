@@ -185,13 +185,37 @@ class K71ClosureTests {
         var XY2=function(a){a=a.split("");XY[0](a,2);return a.join("")};
     """.trimIndent()
 
+    /**
+     * K8.2: the znc leg now runs FIRST (recovered order), so the eg1
+     * branch pins supply a fake WebView decipher bridge that returns
+     * empty — the znc leg then yields empty (not a failure) and the
+     * standalone legs decide the outcome, exactly the branches these
+     * pins exist for.
+     */
+    private class EmptyDecipherBridge : com.snaptube.desktop.extractor.WebViewDecipherBridge {
+        override fun isSupported(): Boolean = true
+        override suspend fun executeDecipher(
+            script: String,
+            functionName: String,
+            input: String
+        ): String? = ""
+    }
+
     private fun nsigManager(js: String, engine: JsEngine, resolver: NFunctionNameResolver): PlayerJsManager =
         PlayerJsManager(
             httpClient = HttpClient(MockEngine { respond(content = js, status = HttpStatusCode.OK) }),
             jsEngine = engine,
             watchPageFetcher = { "" },
-            nFunctionNameResolver = resolver
+            nFunctionNameResolver = resolver,
+            webViewDecipherBridge = EmptyDecipherBridge()
         )
+
+    // URL-helper sig function: with the empty bridge above, znc
+    // resolves it through b.j, runs the bridge, and yields empty —
+    // so in the two pins below the FIRST failure is vd7's resolver,
+    // as the pins intend.
+    private val urlHelperFixture =
+        """var AB=function(a,b,c){var d=new g.Wx(a,true);d.set("alr","yes");return d};"""
 
     @Test
     fun nsigChainAllEmptyThrowsCanNotDeobfuscate() = runBlocking {
@@ -214,7 +238,7 @@ class K71ClosureTests {
     fun nsigChainRethrowsFirstFailureVerbatim() = runBlocking {
         val first = PlayerJsException("first-boom-marker")
         val manager = nsigManager(
-            sigFixtureJs,
+            sigFixtureJs + "\n" + urlHelperFixture,
             EmptyNEngine(),
             NFunctionNameResolver { _, _ -> throw first }
         )
@@ -228,7 +252,7 @@ class K71ClosureTests {
     @Test
     fun nsigChainWrapsNonPlayerFirstFailure() = runBlocking {
         val manager = nsigManager(
-            sigFixtureJs,
+            sigFixtureJs + "\n" + urlHelperFixture,
             EmptyNEngine(),
             NFunctionNameResolver { _, _ -> throw IllegalStateException("generic-first") }
         )
