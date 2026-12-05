@@ -119,11 +119,32 @@ fun main(args: Array<String>) {
             size = DpSize(1180.dp, 820.dp),
             position = WindowPosition(Alignment.Center)
         )
-        val ytDlpService = remember { YtDlpService() }
+        // K7.1/Item 7: the shipped construction is deliberate, not
+        // accidental — the app-data path the app genuinely holds
+        // (AppPaths, honoring SNAPTUBE_APP_DATA_DIR) is passed
+        // explicitly. The remaining host seams take the service's
+        // app-config defaults (the SNAPTUBE_* environment flags:
+        // availability gate, POT pref, Onesie key, Facebook flag,
+        // YouTube-API flag, plugin dir + pinned signers), because the
+        // app has no other config layer holding those values; see
+        // docs/EXTRACTOR-IMPL.md Wave K7.1.
+        val ytDlpService = remember {
+            YtDlpService(appDataDir = com.snaptube.desktop.data.AppPaths.appDataDir)
+        }
         // K7-B5: the original schedules the YouTube JS-cache warm-up
         // ≈5 s after init (PluginProvider.init); the app starts that
         // scheduler once at startup.
-        LaunchedEffect(ytDlpService) { ytDlpService.startPreloadScheduler() }
+        // K7.1-B3: the same startup point is the live caller for the
+        // plugin loader — configured startup plugins are loaded into
+        // the live registry here (PluginProvider.init position);
+        // failures are recorded on the service (pluginLoadFailures),
+        // never swallowed silently.
+        LaunchedEffect(ytDlpService) {
+            ytDlpService.startPreloadScheduler()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ytDlpService.loadStartupPlugins()
+            }
+        }
         val downloadManager = remember { DownloadManager(ytDlpService = ytDlpService) }
         val bridgeEvents = remember { MutableSharedFlow<BridgeUiEvent>(extraBufferCapacity = 64) }
         val bridgeServer = remember {

@@ -1304,12 +1304,16 @@ class WebViewPoTokenProvider(
 }
 
 /**
- * Documented factory for the composite provider. This is **opt-in**: nothing
- * in the app calls it by default, because desktop ships no WebView host —
- * with the default [UnavailableWebViewBridge] every GVS mint throws
- * `webview_unsupported`, exactly like the original on an unsupported device.
- * `YtDlpService` is deliberately left untouched; a host that embeds a real
- * WebView constructs the provider here and passes it to `YouTubeExtractor`.
+ * Documented factory for the composite provider. Since Wave K7-B1 this
+ * IS the shipped default: `YtDlpService` constructs the provider here
+ * by default (behind [CachingPlayerPoTokenProvider], sharing the
+ * persisted breaker store) and passes it to `YouTubeExtractor`.
+ * Desktop still ships no WebView host, so with the default
+ * [UnavailableWebViewBridge] every GVS mint throws
+ * `webview_unsupported`, exactly like the original on an unsupported
+ * device — the wiring, caches and breaker are live, the mint is not.
+ * A host that embeds a real WebView passes its bridge here (via the
+ * service's provider override) without changing the construction.
  *
  * [apiKey] is the jnn `x-goog-api-key` value (REDACTED in extraction — the
  * caller must supply a real one; none exists in this codebase).

@@ -17,6 +17,7 @@ import com.snaptube.desktop.extractor.PlayerJsManager
 import com.snaptube.desktop.extractor.PoTokenBreakerStore
 import com.snaptube.desktop.extractor.PoTokenProviders
 import com.snaptube.desktop.extractor.RhinoJsEngine
+import com.snaptube.desktop.extractor.WebExtractFailureStore
 import com.snaptube.desktop.extractor.YouTubeApiClient
 import com.snaptube.desktop.extractor.YouTubeDataAdapterClient
 import com.snaptube.desktop.extractor.YouTubeExtractor
@@ -94,12 +95,50 @@ class YtDlpService(
      * parameter.
      */
     val availabilityGateEnabled: Boolean =
-        System.getenv("SNAPTUBE_AVAILABILITY_GATE")?.equals("false", ignoreCase = true) != true,
+        availabilityGateEnabledFromEnv(System.getenv("SNAPTUBE_AVAILABILITY_GATE")),
     private val poTokenProviderOverride: com.snaptube.desktop.extractor.PoTokenProvider? = null,
     private val onesieOrchestratorOverride: OnesieOrchestrator? = null,
     private val youTubeApiEnabled: Boolean =
-        System.getenv("SNAPTUBE_YOUTUBEAPI_ENABLED")?.equals("true", ignoreCase = true) ?: false
+        System.getenv("SNAPTUBE_YOUTUBEAPI_ENABLED")?.equals("true", ignoreCase = true) ?: false,
+    /**
+     * K7.1-C1/Item 4: the player-POT preference gate
+     * (`key.is_po_token_enabled`, default TRUE in the original) is now
+     * supplied in the SHIPPED construction, from app configuration —
+     * the `SNAPTUBE_PO_TOKEN_ENABLED` environment flag, following the
+     * same pattern as the other `SNAPTUBE_*` flags — instead of being
+     * a constructor seam of [YouTubeExtractor] that this service never
+     * passed (which left the shipped flow always default-true by
+     * accident). Only the literal value `false` disables it.
+     */
+    val playerPotEnabled: Boolean =
+        poTokenEnabledFromEnv(System.getenv("SNAPTUBE_PO_TOKEN_ENABLED")),
+    /**
+     * K7.1-B3/Item 1: the startup plugin directory and its pinned
+     * signer fingerprints, from app configuration
+     * (`SNAPTUBE_PLUGIN_DIR`, `SNAPTUBE_PLUGIN_TRUSTED_CERT_SHA256`
+     * as a comma-separated fingerprint list). Null/empty = no startup
+     * plugin loading is configured (the desktop has no plugin
+     * download channel, so no directory or signer is invented).
+     */
+    private val pluginDir: File? =
+        System.getenv("SNAPTUBE_PLUGIN_DIR")?.takeIf { it.isNotBlank() }?.let { File(it) },
+    private val pluginTrustedCertSha256: Set<String> =
+        parseTrustedCertSha256(System.getenv("SNAPTUBE_PLUGIN_TRUSTED_CERT_SHA256"))
 ) {
+    companion object {
+        /** The availability gate is ON unless the flag is literally `false`. */
+        fun availabilityGateEnabledFromEnv(value: String?): Boolean =
+            value?.equals("false", ignoreCase = true) != true
+
+        /** The player-POT pref gate is ON unless the flag is literally `false`. */
+        fun poTokenEnabledFromEnv(value: String?): Boolean =
+            value?.equals("false", ignoreCase = true) != true
+
+        /** Comma-separated SHA-256 fingerprints -> the pinned signer set. */
+        fun parseTrustedCertSha256(value: String?): Set<String> =
+            value?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                ?: emptySet()
+    }
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val feedCache = ConcurrentHashMap<String, List<MediaItem>>()
     private val musicShelfCache = ConcurrentHashMap<String, List<MusicShelf>>()
@@ -220,7 +259,10 @@ class YtDlpService(
                     apiFetcher = { null }
                 ),
                 // K7-B2: Onesie transport when configured.
-                onesieOrchestrator = onesieOrchestrator
+                onesieOrchestrator = onesieOrchestrator,
+                // K7.1-C1/Item 4: the POT pref gate, supplied from
+                // app configuration (see [playerPotEnabled]).
+                playerPotEnabled = { playerPotEnabled }
             ),
             // K7-B7: Facebook's background-web provider comes from app
             // configuration; the enable flag is supplied per-request in
@@ -248,6 +290,96 @@ class YtDlpService(
             ?: return null
         extractorRegistry.register(loaded.extractor)
         return loaded
+    }
+
+    /** Outcome of one startup plugin load pass (K7.1-B3). */
+    data class PluginStartupReport(
+        val loaded: List<LoadedPlugin>,
+        val failures: List<String>
+    )
+
+    private val recordedPluginFailures = mutableListOf<String>()
+
+    /**
+     * Startup plugin-load failures recorded so far — a failed load is
+     * NEVER swallowed silently: it lands here (and in the
+     * [PluginStartupReport] of the pass that produced it).
+     */
+    val pluginLoadFailures: List<String>
+        get() = synchronized(recordedPluginFailures) { recordedPluginFailures.toList() }
+
+    /**
+     * K7.1-B3 (audit MAJOR): the REAL app-flow caller for
+     * [loadNewestPlugin] — invoked from `Main.kt` at app startup, so
+     * [PluginLoader.loadNewestInto] actually runs in the shipped flow
+     * (through K7 it had no live caller at all). The original loads
+     * its plugins during app/provider init; a startup call here is
+     * the honest desktop equivalent of that flow.
+     *
+     * Convention (desktop modelling, documented in
+     * docs/EXTRACTOR-IMPL.md): every `*.jar` in the configured plugin
+     * directory ([pluginDir], `SNAPTUBE_PLUGIN_DIR`) named
+     * `<pluginName>--<version>.jar` (e.g.
+     * `site_extractor--2.25.0.jar`) is loaded as that [PluginId] /
+     * [PluginVersion] through the hot-swap gate, signed by a
+     * certificate pinned in [pluginTrustedCertSha256]
+     * (`SNAPTUBE_PLUGIN_TRUSTED_CERT_SHA256`). Successfully loaded
+     * plugins are registered into the live registry by
+     * [loadNewestPlugin]; every failure — unparseable file name,
+     * unknown plugin, missing pinned signer, gate closed, or
+     * verification failure — is recorded in [pluginLoadFailures] and
+     * in the returned report. No directory configured ⇒ no-op.
+     */
+    fun loadStartupPlugins(): PluginStartupReport {
+        val loaded = mutableListOf<LoadedPlugin>()
+        val failures = mutableListOf<String>()
+        fun fail(message: String) {
+            failures += message
+            synchronized(recordedPluginFailures) { recordedPluginFailures += message }
+        }
+        val dir = pluginDir ?: return PluginStartupReport(loaded, failures)
+        if (!dir.isDirectory) {
+            fail("plugin directory does not exist: ${dir.path}")
+            return PluginStartupReport(loaded, failures)
+        }
+        val jars = dir.listFiles { f -> f.isFile && f.name.lowercase().endsWith(".jar") }
+            ?.sortedBy { it.name } ?: emptyList()
+        for (jar in jars) {
+            val stem = jar.name.dropLast(4)
+            val name = stem.substringBefore("--", "")
+            val versionText = stem.substringAfter("--", "")
+            val plugin = PluginId.fromName(name)
+            val version = PluginVersion.parseOrNull(versionText)
+            if (plugin == null || version == null) {
+                fail(
+                    "plugin jar ${jar.name}: file name is not " +
+                        "<pluginName>--<version>.jar for a known plugin — skipped"
+                )
+                continue
+            }
+            if (pluginTrustedCertSha256.isEmpty()) {
+                fail(
+                    "plugin jar ${jar.name}: no pinned signer configured " +
+                        "(SNAPTUBE_PLUGIN_TRUSTED_CERT_SHA256) — refused"
+                )
+                continue
+            }
+            val result = try {
+                loadNewestPlugin(plugin, version, jar, pluginTrustedCertSha256)
+            } catch (e: Exception) {
+                fail("plugin jar ${jar.name}: load failed: ${e.message}")
+                continue
+            }
+            if (result == null) {
+                fail(
+                    "plugin jar ${jar.name}: gate closed or verification " +
+                        "failed for $name $versionText — not loaded"
+                )
+            } else {
+                loaded += result
+            }
+        }
+        return PluginStartupReport(loaded, failures)
     }
 
     private val preloadScope = kotlinx.coroutines.CoroutineScope(
@@ -442,6 +574,11 @@ class YtDlpService(
                         )
                     )
                 }.getOrNull()?.let { nativeInfo ->
+                    // K7.1-B5: a success on this extraction clears any
+                    // pending web-extract failure record for the URL,
+                    // so a stale record cannot surface at the picker
+                    // after a later attempt succeeded.
+                    WebExtractFailureStore.clearFor(url)
                     return@withContext Result.success(nativeInfo)
                 }
             }
@@ -472,8 +609,12 @@ class YtDlpService(
                 parseExtractedInfo(output, url)
             }
             if (res.isFailure && isDirectStreamUrl(url)) {
+                // K7.1-B5: fallback success also clears pending records.
+                WebExtractFailureStore.clearFor(url)
                 Result.success(buildDirectStreamFallbackInfo(url))
             } else {
+                // K7.1-B5: a yt-dlp success clears pending records too.
+                if (res.isSuccess) WebExtractFailureStore.clearFor(url)
                 res
             }
         }

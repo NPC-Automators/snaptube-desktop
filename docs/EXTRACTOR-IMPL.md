@@ -1051,9 +1051,16 @@ first resort. The port now models the chain in
   replaces the K6-era "verbatim definition only" assembly. The leg's
   function NAME still comes from `l9d.b`
   (`PatternNFunctionNameResolver`), byte-identical in that role.
-  Modelling note: the template legs extract parts directly from the
-  player JS, subsuming `l9d.a`'s player-state candidate step (the
-  port has no Android player-state object).
+  Modelling note (corrected for precision in Wave K7.1, per the spot
+  re-audit): the port's template legs do NOT port `ne8.d`/`l9d.a`
+  source extraction. They assemble function parts via the existing
+  FunctionExtractor rather than porting `ne8.d`/`l9d.a` source
+  extraction; `l9d.a`'s player-state candidate step has no ported
+  counterpart (the port has no Android player-state object). The
+  equivalence scope is exactly the single-parameter guard shape:
+  the guard-strip assembly is equivalent for the single-parameter
+  functions that guard shape occurs in, and no broader equivalence
+  is claimed.
 - **iz1 leg:** `DlpNFunctionNameResolver` — `f()` (legacy-marker
   gated candidate scan), `h()` (the D/E/F player patterns, SDK≥26
   branch taken unconditionally on desktop), `g()` = f-then-h with
@@ -1179,3 +1186,111 @@ resume + new bare-array resume).
   SharedPreferences flag (file `com.snaptube.premium`, key `"api"`,
   default `"online"`) — it is NOT remote-config-driven. (Do not
   confuse with OnlineConfig's unrelated staging host.)
+
+## Wave K7.1 — closure of the K7 spot re-audit (PASS-WITH-NOTES)
+
+The independent spot re-audit of K7 returned PASS-WITH-NOTES with
+1 MAJOR + MINORs. Each finding and its closure:
+
+- **B3 MAJOR — plugin loading had no live caller: CLOSED.**
+  `YtDlpService.loadNewestPlugin(...)` existed but nothing in the
+  shipped flow invoked it. `YtDlpService.loadStartupPlugins()` is
+  now the real app-flow caller, invoked from `Main.kt` at app
+  startup (the PluginProvider.init position — the original loads
+  its plugins during app/provider init, so a startup call is the
+  honest desktop equivalent of the original's flow). Convention
+  (desktop modelling): every `*.jar` in the configured plugin
+  directory (`SNAPTUBE_PLUGIN_DIR`) named
+  `<pluginName>--<version>.jar` is loaded through
+  `PluginLoader.loadNewestInto`; successfully loaded plugins are
+  registered into the live registry by `loadNewestPlugin`, and
+  EVERY failure (unparseable name, unknown plugin, no pinned
+  signer configured via `SNAPTUBE_PLUGIN_TRUSTED_CERT_SHA256`,
+  gate closed, verification failure) is recorded in the returned
+  `PluginStartupReport` and in `YtDlpService.pluginLoadFailures` —
+  never swallowed silently. No directory configured ⇒ no-op (the
+  desktop has no plugin download channel, so none is invented).
+  Service-level test: `K71ClosureTests.startupPluginLoadReaches
+  RegistryThroughService` (signed JAR → live registry + runtime)
+  plus the recorded-failure and no-op cases.
+- **Stale KDocs: CORRECTED.** The `PoTokenProviders` factory
+  comment (was: "nothing in the app calls it by default…
+  YtDlpService is deliberately left untouched" — false since
+  K7-B1) and the `WebExtractFailureStore` comment (was: picker
+  wiring is "a host decision" — wired since K7-B5) now describe
+  the shipped wiring. The same sweep corrected
+  `AvailabilityChecker`'s "OPT-IN / nothing in the app constructs
+  this" header (wired ON since K7-B6) and `YouTubeExtractor`'s
+  page-scrape "Null (the desktop default)" comment (real defaults
+  supplied since K7-B4) and its POT-switch comment (supplied since
+  this wave, below).
+- **Test pins for inspection-only branches: ADDED**
+  (`K71ClosureTests`, plus the C1 refactor below):
+  (a) eg1 all-empty branch ("can not deobfuscate param") and
+  first-failure-rethrow branch (a `PlayerJsException` first failure
+  is rethrown verbatim; a non-`PlayerJsException` first failure is
+  wrapped as "deobfuscated fail");
+  (b) the availability kill-switch: with the gate flag false in the
+  shipped construction, `extractInfo` never consults the checker
+  (counting-checker pin), plus the env-parsing pin
+  (`availabilityGateEnabledFromEnv`);
+  (c) C1 recommended-POT skip: provider-null mint + recommended ⇒
+  skip and proceed token-less (also throwing-mint and logged-in
+  variants), with the required-client fatal contrast. NOTE: the
+  recovered table has zero `playerPotRecommended=true` clients, so
+  no real config reaches this branch through the sweep; the pin is
+  at the flag level of the extracted decision function
+  (`YouTubeExtractor.obtainPlayerPot(required, recommended, …)`),
+  which the config-level entry delegates to — that is the level
+  the design honestly exposes;
+  (d) breaker TRIP persistence: 3 MINT failures trip
+  FAIL_LIMIT in one `PoTokenFailureBreaker`, and a FRESH breaker
+  over a FRESH `FilePoTokenBreakerStore` on the same file is
+  tripped, reports `Trip.FAIL_LIMIT`, and throws
+  `breaker_fail_limit` from `checkAllowed()` (the K7 pin covered
+  only the raw state string);
+  (e) the 90-minute POT cache expiry: `CachingPlayerPoTokenProvider`
+  already admitted a controllable `clock`; the pin drives it —
+  `EXPIRY_MILLIS` = 5 400 000, a call 1 ms before expiry is a
+  cache hit, a call exactly at expiry re-mints;
+  (f) B9 call-site integration: `YouTubeDataAdapterClient.browse`
+  through the real MockEngine client path records
+  `lastServedEngine == WEB` (DESKTOP settings), starting from null
+  — not only the `DataEngineDispatch` unit mapping.
+- **C1 POT pref gate reachable in the shipped binary: CLOSED.**
+  The gate was a `YouTubeExtractor` constructor seam
+  `YtDlpService` never passed (shipped flow always default-true).
+  `YtDlpService` now holds `playerPotEnabled` from app
+  configuration — `SNAPTUBE_PO_TOKEN_ENABLED`, the same pattern as
+  the other `SNAPTUBE_*` flags, only the literal `false` disables,
+  default true — and passes it into the extractor construction.
+- **A1 doc precision: CORRECTED** (see the amended modelling note
+  in the Wave K7-A1 section above): the template legs assemble
+  function parts via the existing FunctionExtractor rather than
+  porting `ne8.d`/`l9d.a` source extraction; equivalence scope is
+  the single-parameter guard shape.
+- **B5 stale failure record: CLOSED.** `WebExtractFailureStore`
+  now has consume/clear semantics matching the record's purpose:
+  `drain` was already one-shot (a surfaced record is consumed);
+  K7.1 adds `clearFor(url)`, and `YtDlpService.extractInfo` calls
+  it on EVERY successful extraction for that URL (native success,
+  yt-dlp success, and the direct-stream fallback success), so a
+  record drained at the picker can no longer surface after a
+  later attempt for the same URL succeeded. Per-URL keying is the
+  store's own keying, so the clear is exact — no residual.
+- **Root pattern — deliberate shipped construction:** `Main.kt`
+  no longer relies on a bare `YtDlpService()`: it passes
+  `appDataDir = AppPaths.appDataDir` explicitly (the value the app
+  genuinely holds, honoring `SNAPTUBE_APP_DATA_DIR`). The other
+  host seams (availability gate, POT pref, Onesie key, Facebook
+  background-web flag, YouTube-API flag, plugin dir + pinned
+  signers, breaker/plugin-info paths under the app-data dir) are
+  supplied inside the service from the app's only config layer —
+  the `SNAPTUBE_*` environment flags — with the originals'
+  defaults. What remains defaulted, and why: the HTTP client
+  (no app-level client exists to share), the WebView bridge
+  (desktop has no WebView host — minting honestly fails
+  `webview_unsupported`), the Facebook background-web provider
+  (same host absence), and the Onesie orchestrator when no API
+  key is configured (no key exists in the codebase to supply).
+  No configuration the app does not have was invented.

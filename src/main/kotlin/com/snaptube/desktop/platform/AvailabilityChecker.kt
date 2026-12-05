@@ -11,10 +11,14 @@ import java.util.Locale
  * Wave K3 — availability check (EXTRACTOR-RE.md §3.3), ported from the
  * decompiled `extractor/pluginlib/common/AvailabilityChecker.java`.
  *
- * **OPT-IN, no phone-home by default.** Nothing in the app constructs or
- * calls this checker unless a host explicitly enables it; constructing it
- * performs no network I/O (the Android original starts a check from its
- * singleton constructor — the desktop port deliberately does not).
+ * **Wired ON in the shipped flow since Wave K7-B6.** `YtDlpService`
+ * constructs this checker by default and its pre-extract gate runs
+ * unless the host kill-switch `SNAPTUBE_AVAILABILITY_GATE=false` (or
+ * the service's constructor flag) disables it — as in the original,
+ * which always gates non-player sources. Constructing the checker
+ * itself still performs no network I/O (the Android original starts a
+ * check from its singleton constructor — the desktop port deliberately
+ * does not; the check runs at the gate, in `extractInfo`).
  *
  * Original semantics, read from the decompiled code:
  *  - Endpoint: `GET https://misc.api.thejeu.com/availability` with query

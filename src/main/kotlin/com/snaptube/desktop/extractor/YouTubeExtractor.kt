@@ -96,10 +96,13 @@ class YouTubeExtractor(
     /**
      * Wave K5 (§2.2): page-scrape pseudo-clients + the YOUTUBEAPI path,
      * implemented as components in [PageScrapeClients] / [YouTubeApiClient].
-     * Null (the desktop default) reproduces the pre-K5 recorded failure
-     * for non-player-API configs; a host supplies them to enable the
-     * paths. The YOUTUBEAPI client additionally self-gates on its own
-     * `enabled` flag (the original's `mi8.b` gate), defaulting disabled.
+     * Null (a bare extractor's default) reproduces the pre-K5 recorded
+     * failure for non-player-API configs; the SHIPPED flow supplies
+     * them since Wave K7-B4 — `YtDlpService` builds the extractor with
+     * real defaults (a Ktor-backed [PageScrapeClients] and a
+     * [YouTubeApiClient]). The YOUTUBEAPI client additionally
+     * self-gates on its own `enabled` flag (the original's `mi8.b`
+     * gate), defaulting disabled.
      */
     private val pageScrapeClients: PageScrapeClients? = null,
     private val youTubeApiClient: YouTubeApiClient? = null,
@@ -110,6 +113,10 @@ class YouTubeExtractor(
      * `preparePlayerApiBody` returns before any POT work. No
      * SharedPreferences carrier exists on desktop, so the host supplies
      * the read as a lambda, defaulting to the original's default (on).
+     * Since K7.1 the shipped host DOES supply it: `YtDlpService`
+     * passes its app-config flag (`SNAPTUBE_PO_TOKEN_ENABLED`,
+     * default true), so the gate is genuinely reachable in the
+     * shipped binary.
      */
     private val playerPotEnabled: () -> Boolean = { true },
     /**
@@ -341,14 +348,14 @@ class YouTubeExtractor(
     }
 
     /** Normalise a player-POT failure to the code-24 shape (K7-C1). */
-    private fun Throwable.asPotFailure(config: YouTubeClientConfig): ExtractionException =
+    private fun Throwable.asPotFailure(configName: String): ExtractionException =
         if (this is ExtractionException && code == ExtractionException.ERR_POTOKEN_EXTRACT_FAIL) {
             this
         } else {
             ExtractionException(
                 ExtractError.OTHER,
                 ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
-                "player pot failed for ${config.name}: $message",
+                "player pot failed for $configName: $message",
                 this
             )
         }
@@ -394,8 +401,32 @@ class YouTubeExtractor(
         config: YouTubeClientConfig,
         context: PageContext,
         visitorData: String?
+    ): String? = obtainPlayerPot(
+        required = config.playerPotRequired,
+        recommended = config.playerPotRecommended,
+        configName = config.name,
+        mint = { vd -> poTokenProvider?.playerPoToken(config, vd) },
+        context = context,
+        visitorData = visitorData
+    )
+
+    /**
+     * K7.1-C1: the flag-level core of [obtainPlayerPot], extracted so
+     * the recommended-skip branch is directly testable — the recovered
+     * 32-client table contains NO `playerPotRecommended=true` client
+     * (see docs/EXTRACTOR-IMPL.md Wave K7-C1), so no real config can
+     * reach that branch through the sweep. Semantics are identical to
+     * the config-level entry above, which delegates here.
+     */
+    internal suspend fun obtainPlayerPot(
+        required: Boolean,
+        recommended: Boolean,
+        configName: String,
+        mint: suspend (String) -> String?,
+        context: PageContext,
+        visitorData: String?
     ): String? {
-        if (!(config.playerPotRequired || config.playerPotRecommended) || !playerPotEnabled()) {
+        if (!(required || recommended) || !playerPotEnabled()) {
             return null
         }
         val poToken = runCatching {
@@ -415,16 +446,16 @@ class YouTubeExtractor(
                     null
                 )
             }
-            poTokenProvider?.playerPoToken(config, visitorData)
+            mint(visitorData)
         }.getOrElse { e ->
-            if (config.playerPotRequired) throw e.asPotFailure(config)
+            if (required) throw e.asPotFailure(configName)
             return null // recommended: skip player pot, proceed token-less
         }
-        if (poToken == null && config.playerPotRequired) {
+        if (poToken == null && required) {
             throw ExtractionException(
                 ExtractError.OTHER,
                 ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
-                "player pot unavailable for ${config.name}",
+                "player pot unavailable for $configName",
                 null
             )
         }
