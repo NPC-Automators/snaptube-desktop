@@ -79,7 +79,7 @@ port comes only after the main repo is complete. Verification is CI-only
 | SABR | **Inventory only — later wave.** The recovered Square Wire surface (59 messages) is catalogued; no SABR streaming is implemented. |
 | `mtdownload` / HLS native download path | **Wave K2.** |
 | Plugin loader | **Wave K3 — implemented**, with **mandatory pinned-certificate signature verification as a deliberate hardening divergence**: the original loader performs no signature verification at all; ours refuses unsigned/untrusted JARs with no bypass. See the Wave K3 section. |
-| Online config / availability | **Wave K3 — implemented, OPT-IN.** Nothing calls them by default; the desktop app does not phone home to thejeu.com unless a host enables it. See the Wave K3 section. |
+| Online config / availability | **Wave K3 — implemented; Wave K7-B6 — the availability gate is wired ON by default in the shipped flow, as in the original** (documented host kill-switch `SNAPTUBE_AVAILABILITY_GATE=false`). Online config remains host-constructed. See the Wave K3 + K7 sections. |
 | `server_extract` | **Intentionally NOT implemented** — dead in the reverse-engineered build; reproducing it would be fiction, not parity. |
 
 ## Wave K2 (Parts B/C) — native downloaders, pairing, DownloadManager integration
@@ -90,10 +90,16 @@ port comes only after the main repo is complete. Verification is CI-only
   downloader behind `MtDownloadRequest` / `MtProgress`: dynamic
   split-of-largest scheduling, sections-JSON resume, health-score
   throttling, CDN fallback on HTTP 498.
-- **Sections-file divergence note:** the original persists resume state as
-  a JSON array of `{"start", "length"}` objects only — no URL, no ETag,
-  no total size, no hash (§4.1) — and the port keeps exactly that shape.
-  The desktop integration stores it next to the output file as
+- **Sections-file shape (aligned in Wave K7-A3):** the original persists
+  resume state as a JSON array of `{"start", "length"}` objects only —
+  no URL, no ETag, no total size, no hash (§4.1; doc 05 §6.3). The port
+  wrote an object `{"total":…,"sections":[…]}` through Wave K6; since
+  K7 it writes exactly the original's bare-array shape. The old object
+  shape is still read tolerantly (one-time migration: its stored total
+  drives the original's full resume check; new writes are bare-array).
+  A bare-array resume carries no total, so the total is re-probed and
+  validated against the recorded sections before the ranged run. The
+  desktop integration stores it next to the output file as
   `<output name>.sections.json` (a desktop naming choice; the original
   keeps its sections file inside its own task bookkeeping). Size/coverage
   is the only completion check, exactly as in the original: there is no
@@ -288,10 +294,12 @@ version.
   (brace-matched function remainder, per its two call sites in `b.d`/`b.j`),
   and `o.l9d.c` (n-value extraction, implemented as query-parameter parsing
   + the source's literal value-substring replacement in `a.m`). `o.ne8`'s
-  script preamble (`ne8.c`) is omitted and its n-script assembly (`ne8.d`)
-  is replaced by the verbatim extracted function definition; if real
-  players turn out to need the preamble/helpers, failures will surface as
-  ERR_DECIPHER and degrade to the fallback, not as wrong signatures.
+  script preamble (`ne8.c`) was omitted through Wave K6 and its n-script
+  assembly (`ne8.d`) replaced by the verbatim extracted function
+  definition. **Wave K7-A1 supersedes that:** the RE phase-1 recovery of
+  the real chain (`eg1 → znc → vd7 → iz1 → t2d`, doc 04) is now what
+  the port implements — see the Wave K7 section; the preamble is
+  extracted and prepended, and the guard-strip assembly is ported.
 
 ## Wave K3 — platform seams: PO tokens, online config / availability, plugin loader
 
@@ -306,8 +314,11 @@ version.
   the shipped default is `UnavailableWebViewBridge` (`isSupported() == false`,
   everything else throws `webview_unsupported`). A future host (JCEF / JavaFX
   WebView embedding) plugs in here and the providers below become functional
-  without changes. Nothing wires a provider into `YtDlpService` by default;
-  `PoTokenProviders.webViewProvider(...)` is a documented opt-in factory.
+  without changes. Through Wave K6 nothing wired a provider into
+  `YtDlpService` by default; **Wave K7-B1 wires it:** the shipped
+  service constructs the `PoTokenProviders.webViewProvider(...)` chain
+  by default (desktop mint still fails `webview_unsupported` without a
+  WebView host — the wiring, caches and breaker are live, not the mint).
 - **Shared provider logic** (`WebViewPoTokenMinter`), faithful to §2.5C and
   to the decompiled providers: non-empty identifier = videoId → per-video
   LRU cache (BotGuard **5**, BaseJsPatch **30**; no TTL of its own — validity
@@ -324,7 +335,8 @@ version.
   5 min / 30 min / 2 h / 6 h per consecutive trip, an expired trip
   auto-clears on the allow-check, and the persisted state format is the
   original's `mintFailures|tripCount|tripUntilMillis|tripName` behind a
-  store seam (in-memory default). While tripped, the allow-check throws
+  store seam (in-memory default at the seam; **the shipped app supplies
+  a persisted file store since Wave K7-B8**). While tripped, the allow-check throws
   `PoTokenException("breaker_fail_limit")` for both trip kinds, as in the
   original. `PoTokenException` carries the original's failCode strings
   (`webview_unsupported`, `breaker_fail_limit`, `generator_busy`,
@@ -481,13 +493,17 @@ encoder under test).
   round-trips unknown data byte-exact. `equals`/`hashCode` compare
   `unknownFields` and all BYTES fields by content (a plain Kotlin data
   class would compare ByteArrays by reference).
-- **Unknown enum values** decode to a null field and are dropped on
-  re-encode (in repeated enum fields the unknown element is skipped).
-  This is a deliberate simplification and a documented divergence risk:
-  Square Wire's own handling keeps the numeric value reachable via the
-  message's unknown-fields machinery in some paths; ours loses that one
-  field rather than failing the message if a future server introduces a
-  new enum value.
+- **Unknown enum values (aligned in Wave K7-A2):** through Wave K6 an
+  unknown enum value decoded to a null field and was dropped on
+  re-encode. The original PRESERVES unknown enum values (RE phase-3
+  E8, Square Wire semantics), and since K7 the port does too: the
+  field still decodes to null, but the raw field bytes are diverted
+  into `unknownFields` and re-emitted verbatim on encode, so
+  decode → encode is lossless. In the one packed repeated enum field
+  (`DataParams.selectStreamTypes`) an unknown packed element is
+  re-emitted as an unpacked element (wire-equivalent). Fixture tests
+  prove preservation for singular, repeated-unpacked and
+  repeated-packed forms.
 - **Packed vs unpacked:** checked against the decompiled adapters — no
   adapter in the proto set uses a packed encoding; every repeated field
   is written with `ProtoAdapter.asRepeated()` (unpacked), including the
@@ -856,12 +872,16 @@ two false premises it exposed are corrected in place above (Onesie
 - **§3.2 host orchestration** — `AvailabilityChecker.checkAndWait`
   added and wired as an OPT-IN gate in `YtDlpService.extractInfo`
   (original message shape on unavailable; no checker = no gate, no
-  phone-home). **DISCLOSED DEVIATION:** the original ALWAYS gates —
-  the desktop default-off opt-in diverges deliberately (no phone-home
-  without host consent), and the original's tracked-source condition
-  for gating is dropped; JS-cache warm-up exposed as
+  phone-home). **DISCLOSED DEVIATION (superseded by Wave K7-B6):**
+  the original ALWAYS gates — the desktop default-off opt-in diverged
+  deliberately (no phone-home without host consent); since K7 the
+  shipped service supplies the checker and the gate is ON by default,
+  with the documented kill-switch
+  `SNAPTUBE_AVAILABILITY_GATE=false`. The original's tracked-source
+  condition for gating remains dropped (this service's source is
+  never "player"); JS-cache warm-up exposed as
   `YtDlpService.preloadYouTubeJsCache()` (the original schedules it
-  5 s after init; no service-layer scheduler exists on desktop);
+  5 s after init; the scheduler itself landed in Wave K7-B5);
   `WebExtractFailureStore` (8-entry, one-shot drain) and
   `MovieVideoConfig` ported; `FacebookWebExtractor` registered
   (background-WebView seam — NOT_SUPPORTED without a host provider,
@@ -1001,3 +1021,161 @@ items only.
   duplicate); direct l9d resolver unit tests added (gate + all 8
   patterns); HLS explicit-IV execution test added (raw UTF-8 IV
   attribute, deliberately non-hex string).
+
+## Wave K7 — RE follow-ups, PARTIAL-tier wiring, phase-3/4 alignments
+
+Ordered 2026-12-05 ("implement properly everything that still hasn't
+been done"). Sources: RE phase-1 doc 04 (A3 closure), phase-3 E8,
+phase-4 doc 27, and the parity matrix's PARTIAL tier. All items below
+describe the shipped code on `main` after this wave.
+
+### A1 — the nsig supplier chain is settled and implemented
+
+The phase-1 recovery (doc 04 §2/§3) established the real chain:
+`eg1` (orchestrator) → `znc` (WebView decipher, `YoutubeJavaScript:
+decipher`) → `vd7` (template decipher via `l9d`) → `iz1`
+(DlpNFunctionNameResolver) → `t2d` (DescrambleNSig). The K2/K5-era
+caveat ("whether `l9d.b` IS the live supplier is unresolved") is
+**settled**: `l9d.b` is the name resolver of the vd7 TEMPLATE leg
+only — it is not the chain's entry point and not the live supplier of
+first resort. The port now models the chain in
+`PlayerJsManager.decipherNParam` / `extractor/NsigChain.kt`:
+
+- **znc (WebView leg):** not runnable on desktop (no WebView host) —
+  the same host-absence as the PO minters; the chain proceeds to the
+  template leg, which is the original's own next step on failure.
+- **vd7 (template leg):** parts are extracted from the player JS by
+  the ported FunctionExtractor machinery and assembled with the
+  **ne8 preamble** (`Ne8Preamble`: `ne8.a`'s named split-variable
+  pattern, `ne8.d`'s preamble-prepend + guard-strip assembly) — this
+  replaces the K6-era "verbatim definition only" assembly. The leg's
+  function NAME still comes from `l9d.b`
+  (`PatternNFunctionNameResolver`), byte-identical in that role.
+  Modelling note: the template legs extract parts directly from the
+  player JS, subsuming `l9d.a`'s player-state candidate step (the
+  port has no Android player-state object).
+- **iz1 leg:** `DlpNFunctionNameResolver` — `f()` (legacy-marker
+  gated candidate scan), `h()` (the D/E/F player patterns, SDK≥26
+  branch taken unconditionally on desktop), `g()` = f-then-h with
+  the source's failure wrap.
+- **t2d leg:** `DescrambleNSig.extractScript` builds the
+  `descramble_nsig` function from the player's split/join body.
+- Chain semantics are eg1's: first non-empty result wins (and is
+  cached on the player state); the first failure is remembered and
+  rethrown (wrapped "deobfuscated fail") only when every leg fails;
+  all-empty throws "can not deobfuscate param". The pre-K7
+  cached-script fast path is retained.
+
+### A2 — SABR unknown-enum preservation
+
+See the corrected K4a paragraph above: unknown enum values are now
+preserved through `unknownFields` in all 15 singular decode sites
+plus the packed/unpacked repeated site in `DataParams`, with
+fixture tests (`SabrWireCodecTests.unknownEnumValueIsPreserved*`).
+
+### A3 — mtdownload resume-file shape
+
+See the corrected §4.1 note above: bare-array writes, tolerant
+one-time read of the legacy object shape, probe-based total for
+bare-array resumes. Tests: `DownloaderExecutionTests` (legacy-shape
+resume + new bare-array resume).
+
+### B — the PARTIAL tier is wired into the shipped app flow
+
+- **B1 (PO providers):** `YtDlpService` constructs the provider by
+  default: `PoTokenProviders.webViewProvider(...)` (BotGuard +
+  BaseJsPatch sharing the host breaker store) behind
+  `CachingPlayerPoTokenProvider`. Desktop mint still honestly fails
+  `webview_unsupported` (no WebView host); wiring, caches and the
+  breaker are live.
+- **B2 (Onesie):** `YouTubeExtractor` takes an optional
+  `OnesieOrchestrator`; `YtDlpService` builds one when an API key is
+  configured (`SNAPTUBE_ONESIE_API_KEY` env or constructor) with
+  Ktor GET/POST transports, and the sweep's Onesie clients then run
+  the real vu7 request through `finishAttempt`. Unconfigured ⇒ the
+  sweep records the precise "transport not wired" reason, as before.
+- **B3 (plugin system):** the service supplies
+  `PluginInfoCache(FilePluginInfoStore(<appData>/plugin-info))`
+  (`PLUGIN_INFO_<name>` keys — gate decisions survive restarts) and
+  exposes `loadNewestPlugin(...)`, which routes through
+  `PluginLoader.loadNewestInto` and registers a successfully loaded
+  plugin's extractor into the live registry
+  (`ExtractorRegistry.register`, consulted before built-ins).
+- **B4 (page-scrape + YOUTUBEAPI):** the shipped YouTubeExtractor is
+  built with real defaults — `PageScrapeClients` over a Ktor fetcher
+  and a `YouTubeApiClient` (host-gated by
+  `SNAPTUBE_YOUTUBEAPI_ENABLED`, default off; its fetcher is a null
+  seam until a host supplies Google API credentials, so attempts
+  record real failures, never "unavailable").
+- **B5 (host orchestration):** `YtDlpService.startPreloadScheduler()`
+  runs `preloadYouTubeJsCache()` ≈5 s after init (started from
+  `Main.kt` at startup); `WebExtractFailureStore` is drained at the
+  format-picker failure point in `Main.kt` (the
+  ChooseFormatViewModel position) and the drained failure is
+  surfaced with the extraction error; `MovieVideoConfig.isMovie`
+  has its real caller in the format picker (movie badge on the
+  header when the selected format classifies the video as a movie).
+- **B6 (availability gate):** the shipped service always supplies
+  `AvailabilityChecker` and the gate is ON by default, as in the
+  original; the documented host kill-switch is
+  `SNAPTUBE_AVAILABILITY_GATE=false` (or the constructor flag).
+- **B7 (Facebook):** `extractInfo` supplies the background-web flag
+  from app configuration (`SNAPTUBE_FACEBOOK_BG_WEB=true` env or
+  constructor) as the `is_extract_background_web_enabled` page
+  extra, and the registry's Facebook extractor is built with the
+  host-supplied `BackgroundWebExtractProvider` when one is provided.
+- **B8 (breaker persistence):** the shipped breaker store is
+  `FilePoTokenBreakerStore(<appData>/po-token-breaker.state)`,
+  shared by both minters (previously BaseJsPatch silently used a
+  fresh in-memory store inside the factory — fixed).
+- **B9 (§3.1 remainder):** `DataEngineDispatch.engineFor` gives
+  `DataEngineKind` real dispatch from the request's pinned
+  `ClientSettingsType` (CHART→CHART, MOBILE*→MOBILE,
+  DESKTOP*→WEB), recorded as `lastServedEngine` on every
+  `postInnertube` at the original's proxy position. Stated limits:
+  the port has ONE adapter implementation, so engines differ by the
+  pinned settings a request carries, not by separate code paths;
+  COMMON/POST are never selected (no pinned type for them exists in
+  the recovered evidence). `PrefCookieSanitizer` is wired at
+  `InnertubeClient.readCookieHeader` — the desktop analogue of the
+  original's `YouTubeCookieJar.loadForRequest` call site: the PREF
+  cookie synthesised from a host cookie file is sanitised with
+  `clearCountrySetting(removePrefParams(value))` (composition order
+  is the port's choice; both functions are the original's verbatim).
+
+### C — phase-3/4 evidence alignments
+
+- **C1 (getpo chain, doc 27):** the player-POT leg in
+  `YouTubeExtractor.finishAttempt` is aligned point-by-point:
+  the host pref gate (`key.is_po_token_enabled`, default true) as
+  the `playerPotEnabled` seam; pre-mint rejections (logged-in →
+  code 24 "login not support player pot"; empty visitorData →
+  code 24) before any mint; provider-null treated exactly like a
+  generator null-return (fatal-if-required / skip-if-recommended);
+  no retry/fallback in the leg. The token lands in
+  `serviceIntegrityDimensions.poToken` (unchanged, distinct from
+  the GVS `?pot=` leg). Per-visitorData caching is supplied by
+  `CachingPlayerPoTokenProvider` (successful mints only; expiry
+  `max(5 min, (PotResponse.time − 1800) s)` with the recovered
+  7200 s default ⇒ 90 min). Table check owed by doc 27 is recorded:
+  the port's 32-client table has `playerPotRecommended=true` for
+  zero clients and only ONESIE_ANDROID_X86 `playerPotRequired=true`
+  — the gate expression is faithful; the per-client values remain
+  as recovered in EXTRACTOR-RE §2 and are not independently
+  re-verified here.
+- **C2 (proto v2, doc 27):** FINDING — the port does not model
+  `AlbumList`, `SongList` or `ListPageResponse` anywhere (no
+  wandoujia-em proto models exist in the codebase; repo-wide search
+  is empty). Nothing to align. The v2 types are recorded here for
+  any future modelling: `AlbumList.nextOffset` int32,
+  `SongList.nextOffset` int32, `ListPageResponse.clear` bool
+  (`ListPageResponse.nextOffset` stays string).
+- **C3 (feedback host, doc 27):** FINDING — no feedback client
+  exists in the port (no Zendesk/ticket surface at all), so there
+  is no host selection to align. The recovered mechanism is
+  recorded for any future implementation: `o.pdd.c()` returns the
+  literal pair `https://api.thejeu.com` (default) vs
+  `https://staging.api.snappea.com`, chosen by a LOCAL
+  SharedPreferences flag (file `com.snaptube.premium`, key `"api"`,
+  default `"online"`) — it is NOT remote-config-driven. (Do not
+  confuse with OnlineConfig's unrelated staging host.)

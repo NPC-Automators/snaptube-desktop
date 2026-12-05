@@ -235,6 +235,18 @@ private fun FormatPickerReadyBody(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // K7-B5: MovieVideoConfig's real caller — the
+                // choose-format surface classifies the video against
+                // the currently selected format (the original's
+                // movie/TV classification drives its download-offer
+                // UI) and badges movie-length videos.
+                if (com.snaptube.desktop.extractor.MovieVideoConfig.isMovie(info, selectedFormat)) {
+                    Text(
+                        text = "Movie",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.brandMain
+                    )
+                }
             }
             IconButton(onClick = onDismiss) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.textSecondary)

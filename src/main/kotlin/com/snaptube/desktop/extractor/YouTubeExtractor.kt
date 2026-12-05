@@ -1,10 +1,13 @@
 package com.snaptube.desktop.extractor
 
 import com.snaptube.desktop.model.ExtractedMediaInfo
+import com.snaptube.desktop.extractor.onesie.OnesieOrchestrator
 import io.ktor.client.HttpClient
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
 import java.net.URI
 
 /**
@@ -49,9 +52,11 @@ fun interface ClientConfigGate {
  * YouTube site extractor — EXTRACTOR-RE.md §2.2 client sweep.
  *
  * K1 scope notes (documented simplifications):
- *  - Onesie clients (ONESIE_MWEB / ONESIE_TV_API / ONESIE_ANDROID_X86) are
- *    recorded as failures: the Onesie/UMP transport (`o.vu7`) was not
- *    recovered by RE (§6.3) and cannot run on desktop.
+ *  - Onesie clients (ONESIE_MWEB / ONESIE_TV_API / ONESIE_ANDROID_X86):
+ *    the transport (`o.vu7`) is implemented in extractor/onesie and,
+ *    since K7-B2, wired into the sweep behind the host-supplied
+ *    [onesieOrchestrator] seam; unconfigured hosts record the precise
+ *    not-wired failure and the sweep moves on.
  *  - Page-scrape pseudo-clients (YOUTUBEWEB_HTML_MOBILE / YOUTUBEWEB_HTML_PC /
  *    YOUTUBEAPI) are recorded as failures in K1; the sweep continues.
  *  - The `_original_track` grafting pass (§2.2 `z()`) was implemented
@@ -97,7 +102,24 @@ class YouTubeExtractor(
      * `enabled` flag (the original's `mi8.b` gate), defaulting disabled.
      */
     private val pageScrapeClients: PageScrapeClients? = null,
-    private val youTubeApiClient: YouTubeApiClient? = null
+    private val youTubeApiClient: YouTubeApiClient? = null,
+    /**
+     * Player-POT global switch (K7-C1, doc 27 §3): the original's
+     * `hj3.e()` reads SharedPreferences file "pref.switches", key
+     * "key.is_po_token_enabled", default TRUE; off ⇒
+     * `preparePlayerApiBody` returns before any POT work. No
+     * SharedPreferences carrier exists on desktop, so the host supplies
+     * the read as a lambda, defaulting to the original's default (on).
+     */
+    private val playerPotEnabled: () -> Boolean = { true },
+    /**
+     * Onesie transport (K7-B2, §8.3): when a host supplies the
+     * orchestrator (API key + endpoint resolver + bridge transport,
+     * built from app configuration), Onesie clients run through `vu7`
+     * for real; when it is null the sweep records the precise
+     * not-wired failure, as before.
+     */
+    private val onesieOrchestrator: OnesieOrchestrator? = null
 ) : SiteExtractor {
 
     override val id: String = "youtube"
@@ -138,20 +160,33 @@ class YouTubeExtractor(
             // Host-side gate (§3.4): gated clients are skipped, not failed.
             if (!clientConfigGate.isValid(config.name)) continue
 
-            // Onesie clients: the transport itself is implemented in
-            // extractor/onesie (Wave K5, §8.3 — the earlier "unrecoverable"
-            // premise was corrected by the independent audit), but it is
-            // not wired into this sweep: it needs a host-supplied player
-            // API key (constructor parameter there, never invented) and a
-            // bridge transport. Until a host wires it, the attempt is
-            // recorded and the sweep moves on.
+            // Onesie clients (K7-B2): with a host-supplied orchestrator
+            // the attempt runs through vu7 for real; without one the
+            // precise not-wired failure is recorded and the sweep moves
+            // on (the pre-K7 behaviour).
             if (config.isOnesieRequest()) {
-                failures += config to ExtractionException(
-                    ExtractError.OTHER,
-                    ExtractionException.ERR_ONESIE_REQUEST,
-                    "onesie transport not wired (host API key/bridge required)",
-                    null
-                )
+                val orchestrator = onesieOrchestrator
+                if (orchestrator == null) {
+                    failures += config to ExtractionException(
+                        ExtractError.OTHER,
+                        ExtractionException.ERR_ONESIE_REQUEST,
+                        "onesie transport not wired (host API key/bridge required)",
+                        null
+                    )
+                    continue
+                }
+                attemptedAny = true
+                val outcome = runCatching {
+                    attemptOnesieClient(config, videoId, context, orchestrator)
+                }
+                val info = outcome.getOrNull()
+                if (info != null) {
+                    recordSuccess(context, config)
+                    return applyOriginalTrackGraft(info, candidates, videoId, context)
+                }
+                val failure = outcome.exceptionOrNull().toExtractionException()
+                failures += config to failure
+                if (failure.code == ExtractionException.ERR_CONTENT_INCOMPLETE) break
                 continue
             }
 
@@ -260,6 +295,64 @@ class YouTubeExtractor(
         throw pickSurfacedError(failures, context)
     }
 
+    /**
+     * One Onesie client attempt (K7-B2): build the player body exactly
+     * as the direct leg does, carry it through the Onesie orchestrator
+     * (`vu7`), and finish through the shared parse/post-process tail.
+     * The response body string is the player response JSON.
+     */
+    private suspend fun attemptOnesieClient(
+        config: YouTubeClientConfig,
+        videoId: String,
+        context: PageContext,
+        orchestrator: OnesieOrchestrator
+    ): ExtractedMediaInfo {
+        val visitorData = visitorDataProvider.obtainVisitorData(config, null)
+        val body = innertubeClient.buildPlayerBody(
+            videoId = videoId,
+            config = config,
+            visitorData = visitorData,
+            signatureTimestamp = null,
+            poToken = null,
+            encryptedHostFlags = null,
+            languageTag = context.localeLanguageTag
+        )
+        val responseText = orchestrator.executePlayerRequest(
+            videoIdBase64 = java.util.Base64.getEncoder()
+                .encodeToString(videoId.toByteArray(Charsets.UTF_8)),
+            playerRequestJson = body.toString(),
+            callerHeaders = innertubeClient.buildHeaders(config, null, visitorData, null),
+            visitorData = visitorData,
+            clientVersion = config.clientVersion,
+            skipEncrypt = config.isOnesieSkipEncrypt(),
+            userAgent = config.userAgent ?: ""
+        )
+        val responseJson = runCatching {
+            Json.parseToJsonElement(responseText).jsonObject
+        }.getOrElse { e ->
+            throw ExtractionException(
+                ExtractError.OTHER,
+                ExtractionException.ERR_PARSE,
+                "onesie player response is not a JSON object",
+                e
+            )
+        }
+        return finishAttempt(config, videoId, context, responseJson, null, visitorData)
+    }
+
+    /** Normalise a player-POT failure to the code-24 shape (K7-C1). */
+    private fun Throwable.asPotFailure(config: YouTubeClientConfig): ExtractionException =
+        if (this is ExtractionException && code == ExtractionException.ERR_POTOKEN_EXTRACT_FAIL) {
+            this
+        } else {
+            ExtractionException(
+                ExtractError.OTHER,
+                ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
+                "player pot failed for ${config.name}: $message",
+                this
+            )
+        }
+
     /** One client attempt: ytcfg -> visitorData -> player POT -> player POST -> parse -> GVS POT. */
     private suspend fun attemptClient(
         config: YouTubeClientConfig,
@@ -279,36 +372,69 @@ class YouTubeExtractor(
 
         val visitorData = visitorDataProvider.obtainVisitorData(config, ytcfg)
 
-        // Player POT (§2.5A): only when required/recommended AND a provider
-        // exists. Required failure aborts this client (code 24); recommended
-        // failure is logged/skipped and the request proceeds without a token.
+        // Player POT (§2.5A + K7-C1 doc-27 alignment): the whole block is
+        // gated by the global switch (default on); inside, the original's
+        // pre-mint rejections apply BEFORE any minting — a logged-in
+        // request ("login not support player pot") and an empty
+        // visitorData both raise code 24 from addPlayerPoToken, which is
+        // FATAL when the client requires POT and logged-and-skipped when
+        // it merely recommends it. A missing provider is the generator's
+        // null-return case (the original's generator is always present):
+        // fatal-if-required, skip-if-recommended. No retry, no fallback
+        // to another mechanism for the player slot.
         var poToken: String? = null
-        val provider = poTokenProvider
-        if ((config.playerPotRequired || config.playerPotRecommended) && provider != null) {
-            poToken = runCatching { provider.playerPoToken(config, visitorData ?: "") }
-                .getOrElse { e ->
-                    if (config.playerPotRequired) {
-                        throw ExtractionException(
-                            ExtractError.OTHER,
-                            ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
-                            "player pot failed for ${config.name}: ${e.message}",
-                            e
-                        )
-                    }
-                    null // recommended: skip player pot, proceed token-less
+        if ((config.playerPotRequired || config.playerPotRecommended) && playerPotEnabled()) {
+            poToken = runCatching {
+                if (context.loggedIn) {
+                    throw ExtractionException(
+                        ExtractError.OTHER,
+                        ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
+                        "login not support player pot",
+                        null
+                    )
                 }
+                if (visitorData.isNullOrBlank()) {
+                    throw ExtractionException(
+                        ExtractError.OTHER,
+                        ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
+                        "visitorData is empty",
+                        null
+                    )
+                }
+                poTokenProvider?.playerPoToken(config, visitorData)
+            }.getOrElse { e ->
+                if (config.playerPotRequired) throw e.asPotFailure(config)
+                null // recommended: skip player pot, proceed token-less
+            }
             if (poToken == null && config.playerPotRequired) {
                 throw ExtractionException(
                     ExtractError.OTHER,
                     ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
-                    if (visitorData.isNullOrBlank()) "visitorData is empty" else "player pot unavailable for ${config.name}",
+                    "player pot unavailable for ${config.name}",
                     null
                 )
             }
         }
 
         val response = innertubeClient.fetchPlayer(videoId, config, context, ytcfg, visitorData, poToken)
+        return finishAttempt(config, videoId, context, response, ytcfg, visitorData)
+    }
 
+    /**
+     * Parse + post-process one player response (parse, SABR
+     * filter/convert, decipher, GVS POT append) — shared by the direct
+     * player POST in [attemptClient] and the K7-B2 Onesie leg, whose
+     * transport returns the same player response body through the
+     * Onesie proxy.
+     */
+    private suspend fun finishAttempt(
+        config: YouTubeClientConfig,
+        videoId: String,
+        context: PageContext,
+        response: JsonObject,
+        ytcfg: YtcfgSnapshot?,
+        visitorData: String?
+    ): ExtractedMediaInfo {
         // Parser throws 11 on an empty format map; at the extract level a
         // broken/empty format list is code 23 (§2.2/§2.3).
         val parsed = try {
@@ -383,9 +509,9 @@ class YouTubeExtractor(
         // gate reads videoDetails.isPostLiveDvr from [response].
         // Subtitle URLs are not carried in the desktop model, so
         // subtitle pot append is skipped (noted in the K1 report).
-        if (config.gvsPotRequired && provider != null && !isPostLiveDvr(response)) {
+        if (config.gvsPotRequired && poTokenProvider != null && !isPostLiveDvr(response)) {
             val gvs = try {
-                provider.gvsPoToken(config, videoId)
+                poTokenProvider.gvsPoToken(config, videoId)
             } catch (e: PoTokenException) {
                 throw ExtractionException(
                     ExtractError.OTHER,

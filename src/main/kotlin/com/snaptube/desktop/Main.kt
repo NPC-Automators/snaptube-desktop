@@ -65,6 +65,7 @@ import com.snaptube.desktop.engine.DeepLinkPayload
 import com.snaptube.desktop.engine.DeepLinkRouter
 import com.snaptube.desktop.engine.DownloadManager
 import com.snaptube.desktop.engine.YtDlpService
+import com.snaptube.desktop.extractor.WebExtractFailureStore
 import com.snaptube.desktop.model.DownloadStatus
 import com.snaptube.desktop.model.DownloadSubTab
 import com.snaptube.desktop.model.DownloadTask
@@ -119,6 +120,10 @@ fun main(args: Array<String>) {
             position = WindowPosition(Alignment.Center)
         )
         val ytDlpService = remember { YtDlpService() }
+        // K7-B5: the original schedules the YouTube JS-cache warm-up
+        // ≈5 s after init (PluginProvider.init); the app starts that
+        // scheduler once at startup.
+        LaunchedEffect(ytDlpService) { ytDlpService.startPreloadScheduler() }
         val downloadManager = remember { DownloadManager(ytDlpService = ytDlpService) }
         val bridgeEvents = remember { MutableSharedFlow<BridgeUiEvent>(extraBufferCapacity = 64) }
         val bridgeServer = remember {
@@ -272,7 +277,21 @@ fun SnaptubeDesktopApp(
                     formatDialogState = FormatDialogState.Ready(info)
                 }
                 .onFailure { err ->
-                    formatDialogState = FormatDialogState.Error(norm, err.message ?: "Failed to extract media formats")
+                    // K7-B5: drain the web-extract failure store at the
+                    // format-picker point — the original's
+                    // ChooseFormatViewModel.b.h() position. A recorded
+                    // background-web failure for this URL is surfaced
+                    // with the extraction error (one-shot).
+                    val drained = WebExtractFailureStore.drain(norm)
+                    val base = err.message ?: "Failed to extract media formats"
+                    formatDialogState = FormatDialogState.Error(
+                        norm,
+                        if (drained != null) {
+                            "$base (web extract: ${drained.message ?: drained.javaClass.simpleName})"
+                        } else {
+                            base
+                        }
+                    )
                 }
         }
     }

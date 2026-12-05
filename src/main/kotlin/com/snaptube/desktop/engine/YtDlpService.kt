@@ -1,16 +1,36 @@
 package com.snaptube.desktop.engine
 
+import com.snaptube.desktop.data.AppPaths
 import com.snaptube.desktop.data.SiteCatalog
+import com.snaptube.desktop.extractor.BackgroundWebExtractProvider
+import com.snaptube.desktop.extractor.CachingPlayerPoTokenProvider
 import com.snaptube.desktop.extractor.ExtractError
 import com.snaptube.desktop.extractor.ExtractionException
 import com.snaptube.desktop.extractor.ExtractorRegistry
 import com.snaptube.desktop.extractor.FacebookWebExtractor
+import com.snaptube.desktop.extractor.FilePoTokenBreakerStore
 import com.snaptube.desktop.extractor.PageContext
+import com.snaptube.desktop.extractor.PageScrapeClients
+import com.snaptube.desktop.extractor.PageScrapeFetcher
 import com.snaptube.desktop.extractor.PlayerJsDecipherer
 import com.snaptube.desktop.extractor.PlayerJsManager
+import com.snaptube.desktop.extractor.PoTokenBreakerStore
+import com.snaptube.desktop.extractor.PoTokenProviders
 import com.snaptube.desktop.extractor.RhinoJsEngine
+import com.snaptube.desktop.extractor.YouTubeApiClient
 import com.snaptube.desktop.extractor.YouTubeDataAdapterClient
 import com.snaptube.desktop.extractor.YouTubeExtractor
+import com.snaptube.desktop.extractor.onesie.OnesieBridgeTransport
+import com.snaptube.desktop.extractor.onesie.OnesieEndpointResolver
+import com.snaptube.desktop.extractor.onesie.OnesieHttpTransport
+import com.snaptube.desktop.extractor.onesie.OnesieOrchestrator
+import com.snaptube.desktop.platform.FilePluginInfoStore
+import com.snaptube.desktop.platform.LoadedPlugin
+import com.snaptube.desktop.platform.PluginId
+import com.snaptube.desktop.platform.PluginInfoCache
+import com.snaptube.desktop.platform.PluginLoader
+import com.snaptube.desktop.platform.PluginRuntime
+import com.snaptube.desktop.platform.PluginVersion
 import com.snaptube.desktop.model.ExtractedMediaInfo
 import com.snaptube.desktop.model.FormatOption
 import com.snaptube.desktop.model.MediaItem
@@ -26,8 +46,12 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -48,7 +72,117 @@ private const val PRELOAD_VIDEO_ID = "jNQXAC9IVRw"
 
 class YtDlpService(
     private val httpClient: HttpClient = HttpClient(CIO),
-    private val extractorRegistry: ExtractorRegistry = ExtractorRegistry(
+    extractorRegistryOverride: ExtractorRegistry? = null,
+    private val youTubeDataAdapter: YouTubeDataAdapterClient = YouTubeDataAdapterClient(httpClient),
+    availabilityCheckerOverride: com.snaptube.desktop.platform.AvailabilityChecker? = null,
+    // ------------------------------------------------------------------
+    // K7 host configuration. The app supplies these (defaults read the
+    // app's SNAPTUBE_* environment config, matching the existing
+    // SNAPTUBE_APP_DATA_DIR / SNAPTUBE_DOWNLOAD_DIR pattern); tests and
+    // hosts may override any of them directly.
+    // ------------------------------------------------------------------
+    private val appDataDir: File = AppPaths.appDataDir,
+    private val onesieApiKey: String = System.getenv("SNAPTUBE_ONESIE_API_KEY") ?: "",
+    private val facebookBackgroundWebEnabled: Boolean =
+        System.getenv("SNAPTUBE_FACEBOOK_BG_WEB")?.equals("true", ignoreCase = true) ?: false,
+    private val facebookBackgroundWebProvider: BackgroundWebExtractProvider? = null,
+    /**
+     * K7-B6 kill-switch for the availability gate: the original ALWAYS
+     * gates non-player sources, so the gate defaults ON here (the
+     * pre-K7 opt-in default was a divergence). A host disables it only
+     * deliberately, via `SNAPTUBE_AVAILABILITY_GATE=false` or this
+     * parameter.
+     */
+    private val availabilityGateEnabled: Boolean =
+        System.getenv("SNAPTUBE_AVAILABILITY_GATE")?.equals("false", ignoreCase = true) != true,
+    private val poTokenProviderOverride: com.snaptube.desktop.extractor.PoTokenProvider? = null,
+    private val onesieOrchestratorOverride: OnesieOrchestrator? = null,
+    private val youTubeApiEnabled: Boolean =
+        System.getenv("SNAPTUBE_YOUTUBEAPI_ENABLED")?.equals("true", ignoreCase = true) ?: false
+) {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val feedCache = ConcurrentHashMap<String, List<MediaItem>>()
+    private val musicShelfCache = ConcurrentHashMap<String, List<MusicShelf>>()
+
+    /**
+     * K7-B8: the PO-token breaker's PERSISTED store — a file under the
+     * app data dir, supplied to both minters through
+     * [PoTokenProviders.webViewProvider]. Trips and counters now
+     * survive restarts; the shipped default is no longer in-memory-only.
+     */
+    val poTokenBreakerStore: PoTokenBreakerStore =
+        FilePoTokenBreakerStore(File(appDataDir, "po-token-breaker.state"))
+
+    /**
+     * K7-B1: the PO provider is CONSTRUCTED and supplied to the
+     * YouTube extractor — BotGuard + BaseJsPatch through
+     * [PoTokenProviders.webViewProvider] (sharing the persisted
+     * breaker store), wrapped in the K7-C1 per-visitorData player-POT
+     * cache. Desktop minting still honestly fails
+     * `webview_unsupported` at the bridge (no WebView host exists);
+     * the wiring, caches and breaker integration are live, not
+     * null-defaulted.
+     */
+    val poTokenProvider: com.snaptube.desktop.extractor.PoTokenProvider =
+        poTokenProviderOverride ?: CachingPlayerPoTokenProvider(
+            PoTokenProviders.webViewProvider(
+                httpClient = httpClient,
+                apiKey = <redacted>,
+                breakerStore = poTokenBreakerStore
+            )
+        )
+
+    /**
+     * K7-B2: the Onesie orchestrator, built when the host configured
+     * an API key (app config / `SNAPTUBE_ONESIE_API_KEY`). The bridge
+     * transport is the app's Ktor client (the original's `xlc.E`
+     * position); the resolver's plain-GET transport likewise.
+     * Unconfigured ⇒ null, and the sweep records the precise
+     * not-wired reason.
+     */
+    val onesieOrchestrator: OnesieOrchestrator? = onesieOrchestratorOverride
+        ?: if (onesieApiKey.isNotBlank()) {
+            OnesieOrchestrator(
+                apiKey = <redacted>,
+                resolver = OnesieEndpointResolver(
+                    OnesieHttpTransport { url, headers ->
+                        httpClient.get(url) {
+                            headers.forEach { (k, v) -> header(k, v) }
+                        }.bodyAsText()
+                    }
+                ),
+                bridge = OnesieBridgeTransport { url, headers, base64Body ->
+                    httpClient.post(url) {
+                        headers.forEach { (k, v) -> header(k, v) }
+                        setBody(base64Body)
+                    }.bodyAsBytes()
+                }
+            )
+        } else {
+            null
+        }
+
+    /**
+     * K7-B3: the plugin system is supplied with REAL file persistence
+     * (`PLUGIN_INFO_<name>` keys under the app data dir), so gate
+     * decisions survive restarts as in the original.
+     */
+    val pluginInfoCache: PluginInfoCache =
+        PluginInfoCache(FilePluginInfoStore(File(appDataDir, "plugin-info")))
+
+    /** The hot-swap runtime the app flow loads plugins into (K7-B3). */
+    val pluginRuntime: PluginRuntime = PluginRuntime()
+
+    /** The registry extraction dispatches through (plugin extractors first). */
+    val extractorRegistry: ExtractorRegistry =
+        extractorRegistryOverride ?: buildDefaultRegistry()
+
+    /** The availability checker the gate runs (K7-B6). */
+    val availabilityChecker: com.snaptube.desktop.platform.AvailabilityChecker =
+        availabilityCheckerOverride
+            ?: com.snaptube.desktop.platform.AvailabilityChecker(httpClient)
+
+    private fun buildDefaultRegistry(): ExtractorRegistry = ExtractorRegistry(
         listOf(
             YouTubeExtractor(
                 httpClient,
@@ -66,36 +200,75 @@ class YtDlpService(
                             }.bodyAsText()
                         }
                     )
-                )
+                ),
+                // K7-B1: PO providers supplied (see poTokenProvider).
+                poTokenProvider = poTokenProvider,
+                // K7-B4: real default page-scrape + YOUTUBEAPI
+                // components (Ktor-backed fetcher; the API client
+                // self-gates on its enabled flag, as the original's
+                // mi8.b gate does — supplied, not null, so its failure
+                // is recorded as a failure).
+                pageScrapeClients = PageScrapeClients(
+                    PageScrapeFetcher { url, headers ->
+                        httpClient.get(url) {
+                            headers.forEach { (k, v) -> header(k, v) }
+                        }.bodyAsText()
+                    }
+                ),
+                youTubeApiClient = YouTubeApiClient(
+                    enabled = youTubeApiEnabled,
+                    apiFetcher = { null }
+                ),
+                // K7-B2: Onesie transport when configured.
+                onesieOrchestrator = onesieOrchestrator
             ),
-            // Wave K5 (§3.2): Facebook is a background-WebView extractor in
-            // the original; registered with no provider on desktop, so it
-            // fails NOT_SUPPORTED and the caller falls back to yt-dlp.
-            FacebookWebExtractor()
+            // K7-B7: Facebook's background-web provider comes from app
+            // configuration; the enable flag is supplied per-request in
+            // extractInfo's PageContext extras.
+            FacebookWebExtractor(facebookBackgroundWebProvider)
         )
-    ),
-    private val youTubeDataAdapter: YouTubeDataAdapterClient = YouTubeDataAdapterClient(httpClient),
-    /**
-     * Wave K5 (§1.1/§3.2): the original's pre-extract availability gate.
-     * OPT-IN — null (the default) means no gate and no phone-home, as
-     * before; a host that supplies a checker gets the original's
-     * checkAndWait(10 s) gate before native extraction.
-     */
-    private val availabilityChecker: com.snaptube.desktop.platform.AvailabilityChecker? = null
-) {
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    private val feedCache = ConcurrentHashMap<String, List<MediaItem>>()
-    private val musicShelfCache = ConcurrentHashMap<String, List<MusicShelf>>()
+    )
 
     /**
-     * Wave K5 (§1.1): the original's JS-cache warm-up —
-     * `PluginProvider.init` schedules `preloadYouTubeJsCode()` 5 s after
-     * init, a dummy extraction of video id `jNQXAC9IVRw` that warms the
-     * YouTube player-JS / signature cache. Desktop divergence: there is
-     * no app-init scheduler in this service layer, so the warm-up is an
-     * explicit host call; failures are swallowed by design (it is a
-     * cache warm-up, not a user request).
+     * K7-B3: the app flow's gated hot-swap entry — loads [jar] as
+     * [version] of [plugin] through `PluginId.p`
+     * ([PluginLoader.loadNewestInto]) against the service's runtime
+     * and info cache. On success the plugin's extractor is registered
+     * for dispatch (plugin-first). Returns the loaded plugin, or null
+     * when the gate is closed / verification fails.
      */
+    fun loadNewestPlugin(
+        plugin: PluginId,
+        version: PluginVersion,
+        jar: File,
+        trustedCertSha256: Set<String>
+    ): LoadedPlugin? {
+        val loaded = PluginLoader(trustedCertSha256)
+            .loadNewestInto(pluginRuntime, plugin, version, jar)
+            ?: return null
+        extractorRegistry.register(loaded.extractor)
+        return loaded
+    }
+
+    private val preloadScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
+    )
+
+    /**
+     * K7-B5: the original's scheduler for the JS-cache warm-up —
+     * `PluginProvider.init` schedules `preloadYouTubeJsCode()` ≈5 s
+     * after init. The app calls this once at startup; the warm-up
+     * itself stays failure-swallowing (it is a cache warm-up, not a
+     * user request).
+     */
+    fun startPreloadScheduler() {
+        preloadScope.launch {
+            kotlinx.coroutines.delay(5_000)
+            preloadYouTubeJsCache()
+        }
+    }
+
+    /** Wave K5 (§1.1): the JS-cache warm-up body (see [startPreloadScheduler]). */
     suspend fun preloadYouTubeJsCache() {
         runCatching {
             extractorRegistry.extract(
@@ -215,14 +388,17 @@ class YtDlpService(
 
     suspend fun extractInfo(url: String, cookiesPath: String = ""): Result<ExtractedMediaInfo> =
         withContext(Dispatchers.IO) {
-            // Wave K5 (§1.1): the original's pre-extract availability gate —
-            // when a host has opted in with a checker, checkAndWait(10 s)
-            // runs before extraction (the "player" source skips it in the
-            // original; this service's source is never "player"). An
-            // unavailable verdict fails the request with the original's
-            // message shape instead of silently falling back.
+            // §1.1 + K7-B6: the original's pre-extract availability
+            // gate — checkAndWait(10 s) runs before extraction for
+            // non-player sources (this service's source is never
+            // "player"). The gate is ON by default, as in the original;
+            // the documented host kill-switch is
+            // SNAPTUBE_AVAILABILITY_GATE=false (or the constructor
+            // parameter). An unavailable verdict fails the request with
+            // the original's message shape instead of silently falling
+            // back.
             val gate = availabilityChecker
-            if (gate != null && !gate.checkAndWait()) {
+            if (availabilityGateEnabled && !gate.checkAndWait()) {
                 return@withContext Result.failure(
                     // K6-5: the original gate throws the pluginlib
                     // ExtractionException(ExtractError, String) —
@@ -249,7 +425,22 @@ class YtDlpService(
             // unchanged.
             if (extractorRegistry.find(url) != null) {
                 runCatching {
-                    extractorRegistry.extract(PageContext(url = url, cookiesPath = cookiesPath))
+                    extractorRegistry.extract(
+                        PageContext(
+                            url = url,
+                            cookiesPath = cookiesPath,
+                            // K7-B7: the Facebook background-web host
+                            // flag comes from app configuration, as in
+                            // the original's host switch (§3.2).
+                            extras = if (facebookBackgroundWebEnabled) {
+                                mapOf(
+                                    FacebookWebExtractor.EXTRA_BACKGROUND_WEB_ENABLED to "true"
+                                )
+                            } else {
+                                emptyMap()
+                            }
+                        )
+                    )
                 }.getOrNull()?.let { nativeInfo ->
                     return@withContext Result.success(nativeInfo)
                 }

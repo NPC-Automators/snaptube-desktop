@@ -7,15 +7,15 @@ package com.snaptube.desktop.extractor.sabr.wire
  * from the decompiled Square Wire adapters, which are the ground truth
  * where s5.1 abbreviates them.
  *
- * UNKNOWN-VALUE RULE (applies to every enum here): Square Wire keeps an
- * unrecognised enum value as a null enum constant while retaining the
- * numeric value only inside the raw unknown-fields stream in some code
- * paths; this codec takes the simpler documented route - an unknown
- * numeric value decodes to a null field (the value is NOT preserved and
- * the field is dropped on re-encode). For repeated enum fields the
- * unknown element is skipped. This is a deliberate, documented
- * divergence risk: if a future server introduces a new enum value, this
- * codec loses that one field instead of failing the whole message.
+ * UNKNOWN-VALUE RULE (applies to every enum here; K7-A2, aligned with
+ * the original per RE phase-3 E8 — the original PRESERVES unknown enum
+ * values): an unknown numeric value decodes to a null field, but its
+ * raw tag+value bytes are written into the message's unknownFields
+ * (exactly Square Wire's mechanism) and re-emitted on encode; an
+ * unknown element of a repeated enum field is preserved the same way
+ * (packed elements are re-emitted as unpacked elements, which is
+ * wire-equivalent). Decode → encode is therefore lossless for unknown
+ * enum values, as in the original.
  */
 
 /** Common supertype so [WireWriter.writeEnum] can encode any schema enum. */

@@ -12,7 +12,7 @@ package com.snaptube.desktop.extractor.sabr.wire
  *    value bytes) and appended on encode, mirroring Square Wire, so a
  *    decode -> encode round trip is byte-exact for data this codec does
  *    not model.
- *  - Unknown ENUM values decode to null and are dropped on re-encode
+ *  - Unknown ENUM values decode to null but are PRESERVED via unknownFields (K7-A2)
  *    (documented divergence; see SabrEnums.kt).
  *  - Repeated numeric fields are encoded unpacked (the decompiled
  *    adapters use ProtoAdapter.asRepeated() everywhere - no packed
@@ -125,7 +125,7 @@ data class MediaHeader(
                     4 -> if (wt == 0) { f_lmt = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     5 -> if (wt == 2) { f_xtags = r.readString() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     6 -> if (wt == 0) { f_start_data_range = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    7 -> if (wt == 0) { f_compression = MediaHeaderCompression.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    7 -> if (wt == 0) { f_compression = run { val v = r.readVarint().toInt(); val e = MediaHeaderCompression.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     8 -> if (wt == 0) { f_is_init_seg = r.readVarint() != 0L } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     9 -> if (wt == 0) { f_sequence_number = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     10 -> if (wt == 0) { f_field10 = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
@@ -611,10 +611,10 @@ data class SabrContextUpdate(
                 val wt = rawTag and 7
                 when (rawTag ushr 3) {
                     1 -> if (wt == 0) { f_type = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    2 -> if (wt == 0) { f_scope = SabrContextUpdateScope.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    2 -> if (wt == 0) { f_scope = run { val v = r.readVarint().toInt(); val e = SabrContextUpdateScope.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     3 -> if (wt == 2) { f_value = r.readBytes() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     4 -> if (wt == 0) { f_send_by_default = r.readVarint() != 0L } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    5 -> if (wt == 0) { f_write_policy = SabrContextUpdateWritePolicy.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    5 -> if (wt == 0) { f_write_policy = run { val v = r.readVarint().toInt(); val e = SabrContextUpdateWritePolicy.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     else -> { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                 }
             }

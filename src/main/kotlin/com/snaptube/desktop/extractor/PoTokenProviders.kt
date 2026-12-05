@@ -23,6 +23,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.io.File
 import java.util.Base64
 
 /**
@@ -147,6 +148,35 @@ class InMemoryPoTokenBreakerStore : PoTokenBreakerStore {
 
     override fun save(state: String?) {
         this.state = state
+    }
+}
+
+/**
+ * File-backed [PoTokenBreakerStore] (K7-B8): the breaker's persisted
+ * state string lives in a single file, so trips and counters survive
+ * app restarts — the shipped desktop default since K7 (supplied by
+ * `YtDlpService`). Persistence is best-effort: an unreadable file
+ * loads as "no state" and a failed write is dropped, matching the
+ * plugin-info store's posture.
+ */
+class FilePoTokenBreakerStore(private val file: File) : PoTokenBreakerStore {
+    override fun load(): String? = try {
+        if (file.isFile) file.readText().ifBlank { null } else null
+    } catch (e: Exception) {
+        null
+    }
+
+    override fun save(state: String?) {
+        try {
+            if (state == null) {
+                file.delete()
+            } else {
+                file.parentFile?.mkdirs()
+                file.writeText(state)
+            }
+        } catch (e: Exception) {
+            // Best-effort: a failed persist must not fail the mint path.
+        }
     }
 }
 
@@ -1171,6 +1201,51 @@ class NativePlayerPoTokenProvider(
         gvsDelegate?.gvsPoToken(config, videoId)
 }
 
+/**
+ * Per-visitorData player-POT cache (K7-C1, doc 27 §3): the original's
+ * `wm.c` caches the minted `ServiceIntegrityDimensions` per INPUT
+ * (visitorData) string and serves it while `now < expiry`, with
+ * `expiry = max(5 min, (PotResponse.time − 1800) s)`. The port's
+ * [PoTokenProvider] seam returns only the finished token string — the
+ * response's `time` field is not plumbed through it — so the cache uses
+ * the recovered DEFAULT `time` (7200 s), giving the default expiry
+ * max(300 s, 5400 s) = 5400 s. Only successful (non-null) mints are
+ * cached; failures are never cached (the original returns null and the
+ * next call retries the mint). GVS tokens pass through untouched (their
+ * own minters carry their own caches).
+ */
+class CachingPlayerPoTokenProvider(
+    private val delegate: PoTokenProvider,
+    private val clock: () -> Long = { System.currentTimeMillis() }
+) : PoTokenProvider {
+
+    private data class Entry(val token: String, val expiryMillis: Long)
+
+    private val cache = mutableMapOf<String, Entry>()
+
+    override suspend fun playerPoToken(config: YouTubeClientConfig, visitorData: String): String? {
+        val now = clock()
+        synchronized(cache) {
+            val hit = cache[visitorData]
+            if (hit != null && now < hit.expiryMillis) return hit.token
+            if (hit != null) cache.remove(visitorData)
+        }
+        val minted = delegate.playerPoToken(config, visitorData) ?: return null
+        synchronized(cache) {
+            cache[visitorData] = Entry(minted, now + EXPIRY_MILLIS)
+        }
+        return minted
+    }
+
+    override suspend fun gvsPoToken(config: YouTubeClientConfig, videoId: String): PoTokenResult? =
+        delegate.gvsPoToken(config, videoId)
+
+    companion object {
+        /** max(5 min, (7200 − 1800) s) with the recovered default response time. */
+        val EXPIRY_MILLIS: Long = maxOf(300_000L, (7_200L - 1_800L) * 1_000L)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Composite provider + factory
 // ---------------------------------------------------------------------------
@@ -1258,7 +1333,10 @@ object PoTokenProviders {
             bridge = bridge,
             httpClient = httpClient,
             visitorDataProvider = visitorDataProvider,
-            breaker = PoTokenFailureBreaker(InMemoryPoTokenBreakerStore())
+            // K7-B8: both minters share the host-supplied breaker store
+            // (previously BaseJsPatch silently got a fresh in-memory
+            // store, so its trips never persisted).
+            breaker = PoTokenFailureBreaker(breakerStore)
         )
         return WebViewPoTokenProvider(botGuard, baseJsPatch)
     }

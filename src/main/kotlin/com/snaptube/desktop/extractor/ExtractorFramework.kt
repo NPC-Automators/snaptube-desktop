@@ -136,8 +136,20 @@ object UrlFix {
  */
 class ExtractorRegistry(private val extractors: List<SiteExtractor>) {
 
+    /**
+     * Runtime-registered extractors (K7-B3): plugin extractors loaded
+     * through the hot-swap gate are consulted BEFORE the built-ins,
+     * mirroring the original's plugin-first dispatch.
+     */
+    private val dynamicExtractors = java.util.concurrent.CopyOnWriteArrayList<SiteExtractor>()
+
+    /** Register a runtime (plugin) extractor; it takes dispatch precedence. */
+    fun register(extractor: SiteExtractor) {
+        dynamicExtractors.add(0, extractor)
+    }
+
     fun find(url: String): SiteExtractor? =
-        extractors.firstOrNull { it.hostMatches(UrlFix.fixUrl(url)) }
+        (dynamicExtractors + extractors).firstOrNull { it.hostMatches(UrlFix.fixUrl(url)) }
 
     suspend fun extract(context: PageContext): ExtractedMediaInfo {
         val fixedUrl = UrlFix.fixUrl(context.url)

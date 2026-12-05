@@ -12,7 +12,7 @@ package com.snaptube.desktop.extractor.sabr.wire
  *    value bytes) and appended on encode, mirroring Square Wire, so a
  *    decode -> encode round trip is byte-exact for data this codec does
  *    not model.
- *  - Unknown ENUM values decode to null and are dropped on re-encode
+ *  - Unknown ENUM values decode to null but are PRESERVED via unknownFields (K7-A2)
  *    (documented divergence; see SabrEnums.kt).
  *  - Repeated numeric fields are encoded unpacked (the decompiled
  *    adapters use ProtoAdapter.asRepeated() everywhere - no packed
@@ -106,7 +106,7 @@ data class OnesieRequest(
                     5 -> if (wt == 0) { f_max_vp9_height = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     6 -> if (wt == 0) { f_client_display_height = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     10 -> if (wt == 2) { f_streamer_context = StreamerContext.decode(r.readBytes()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    13 -> if (wt == 0) { f_request_target = OnesieRequestTarget.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    13 -> if (wt == 0) { f_request_target = run { val v = r.readVarint().toInt(); val e = OnesieRequestTarget.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     14 -> if (wt == 2) { f_buffered_ranges.add(BufferedRange.decode(r.readBytes())) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     15 -> if (wt == 2) { f_reload_playback_params = ReloadPlaybackParams.decode(r.readBytes()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     else -> { r.skip(wt); unk.write(bytes, start, r.pos - start) }
@@ -505,7 +505,7 @@ data class OnesieHeader(
                 if (rawTag == -1) break
                 val wt = rawTag and 7
                 when (rawTag ushr 3) {
-                    1 -> if (wt == 0) { f_type = OnesieHeaderType.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    1 -> if (wt == 0) { f_type = run { val v = r.readVarint().toInt(); val e = OnesieHeaderType.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     2 -> if (wt == 2) { f_video_id = r.readString() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     3 -> if (wt == 2) { f_itag = r.readString() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     4 -> if (wt == 2) { f_crypto_params = CryptoParams.decode(r.readBytes()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
@@ -572,7 +572,7 @@ data class CryptoParams(
                 when (rawTag ushr 3) {
                     4 -> if (wt == 2) { f_hmac = r.readBytes() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     5 -> if (wt == 2) { f_iv = r.readBytes() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    6 -> if (wt == 0) { f_compression_type = CryptoParamsCompressionType.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    6 -> if (wt == 0) { f_compression_type = run { val v = r.readVarint().toInt(); val e = CryptoParamsCompressionType.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     else -> { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                 }
             }
@@ -631,7 +631,7 @@ data class OnesieInnertubeResponse(
                 if (rawTag == -1) break
                 val wt = rawTag and 7
                 when (rawTag ushr 3) {
-                    1 -> if (wt == 0) { f_onesie_proxy_status = OnesieProxyStatus.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    1 -> if (wt == 0) { f_onesie_proxy_status = run { val v = r.readVarint().toInt(); val e = OnesieProxyStatus.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     2 -> if (wt == 0) { f_http_status = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     3 -> if (wt == 2) { f_headers.add(HttpHeader.decode(r.readBytes())) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     4 -> if (wt == 2) { f_body = r.readBytes() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }

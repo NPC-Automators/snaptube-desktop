@@ -284,8 +284,19 @@ class InnertubeClient(
                 val domain = parts[0].lowercase()
                 if (!domain.contains("youtube.com") && !domain.contains("google.com")) return@forEach
                 val name = parts[5]
-                val value = parts[6]
-                if (name == "PREF") hasPref = true
+                var value = parts[6]
+                if (name == "PREF") {
+                    hasPref = true
+                    // K7-B9: YouTubeCookieJar's PREF sanitising
+                    // (removeYoutubePrefParam, then
+                    // clearYoutubeCountrySetting — the port composes
+                    // the two recovered rewrites in that order) at the
+                    // desktop's cookie-synthesis position, which is
+                    // this header's construction.
+                    value = PrefCookieSanitizer.clearCountrySetting(
+                        PrefCookieSanitizer.removePrefParams(value)
+                    )
+                }
                 pairs.add("$name=$value")
             }
         }.getOrElse { return null }

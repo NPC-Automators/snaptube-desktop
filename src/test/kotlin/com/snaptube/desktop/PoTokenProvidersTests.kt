@@ -443,4 +443,65 @@ class PoTokenProvidersTests {
             assertEquals(PoTokenException.WEBVIEW_UNSUPPORTED, (e as PoTokenException).failCode)
         }
     }
+
+    // K7-C1: the player leg caches per visitorData (doc 27 getpo
+    // chain) — one mint per visitorData within the expiry window,
+    // failures never cached, and the GVS leg passes through uncached.
+    @Test
+    fun cachingPlayerProviderCachesPerVisitorData() {
+        var playerMints = 0
+        var gvsMints = 0
+        val delegate = object : com.snaptube.desktop.extractor.PoTokenProvider {
+            override suspend fun playerPoToken(
+                config: com.snaptube.desktop.extractor.YouTubeClientConfig,
+                visitorData: String
+            ): String? {
+                playerMints++
+                return if (visitorData == "vd-bad") null else "tok-$visitorData"
+            }
+
+            override suspend fun gvsPoToken(
+                config: com.snaptube.desktop.extractor.YouTubeClientConfig,
+                videoId: String
+            ): com.snaptube.desktop.extractor.PoTokenResult? {
+                gvsMints++
+                return com.snaptube.desktop.extractor.PoTokenResult("gvs", null)
+            }
+        }
+        val provider = com.snaptube.desktop.extractor.CachingPlayerPoTokenProvider(delegate)
+        val config = com.snaptube.desktop.extractor.YouTubeClientConfig.ANDROID_VR
+        runBlocking {
+            assertEquals("tok-vd-1", provider.playerPoToken(config, "vd-1"))
+            assertEquals("tok-vd-1", provider.playerPoToken(config, "vd-1"))
+            assertEquals(1, playerMints, "second call for the same visitorData must hit the cache")
+            assertEquals("tok-vd-2", provider.playerPoToken(config, "vd-2"))
+            assertEquals(2, playerMints)
+            // A null mint is a failure and is NOT cached.
+            assertEquals(null, provider.playerPoToken(config, "vd-bad"))
+            assertEquals(null, provider.playerPoToken(config, "vd-bad"))
+            assertEquals(4, playerMints, "failed mints must not be cached")
+            // GVS passes through every time.
+            provider.gvsPoToken(config, "vid")
+            provider.gvsPoToken(config, "vid")
+            assertEquals(2, gvsMints)
+        }
+    }
+
+    // K7-B8: the shipped breaker store persists trips to a file, so a
+    // fresh store instance over the same file sees the tripped state.
+    @Test
+    fun fileBreakerStorePersistsAcrossInstances() {
+        val dir = java.nio.file.Files.createTempDirectory("breaker-store").toFile()
+        try {
+            val file = java.io.File(dir, "po-token-breaker.state")
+            val store = com.snaptube.desktop.extractor.FilePoTokenBreakerStore(file)
+            store.save("botguard|video-1|1699999999999")
+            val reloaded = com.snaptube.desktop.extractor.FilePoTokenBreakerStore(file)
+            assertEquals("botguard|video-1|1699999999999", reloaded.load())
+            reloaded.clear()
+            assertEquals(null, com.snaptube.desktop.extractor.FilePoTokenBreakerStore(file).load())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

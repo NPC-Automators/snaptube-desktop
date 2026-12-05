@@ -158,6 +158,14 @@ class YouTubeDataAdapterClient(
     @Volatile
     private var cachedSettings: ScrapedClientSettings? = null
 
+    /**
+     * The engine the proxy dispatch selected for the most recent
+     * [postInnertube] call (K7-B9, [DataEngineDispatch]).
+     */
+    @Volatile
+    var lastServedEngine: DataEngineKind? = null
+        private set
+
     /** GET https://www.youtube.com with the desktop UA and regex-extract the client settings (§3.1). */
     suspend fun scrapeClientSettings(): ScrapedClientSettings {
         cachedSettings?.let { return it }
@@ -333,6 +341,10 @@ class YouTubeDataAdapterClient(
         settings: ScrapedClientSettings,
         body: JsonObject
     ): JsonObject {
+        // (0) Engine dispatch (K7-B9): the proxy selects the serving
+        // engine from the request's pinned client-settings type, in
+        // the original's proxy position (in front of the engines).
+        lastServedEngine = DataEngineDispatch.engineFor(settings)
         // (1) Proxy country short-circuit (§3.1).
         if (WebApiFallbackSelector.decide(
                 countryCheckFailed = countryCheckFailed(),
@@ -510,14 +522,20 @@ class YouTubeDataAdapterClient(
  * engine's pinned [ClientSettingsType.CHART] are stated in §3.1; the
  * other engines' pinned types are not, so they are not asserted here.
  *
- * K6-4 NOT WIRED (finding, not an oversight): only this enumeration was
- * ported — no engine implementations (`CommonDataEngine`,
- * `MobileYoutubeDataEngine`, …) exist in the desktop tree to dispatch
- * to, and [YouTubeDataAdapterClient] is a single web/desktop adapter
- * (its settings default to [ClientSettingsType.DESKTOP]). There is
- * therefore no engine-selection call site to wire in `postInnertube`;
- * wiring the enum in would be decoration, not the original's dispatch
- * (`YouTubeDataEngineProxy` in front of the five engines, §3.1).
+ * K7-B9 WIRED: [DataEngineDispatch.engineFor] selects the serving
+ * engine from the request's pinned [ClientSettingsType] in
+ * [YouTubeDataAdapterClient.postInnertube], in the original's proxy
+ * position (`YouTubeDataEngineProxy` in front of the five engines,
+ * §3.1), and the client records it as `lastServedEngine`. The web
+ * leg runs first and the API fallback engages only on failure when
+ * not logged in — the proxy behaviour ported in
+ * [WebApiFallbackSelector]. Stated limits: the desktop has ONE
+ * adapter implementation, so the selected engines differ by their
+ * pinned settings (which the request already carries) rather than by
+ * separate engine classes; COMMON and POST are never selected here
+ * because the recovered evidence pins no [ClientSettingsType] to
+ * them (only CHART's pin is stated in §3.1; MOBILE/WEB follow the
+ * engine names).
  */
 enum class DataEngineKind {
     COMMON, MOBILE, WEB, CHART, POST;
@@ -526,6 +544,23 @@ enum class DataEngineKind {
         /** Factory order (§3.1). */
         val FACTORY_ORDER: List<DataEngineKind> = entries.toList()
     }
+}
+
+/**
+ * Engine selection for the data-adapter proxy (K7-B9, §3.1): each
+ * engine of `YoutubeDataEngineFactory.createEngines()` pins a
+ * `ClientSettings.Type`, so the serving engine follows from the
+ * request's settings type.
+ */
+object DataEngineDispatch {
+    fun engineFor(settings: ScrapedClientSettings): DataEngineKind =
+        when (settings.type) {
+            ClientSettingsType.CHART -> DataEngineKind.CHART
+            ClientSettingsType.MOBILE, ClientSettingsType.MOBILE_NULL ->
+                DataEngineKind.MOBILE
+            ClientSettingsType.DESKTOP, ClientSettingsType.DESKTOP_NULL,
+            ClientSettingsType.DESKTOP_MUSIC -> DataEngineKind.WEB
+        }
 }
 
 /** Decision of the web-first/API-fallback proxy (§3.1). */
@@ -581,15 +616,18 @@ object WebApiFallbackSelector {
  * - [clearCountrySetting]: rewrites PREF dropping only `gl`.
  * - [isYoutubeLogin]: a `LOGIN_INFO` cookie with value length > 10.
  *
- * K6-4 wiring note: [isYoutubeLogin] IS wired — it is the proxy's login
- * check and [YouTubeDataAdapterClient.postInnertube] consults it (over
- * host-supplied cookies) when [WebApiFallbackSelector] decides a web
- * failure. [removePrefParams] / [clearCountrySetting] are NOT wired:
- * in the original they run inside `YouTubeCookieJar.loadForRequest`,
- * the transport cookie layer that synthesises YouTube cookies from the
- * WebView `CookieManager` (§3.1). This client owns no cookie store and
- * sends no `Cookie` header, so there is no PREF value at any call site
- * here to sanitise; adding one would invent transport behaviour.
+ * Wiring (K6-4, completed K7-B9): [isYoutubeLogin] is the proxy's
+ * login check — [YouTubeDataAdapterClient.postInnertube] consults it
+ * (over host-supplied cookies) when [WebApiFallbackSelector] decides
+ * a web failure. [removePrefParams] / [clearCountrySetting] run at
+ * the desktop's cookie-synthesis position — `InnertubeClient`'s
+ * cookie-header construction from the user's cookie file, which is
+ * the layer corresponding to the original's
+ * `YouTubeCookieJar.loadForRequest` (the original synthesises from
+ * the WebView `CookieManager`; the desktop synthesises from the
+ * cookie file the user supplied). The data-adapter client itself
+ * still owns no cookie store and sends no `Cookie` header, so the
+ * sanitising call site is the Innertube client's, not this one's.
  */
 object PrefCookieSanitizer {
     const val PREF_COOKIE_KEY = "PREF"

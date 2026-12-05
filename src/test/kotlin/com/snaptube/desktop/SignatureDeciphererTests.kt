@@ -347,4 +347,71 @@ class SignatureDeciphererTests {
             thrown.message
         )
     }
+
+    // ------------------------------------------------------------------
+    // K7-A1: the recovered eg1 chain (eg1 -> znc -> vd7 -> iz1 -> t2d)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun ne8PreambleExtractsNamedSplitVariable() {
+        val js = """"use strict"; var AB = "p,q".split(","); var other = 1;"""
+        val preamble = com.snaptube.desktop.extractor.Ne8Preamble.extract(js)
+        assertEquals("AB", preamble?.name)
+        assertEquals("""var AB = "p,q".split(",");""", preamble?.code)
+    }
+
+    @Test
+    fun ne8AssemblePrependsPreambleAndStripsGuard() {
+        val preamble = com.snaptube.desktop.extractor.Ne8Preamble(
+            "AB", """var AB = "p,q".split(",");"""
+        )
+        val assembled = """NF=function(a){var b=1;if(typeof zz==="undefined")return a;return b}"""
+        val out = preamble.assemble(listOf("a"), assembled, js = "")
+        assertTrue(out.startsWith("""var AB = "p,q".split(",");"""), "preamble first: $out")
+        assertTrue(out.contains("NF=function(a)"), "definition kept: $out")
+        assertFalse(out.contains("typeof zz"), "guard stripped: $out")
+    }
+
+    @Test
+    fun dlpResolverFallsBackToPlayerPattern() {
+        // No legacy markers: iz1.f's gate fails, so g() falls through
+        // to h() — the D pattern finds the `_w8_`-referencing function.
+        val js = """;XYZ=function(a){var b=1;return "p_w8_"+a}"""
+        val name = com.snaptube.desktop.extractor.DlpNFunctionNameResolver
+            .resolveFunctionName(js, "someState")
+        assertEquals("XYZ", name)
+    }
+
+    @Test
+    fun descrambleNSigExtractsScript() {
+        val js = """xx}b=a.split("")}yy}return b.join("")}zz"""
+        val script = com.snaptube.desktop.extractor.DescrambleNSig.extractScript(js)
+        assertTrue(
+            script.startsWith("descramble_nsig=function(a){var b=a.split"),
+            "script: $script"
+        )
+    }
+
+    @Test
+    fun chainFallsThroughToDescrambleLeg() = runBlocking {
+        // Player JS with a locatable sig function and a t2d-shaped
+        // n-function, but NO legacy (vd7) markers and NO `_w8_` (iz1)
+        // function: the chain must reach the t2d leg.
+        val js = sigFixtureJs +
+            """ z}b=a.split("")} w}return b.join("")}"""
+        val engine = FakeJsEngine()
+        val manager = PlayerJsManager(
+            httpClient = HttpClient(MockEngine {
+                respond(content = js, status = HttpStatusCode.OK)
+            }),
+            jsEngine = engine,
+            nFunctionNameResolver = com.snaptube.desktop.extractor.PatternNFunctionNameResolver
+        )
+        val out = manager.decipherNParam("https://www.youtube.com/s/player/x/player.js", "abc")
+        assertEquals("n-deciphered", out)
+        assertTrue(
+            engine.scripts.any { it.contains("descramble_nsig=function") },
+            "t2d script must reach the engine: ${engine.scripts}"
+        )
+    }
 }

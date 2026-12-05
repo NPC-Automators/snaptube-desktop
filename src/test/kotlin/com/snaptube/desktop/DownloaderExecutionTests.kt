@@ -131,8 +131,10 @@ class DownloaderExecutionTests {
             // Pre-existing partial download: correct prefix bytes, file
             // pre-sized to the total (tryResume requires
             // sections.lastSectionEnd <= fileLength <= total), and the
-            // sections file in MtDownloader's own persisted format
-            // {"total":<long>,"sections":[...]} (see MtDownloader docs).
+            // sections file in the LEGACY object shape
+            // {"total":<long>,"sections":[...]} that pre-K7 builds
+            // wrote — the tolerant one-time read path (K7-A3); new
+            // files use the original's bare-array shape (next test).
             RandomAccessFile(output, "rw").use { raf ->
                 raf.write(data, 0, alreadyHave)
                 raf.setLength(data.size.toLong())
@@ -174,6 +176,53 @@ class DownloaderExecutionTests {
                 coveredEnd = maxOf(coveredEnd, end)
             }
             assertEquals(data.size - 1, coveredEnd)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun mtDownloaderResumeBareArrayShape() = runBlocking {
+        // K7-A3: the original's resume state is the BARE array
+        // [{"start":…,"length":…}] (doc 05 §6.3). A bare-array sections
+        // file carries no total, so the resumed download re-probes
+        // (bytes=0-0) and validates the probed total against the
+        // recorded sections before fetching only the missing tail.
+        val dir = Files.createTempDirectory("mt-resume-bare").toFile()
+        try {
+            val data = payload(120_000)
+            val alreadyHave = 50_000
+            val output = File(dir, "out.bin")
+            val sections = File(dir, "out.sections.json")
+            RandomAccessFile(output, "rw").use { raf ->
+                raf.write(data, 0, alreadyHave)
+                raf.setLength(data.size.toLong())
+            }
+            sections.writeText("""[{"start":0,"length":$alreadyHave}]""")
+
+            val server = FakeRangeServer(data)
+            val downloader = MtDownloader(HttpClient(server.engine))
+            downloader.download(
+                MtDownloadRequest(
+                    url = "http://fake.test/file.bin",
+                    outputFile = output,
+                    sectionsFile = sections,
+                    threads = 3
+                )
+            ) { }
+
+            assertContentEquals(data, output.readBytes())
+            assertFalse(sections.exists(), "sections file must be deleted on success")
+            assertTrue(
+                server.requestedRanges.contains("bytes=0-0"),
+                "bare-array resume must probe for the total: ${server.requestedRanges}"
+            )
+            val ranges = server.workerRanges()
+            assertTrue(ranges.isNotEmpty(), "resume fetched nothing")
+            for ((start, end) in ranges) {
+                assertTrue(start >= alreadyHave, "range $start-$end overlaps the resumed prefix")
+                assertTrue(end < data.size, "range $start-$end overruns the file")
+            }
         } finally {
             dir.deleteRecursively()
         }

@@ -12,7 +12,7 @@ package com.snaptube.desktop.extractor.sabr.wire
  *    value bytes) and appended on encode, mirroring Square Wire, so a
  *    decode -> encode round trip is byte-exact for data this codec does
  *    not model.
- *  - Unknown ENUM values decode to null and are dropped on re-encode
+ *  - Unknown ENUM values decode to null but are PRESERVED via unknownFields (K7-A2)
  *    (documented divergence; see SabrEnums.kt).
  *  - Repeated numeric fields are encoded unpacked (the decompiled
  *    adapters use ProtoAdapter.asRepeated() everywhere - no packed
@@ -355,14 +355,14 @@ data class ClientAbrState(
                     21 -> if (wt == 0) { f_sticky_resolution = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     22 -> if (wt == 0) { f_client_viewport_is_flexible = r.readVarint() != 0L } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     23 -> if (wt == 0) { f_bandwidth_estimate = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    24 -> if (wt == 0) { f_min_audio_quality = AudioQuality.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    25 -> if (wt == 0) { f_max_audio_quality = AudioQuality.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    26 -> if (wt == 0) { f_video_quality_setting = VideoQualitySetting.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    27 -> if (wt == 0) { f_audio_route = PlaybackAudioRouteOutputType.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    24 -> if (wt == 0) { f_min_audio_quality = run { val v = r.readVarint().toInt(); val e = AudioQuality.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    25 -> if (wt == 0) { f_max_audio_quality = run { val v = r.readVarint().toInt(); val e = AudioQuality.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    26 -> if (wt == 0) { f_video_quality_setting = run { val v = r.readVarint().toInt(); val e = VideoQualitySetting.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    27 -> if (wt == 0) { f_audio_route = run { val v = r.readVarint().toInt(); val e = PlaybackAudioRouteOutputType.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     28 -> if (wt == 0) { f_player_time_ms = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     29 -> if (wt == 0) { f_time_since_last_seek = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     30 -> if (wt == 0) { f_data_saver_mode = r.readVarint() != 0L } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    32 -> if (wt == 0) { f_network_metered_state = NetworkMeteredState.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    32 -> if (wt == 0) { f_network_metered_state = run { val v = r.readVarint().toInt(); val e = NetworkMeteredState.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     34 -> if (wt == 0) { f_visibility = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     35 -> if (wt == 5) { f_playback_rate = r.readFloat() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     36 -> if (wt == 0) { f_elapsed_wall_time_ms = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
@@ -586,7 +586,7 @@ data class StreamerContext(
                         39 -> if (wt == 5) { f_screen_width_inches = r.readFloat() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                         40 -> if (wt == 5) { f_screen_height_inches = r.readFloat() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                         41 -> if (wt == 0) { f_screen_pixel_density = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                        46 -> if (wt == 0) { f_client_form_factor = ClientFormFactor.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                        46 -> if (wt == 0) { f_client_form_factor = run { val v = r.readVarint().toInt(); val e = ClientFormFactor.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                         50 -> if (wt == 0) { f_gmscore_version_code = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                         55 -> if (wt == 0) { f_window_width_points = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                         56 -> if (wt == 0) { f_window_height_points = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }

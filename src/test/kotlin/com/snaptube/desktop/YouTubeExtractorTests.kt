@@ -11,6 +11,19 @@ import com.snaptube.desktop.extractor.VisitorDataProvider
 import com.snaptube.desktop.extractor.YouTubeApiClient
 import com.snaptube.desktop.extractor.YouTubeClientConfig
 import com.snaptube.desktop.extractor.YouTubeExtractor
+import com.snaptube.desktop.extractor.onesie.OnesieBridgeTransport
+import com.snaptube.desktop.extractor.onesie.OnesieEndpointResolver
+import com.snaptube.desktop.extractor.onesie.OnesieHttpTransport
+import com.snaptube.desktop.extractor.onesie.OnesieOrchestrator
+import com.snaptube.desktop.extractor.onesie.Wa0ClientKeyCodec
+import com.snaptube.desktop.extractor.sabr.wire.CryptoParams
+import com.snaptube.desktop.extractor.sabr.wire.OnesieHeader
+import com.snaptube.desktop.extractor.sabr.wire.OnesieHeaderType
+import com.snaptube.desktop.extractor.sabr.wire.OnesieInnertubeResponse
+import com.snaptube.desktop.extractor.sabr.wire.OnesieProxyStatus
+import com.snaptube.desktop.extractor.sabr.wire.UmpVarint
+import java.io.ByteArrayOutputStream
+import java.util.Base64
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -316,6 +329,190 @@ class YouTubeExtractorTests {
                 e.message?.contains("YoutubeApi is disabled") == true,
                 "the component's own gate message must surface: ${e.message}"
             )
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // K7-C1: the player-POT leg against the recovered getpo chain
+    // (doc 27). ONESIE_ANDROID_X86 is the table's only
+    // playerPotRequired client; it reaches the POT block through the
+    // Onesie leg (finishAttempt), so these tests supply a working
+    // fake-transport orchestrator.
+    // ------------------------------------------------------------------
+
+    private fun onesieTvConfigJson(): String {
+        val clientKey = ByteArray(32) { it.toByte() }
+        return ")]}'\n" +
+            """{"webPlayerContextConfig":{"LB4":{"onesieHotConfig":{""" +
+            """"clientKey":"${Wa0ClientKeyCodec.bytesToClientKey(clientKey)}",""" +
+            """"encryptedClientKey":"${Base64.getEncoder().encodeToString(byteArrayOf(9, 8, 7, 6))}",""" +
+            """"onesieUstreamerConfig":"${Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3, 4, 5))}",""" +
+            """"baseUrl":"/onesie_proxy",""" +
+            """"keyExpiresInSeconds":600""" +
+            "}}}}"
+    }
+
+    private class FakeOnesieHttp(private val tvConfig: String) : OnesieHttpTransport {
+        override suspend fun get(url: String, headers: Map<String, String>): String = when {
+            url.startsWith("https://redirector.googlevideo.com/") ->
+                "https://rr1.googlevideo.com/initplayback?foo=bar"
+            url.startsWith("https://www.youtube.com/tv_config") -> tvConfig
+            else -> throw IllegalArgumentException("unexpected url: $url")
+        }
+    }
+
+    private class FakeOnesieBridge(private val playerJson: String) : OnesieBridgeTransport {
+        override suspend fun post(
+            url: String,
+            headers: Map<String, String>,
+            base64Body: String
+        ): ByteArray {
+            val responseProto = OnesieInnertubeResponse(
+                onesie_proxy_status = OnesieProxyStatus.OK,
+                http_status = 200,
+                body = playerJson.toByteArray()
+            ).encode()
+            val header = OnesieHeader(
+                type = OnesieHeaderType.ONESIE_PLAYER_RESPONSE,
+                crypto_params = CryptoParams()
+            )
+            val out = ByteArrayOutputStream()
+            fun part(type: Int, payload: ByteArray) {
+                out.write(UmpVarint.encode(type) + UmpVarint.encode(payload.size) + payload)
+            }
+            part(10, header.encode())
+            part(11, responseProto)
+            return out.toByteArray()
+        }
+    }
+
+    /** Player provider with a scripted player token; counts mints. */
+    private class MintingProvider(private val token: String?) : PoTokenProvider {
+        var playerMints = 0
+        override suspend fun playerPoToken(
+            config: YouTubeClientConfig,
+            visitorData: String
+        ): String? {
+            playerMints++
+            return token
+        }
+
+        override suspend fun gvsPoToken(
+            config: YouTubeClientConfig,
+            videoId: String
+        ): PoTokenResult? = null
+    }
+
+    private fun onesieExtractor(
+        provider: PoTokenProvider?,
+        playerPotEnabled: () -> Boolean = { true },
+        visitorJson: String = """{"responseContext":{"visitorData":"vd-test"}}"""
+    ): YouTubeExtractor {
+        val playerJson = playerResponseJson(
+            isLive = false, isLiveContent = false, isPostLiveDvr = false
+        )
+        val client = HttpClient(MockEngine { request ->
+            respond(
+                content = if (request.url.toString().contains("visitor_id")) {
+                    visitorJson
+                } else {
+                    playerJson
+                },
+                status = HttpStatusCode.OK,
+                headers = headersOf("Content-Type", "application/json")
+            )
+        })
+        val orchestrator = OnesieOrchestrator(
+            apiKey = "test-key",
+            resolver = OnesieEndpointResolver(FakeOnesieHttp(onesieTvConfigJson())),
+            bridge = FakeOnesieBridge(playerJson)
+        )
+        return YouTubeExtractor(
+            httpClient = client,
+            poTokenProvider = provider,
+            onesieOrchestrator = orchestrator,
+            playerPotEnabled = playerPotEnabled
+        )
+    }
+
+    private fun onesieContext(loggedIn: Boolean = false): PageContext = PageContext(
+        url = watchUrl,
+        loggedIn = loggedIn,
+        extras = mapOf("youtubeExtractorClient" to "ONESIE_ANDROID_X86")
+    )
+
+    @Test
+    fun potRequiredWithoutProviderFailsFatally() {
+        VisitorDataProvider.globalCachedVisitorData = null
+        val extractor = onesieExtractor(provider = null)
+        runBlocking {
+            val e = runCatching { extractor.extract(onesieContext()) }.exceptionOrNull()
+            assertTrue(e is ExtractionException, "expected ExtractionException, got $e")
+            assertTrue(
+                e.message?.contains("required but unavailable") == true,
+                "fatal-if-required must surface: ${e.message}"
+            )
+        }
+    }
+
+    @Test
+    fun potSwitchOffSkipsTheRequiredMint() {
+        VisitorDataProvider.globalCachedVisitorData = null
+        val extractor = onesieExtractor(provider = null, playerPotEnabled = { false })
+        runBlocking {
+            // key.is_po_token_enabled=false: no mint is attempted, so
+            // the required client proceeds token-less (doc 27).
+            val info = extractor.extract(onesieContext())
+            assertEquals(videoId, info.id)
+        }
+    }
+
+    @Test
+    fun potRequiredWithBlankVisitorDataFailsBeforeMinting() {
+        VisitorDataProvider.globalCachedVisitorData = null
+        val provider = MintingProvider("tok")
+        val extractor = onesieExtractor(
+            provider = provider,
+            visitorJson = """{"responseContext":{}}"""
+        )
+        runBlocking {
+            val e = runCatching { extractor.extract(onesieContext()) }.exceptionOrNull()
+            assertTrue(e is ExtractionException, "expected ExtractionException, got $e")
+            assertTrue(
+                e.message?.contains("visitor data is empty") == true,
+                "pre-mint rejection must surface: ${e.message}"
+            )
+            assertEquals(0, provider.playerMints, "no mint may be attempted without visitorData")
+        }
+    }
+
+    @Test
+    fun potRequiredLoggedInFailsBeforeMinting() {
+        VisitorDataProvider.globalCachedVisitorData = null
+        val provider = MintingProvider("tok")
+        val extractor = onesieExtractor(provider = provider)
+        runBlocking {
+            val e = runCatching {
+                extractor.extract(onesieContext(loggedIn = true))
+            }.exceptionOrNull()
+            assertTrue(e is ExtractionException, "expected ExtractionException, got $e")
+            assertTrue(
+                e.message?.contains("login not support player pot") == true,
+                "pre-mint rejection must surface: ${e.message}"
+            )
+            assertEquals(0, provider.playerMints, "no mint may be attempted while logged in")
+        }
+    }
+
+    @Test
+    fun potRequiredWithProviderSucceeds() {
+        VisitorDataProvider.globalCachedVisitorData = null
+        val provider = MintingProvider("tok-player")
+        val extractor = onesieExtractor(provider = provider)
+        runBlocking {
+            val info = extractor.extract(onesieContext())
+            assertEquals(videoId, info.id)
+            assertEquals(1, provider.playerMints)
         }
     }
 }

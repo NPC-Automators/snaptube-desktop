@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -52,13 +53,14 @@ data class MtProgress(val totalBytes: Long, val downloadedBytes: Long, val bytes
  * fallback on status 498. Completion is verified by section coverage only —
  * the original has no hash check anywhere.
  *
- * Divergences from the original, by design for the desktop port:
- * - **Sections-file format:** the original persists the bare sections array
- *   (`[{"start":..,"length":..},...]`, see [DownloadSections.toJson]) and
- *   keeps the total length in the task record. Our sections file stores a
- *   small JSON object `{"total":<long>,"sections":[...]}` so a download is
- *   self-contained on disk; [DownloadSections] itself stays the pure array
- *   model.
+ * Sections-file format (K7-A3, aligned with the original): the file is
+ * the original's bare sections array (`[{"start":..,"length":..},...]`,
+ * see [DownloadSections.toJson]); the total length is NOT in the file —
+ * the original keeps it in the task record, and this port re-probes it
+ * on resume (see [tryResume]). The pre-K7 desktop object shape
+ * (`{"total":..,"sections":[...]}`) is still read tolerantly so an
+ * interrupted download from an older build resumes instead of
+ * restarting. Remaining divergences from the original, by design:
  * - **Pre-allocation:** the original's sparse 4 MiB+1 stepping writes are an
  *   Android-era quirk; the desktop equivalent is a single
  *   [RandomAccessFile.setLength].
@@ -93,17 +95,32 @@ class MtDownloader(private val httpClient: HttpClient) {
 
         val engine = EngineState(request.sectionsFile)
         try {
-            if (tryResume(engine, request)) {
+            val resumed = tryResume(engine, request)
+            if (resumed && engine.total > 0) {
+                // Resume with a known total (legacy object sections file):
+                // the original's reconstruction path, no probe needed.
                 runRanged(request, engine, onProgress)
             } else {
                 when (val probe = probe(request)) {
                     is ProbeResult.Ranged -> {
-                        engine.total = probe.total
-                        preallocate(request.outputFile, probe.total)
-                        runRanged(request, engine, onProgress)
+                        if (resumed && probe.total >= engine.sections.lastSectionEnd()) {
+                            // K7-A3 bare-array resume: the sections file
+                            // carries no total (the original keeps it in
+                            // the task record); the probed total plays the
+                            // task record's role for scheduling.
+                            engine.total = probe.total
+                            preallocate(request.outputFile, probe.total)
+                            runRanged(request, engine, onProgress)
+                        } else {
+                            if (resumed) discardResume(engine, request)
+                            engine.total = probe.total
+                            preallocate(request.outputFile, probe.total)
+                            runRanged(request, engine, onProgress)
+                        }
                     }
                     is ProbeResult.SingleStream -> {
                         // Server ignores ranges: one sequential stream.
+                        if (resumed) discardResume(engine, request)
                         engine.total = probe.total
                         if (probe.total > 0) preallocate(request.outputFile, probe.total)
                         runSequential(request.url, request, engine, onProgress)
@@ -111,6 +128,7 @@ class MtDownloader(private val httpClient: HttpClient) {
                     ProbeResult.Unbounded -> {
                         // Probe failed / size unknown: single unbounded worker,
                         // total := downloaded at completion (per the original).
+                        if (resumed) discardResume(engine, request)
                         runSequential(request.url, request, engine, onProgress)
                     }
                 }
@@ -136,11 +154,19 @@ class MtDownloader(private val httpClient: HttpClient) {
     // ---------------------------------------------------------------- resume
 
     /**
-     * The original's `Dispatcher.G(totalLength, sections)` reconstruction:
-     * resume only if the stored total > 0 and
-     * `outputFile.length() <= total && outputFile.length() >= sections.lastSectionEnd()`.
-     * On success the probe and pre-allocation are skipped. On any mismatch
-     * both files are deleted and the download starts fresh.
+     * The original's `Dispatcher.G(totalLength, sections)` reconstruction
+     * (K7-A3): the sections file is the bare array; the total length
+     * comes from OUTSIDE the file in the original (the task record).
+     * Two cases here:
+     *  - Legacy object file (`{"total":..,"sections":[...]}`): the total
+     *    is known, so the original's full check applies —
+     *    `outputFile.length() <= total && >= sections.lastSectionEnd()` —
+     *    and on success the probe is skipped, as before.
+     *  - Bare-array file (the current format): only the lower bound can
+     *    be checked here; [download] then re-probes and the probed total
+     *    plays the task record's role before scheduling.
+     * On any mismatch both files are deleted and the download starts
+     * fresh.
      */
     private fun tryResume(engine: EngineState, request: MtDownloadRequest): Boolean {
         val sectionsFile = request.sectionsFile
@@ -155,16 +181,18 @@ class MtDownloader(private val httpClient: HttpClient) {
         } catch (e: Exception) {
             null
         }
-        if (parsed == null || parsed.first <= 0) {
+        if (parsed == null || parsed.second.sections().isEmpty()) {
             outputFile.delete()
             sectionsFile.delete()
             return false
         }
-        val (total, sections) = parsed
+        val (knownTotal, sections) = parsed
         val fileLength = outputFile.length()
-        return if (fileLength <= total && fileLength >= sections.lastSectionEnd()) {
-            engine.total = total
+        return if (fileLength >= sections.lastSectionEnd() &&
+            (knownTotal == null || (knownTotal > 0 && fileLength <= knownTotal))
+        ) {
             engine.sections = sections
+            if (knownTotal != null && knownTotal > 0) engine.total = knownTotal
             true
         } else {
             outputFile.delete()
@@ -173,14 +201,35 @@ class MtDownloader(private val httpClient: HttpClient) {
         }
     }
 
-    /** Our sections-file format: `{"total":<long>,"sections":[...]}`. */
-    private fun parseSectionsFile(text: String): Pair<Long, DownloadSections>? = try {
-        val root = Json.parseToJsonElement(text) as? JsonObject ?: return null
-        val total = (root["total"] as? JsonPrimitive)?.longOrNull ?: return null
-        val array = root["sections"] ?: return null
-        total to DownloadSections.fromJson(array.toString())
-    } catch (e: Exception) {
-        null
+    /** Drop a loaded resume state and its files (the probe disagreed with it). */
+    private fun discardResume(engine: EngineState, request: MtDownloadRequest) {
+        engine.sections = DownloadSections()
+        engine.total = 0
+        runCatching { request.outputFile.delete() }
+        runCatching { request.sectionsFile.delete() }
+    }
+
+    /**
+     * Sections-file parse (K7-A3). Current format: the original's bare
+     * JSON array — returns `(null, sections)`. Legacy pre-K7 object
+     * shape: returns `(total, sections)` with its stored total honoured.
+     * Null on malformed input.
+     */
+    private fun parseSectionsFile(text: String): Pair<Long?, DownloadSections>? {
+        val root = try {
+            Json.parseToJsonElement(text)
+        } catch (e: Exception) {
+            return null
+        }
+        return when (root) {
+            is JsonArray -> Pair(null, DownloadSections.fromJson(text))
+            is JsonObject -> {
+                val array = root["sections"] ?: return null
+                val total = (root["total"] as? JsonPrimitive)?.longOrNull
+                Pair(total, DownloadSections.fromJson(array.toString()))
+            }
+            else -> null
+        }
     }
 
     // ----------------------------------------------------------------- probe
@@ -532,7 +581,9 @@ class MtDownloader(private val httpClient: HttpClient) {
 
         private fun writeSectionsFileLocked() {
             try {
-                sectionsFile.writeText("""{"total":$total,"sections":${sections.toJson()}}""")
+                // K7-A3: the original's bare-array shape — no total in
+                // the file (it lives in the task record / re-probe).
+                sectionsFile.writeText(sections.toJson())
             } catch (e: Exception) {
                 // Persistence is best-effort during the download; a failed
                 // write only loses resume granularity, not the download.

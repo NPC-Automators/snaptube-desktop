@@ -12,7 +12,7 @@ package com.snaptube.desktop.extractor.sabr.wire
  *    value bytes) and appended on encode, mirroring Square Wire, so a
  *    decode -> encode round trip is byte-exact for data this codec does
  *    not model.
- *  - Unknown ENUM values decode to null and are dropped on re-encode
+ *  - Unknown ENUM values decode to null but are PRESERVED via unknownFields (K7-A2)
  *    (documented divergence; see SabrEnums.kt).
  *  - Repeated numeric fields are encoded unpacked (the decompiled
  *    adapters use ProtoAdapter.asRepeated() everywhere - no packed
@@ -25,7 +25,7 @@ package com.snaptube.desktop.extractor.sabr.wire
  */
 
 
-/** dywx/media_data.proto - NOT wire-sent to a server; this is the plugin DataSource open-parameters message. selectStreamTypes is a repeated enum: encoded unpacked, decoded from both packed and unpacked forms; unknown enum values in the list are skipped (see the unknown-enum rule in SabrEnums.kt). */
+/** dywx/media_data.proto - NOT wire-sent to a server; this is the plugin DataSource open-parameters message. selectStreamTypes is a repeated enum: encoded unpacked, decoded from both packed and unpacked forms; unknown enum values in the list are preserved via unknownFields (see the unknown-enum rule in SabrEnums.kt). */
 data class DataParams(
     val url: String? = null,
     val startPosition: Long? = null,
@@ -106,8 +106,11 @@ data class DataParams(
                     5 -> if (wt == 0) { f_length = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     6 -> if (wt == 0) { f_timeoutMs = r.readVarint().toInt() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     7 -> when (wt) {
-                        0 -> StreamType.fromValue(r.readVarint().toInt())?.let { f_selectStreamTypes.add(it) }
-                        2 -> { val sub = WireReader(r.readBytes()); while (!sub.exhausted) StreamType.fromValue(sub.readVarint().toInt())?.let { f_selectStreamTypes.add(it) } }
+                        // K7-A2: unknown enum values are preserved into
+                        // unknownFields (as an unpacked element), exactly
+                        // like Square Wire, instead of being dropped.
+                        0 -> { val v = r.readVarint().toInt(); val e = StreamType.fromValue(v); if (e != null) f_selectStreamTypes.add(e) else unk.write(bytes, start, r.pos - start) }
+                        2 -> { val sub = WireReader(r.readBytes()); while (!sub.exhausted) { val v = sub.readVarint().toInt(); val e = StreamType.fromValue(v); if (e != null) f_selectStreamTypes.add(e) else { val w2 = WireWriter(); w2.writeTag(7, 0); w2.writeVarint(v.toLong()); unk.write(w2.toByteArray()) } } }
                         else -> { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     }
                     8 -> if (wt == 2) { f_headers.add(KeyValue.decode(r.readBytes())) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
@@ -183,7 +186,7 @@ data class MediaPacket(
                 if (rawTag == -1) break
                 val wt = rawTag and 7
                 when (rawTag ushr 3) {
-                    1 -> if (wt == 0) { f_streamType = StreamType.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    1 -> if (wt == 0) { f_streamType = run { val v = r.readVarint().toInt(); val e = StreamType.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     2 -> if (wt == 0) { f_startTimeMs = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     4 -> if (wt == 0) { f_durationMs = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     5 -> if (wt == 0) { f_totalDurations = r.readVarint() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
@@ -320,7 +323,7 @@ data class StreamInfo(
                 val wt = rawTag and 7
                 when (rawTag ushr 3) {
                     1 -> if (wt == 2) { f_streamId = r.readString() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
-                    2 -> if (wt == 0) { f_streamType = StreamType.fromValue(r.readVarint().toInt()) } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
+                    2 -> if (wt == 0) { f_streamType = run { val v = r.readVarint().toInt(); val e = StreamType.fromValue(v); if (e != null) e else { unk.write(bytes, start, r.pos - start); null } } } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     3 -> if (wt == 2) { f_mineType = r.readString() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     4 -> if (wt == 2) { f_quality = r.readString() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }
                     5 -> if (wt == 2) { f_language = r.readString() } else { r.skip(wt); unk.write(bytes, start, r.pos - start) }

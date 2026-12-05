@@ -12,7 +12,7 @@ package com.snaptube.desktop.extractor.sabr.wire
  *    value bytes) and appended on encode, mirroring Square Wire, so a
  *    decode -> encode round trip is byte-exact for data this codec does
  *    not model.
- *  - Unknown ENUM values decode to null and are dropped on re-encode
+ *  - Unknown ENUM values decode to null but are PRESERVED via unknownFields (K7-A2)
  *    (documented divergence; see SabrEnums.kt).
  *  - Repeated numeric fields are encoded unpacked (the decompiled
  *    adapters use ProtoAdapter.asRepeated() everywhere - no packed

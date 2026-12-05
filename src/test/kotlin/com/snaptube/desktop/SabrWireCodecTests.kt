@@ -765,4 +765,53 @@ class SabrWireCodecTests {
         assertEquals(ClientAbrState(), ClientAbrState.decode(ClientAbrState().encode()))
         assertEquals(VideoPlaybackAbrRequest(), VideoPlaybackAbrRequest.decode(byteArrayOf()))
     }
+
+    // K7-A2: unknown enum values are PRESERVED through unknownFields
+    // (the original's Square Wire behaviour, RE phase-3 E8) — the field
+    // decodes to null but the raw bytes round-trip losslessly.
+    @Test
+    fun unknownEnumValueIsPreservedSingular() {
+        // MediaPacket.streamType (field 1) with the unassigned value 99.
+        val bytes = byteArrayOf(0x08, 0x63)
+        val decoded = MediaPacket.decode(bytes)
+        assertEquals(null, decoded.streamType)
+        assertContentEquals(bytes, decoded.unknownFields)
+        assertContentEquals(bytes, decoded.encode())
+        // And a known value still decodes to its constant.
+        val known = MediaPacket.decode(byteArrayOf(0x08, 0x01))
+        assertEquals(StreamType.STREAM_TYPE_VIDEO, known.streamType)
+    }
+
+    @Test
+    fun unknownEnumValueIsPreservedInAbrState() {
+        // ClientAbrState.min_audio_quality (field 24, varint tag
+        // 0xC0 0x01) with the unassigned value 99.
+        val bytes = byteArrayOf(0xC0.toByte(), 0x01, 0x63)
+        val decoded = ClientAbrState.decode(bytes)
+        assertEquals(null, decoded.min_audio_quality)
+        assertContentEquals(bytes, decoded.encode())
+        assertEquals(decoded, ClientAbrState.decode(decoded.encode()))
+    }
+
+    @Test
+    fun unknownEnumValuesArePreservedRepeated() {
+        // DataParams.selectStreamTypes (field 7), unpacked form.
+        val unpacked = byteArrayOf(0x38, 0x63)
+        val decodedUnpacked = DataParams.decode(unpacked)
+        assertEquals(emptyList(), decodedUnpacked.selectStreamTypes)
+        assertContentEquals(unpacked, decodedUnpacked.encode())
+
+        // Packed form: the unknown element is re-emitted as an unpacked
+        // element in unknownFields (wire-equivalent), so the value
+        // survives the round-trip.
+        val packed = byteArrayOf(0x3A, 0x01, 0x63)
+        val decodedPacked = DataParams.decode(packed)
+        assertEquals(emptyList(), decodedPacked.selectStreamTypes)
+        assertContentEquals(unpacked, decodedPacked.encode())
+        assertEquals(decodedPacked, DataParams.decode(decodedPacked.encode()))
+
+        // A known packed element still decodes to its constant.
+        val knownPacked = DataParams.decode(byteArrayOf(0x3A, 0x01, 0x01))
+        assertEquals(listOf(StreamType.STREAM_TYPE_VIDEO), knownPacked.selectStreamTypes)
+    }
 }

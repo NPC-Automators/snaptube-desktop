@@ -286,11 +286,13 @@ object PlayerScriptAssembler {
      * b.f: build the standalone deobfuscation script —
      * [transform object] + [function source] + `function deobfuscate(a){...}`.
      *
-     * The source additionally prepends a "preamble" from `o.ne8.c(js)` when
-     * one is present; `ne8` was not in the decompiled filter set, so no
-     * preamble is emitted here (documented in docs/EXTRACTOR-IMPL.md).
-     * The source's `zf5.a(script)` syntax check has no separate counterpart:
-     * script errors surface at execution time through [JsEngine] instead.
+     * K7-A1: `o.ne8` is now recovered (doc 04 §3.1 — `ne8.c` is the
+     * preamble extractor used by both script assemblers), so the
+     * preamble statement is prepended when one is present, as the
+     * source does. (The guard-clause strip is `ne8.d`-only and applies
+     * to the n-side assembly, not here.) The source's `zf5.a(script)`
+     * syntax check has no separate counterpart: script errors surface
+     * at execution time through [JsEngine] instead.
      */
     fun buildDeobfuscationScript(js: String): String {
         try {
@@ -306,8 +308,10 @@ object PlayerScriptAssembler {
             val objName = TRANSFORM_OBJ_NAME.find(functionSource)?.groupValues?.get(1)
                 ?: throw PlayerJsException("Failed to find pattern \"${TRANSFORM_OBJ_NAME.pattern}\"")
             val transform = extractTransformObject(js, objName)
-            return transform + functionSource + ";" +
+            val assembled = transform + functionSource + ";" +
                 "function deobfuscate(a){return " + sig.funcName + "(" + renderArgs(sig) + ");}"
+            val preamble = Ne8Preamble.extract(js)
+            return if (preamble != null) preamble.code + "; " + assembled else assembled
         } catch (e: PlayerJsException) {
             throw e
         } catch (e: Exception) {
@@ -356,9 +360,9 @@ object NFunctionExtractor {
 
     /**
      * The extracted function as a runnable definition, `name=function(params){body}`.
-     * (The original wraps the parts via `o.ne8.d(...)` into a full script;
-     * `ne8` was not in the decompiled filter set, so the verbatim function
-     * definition is the script — see docs/EXTRACTOR-IMPL.md.)
+     * (K7-A1: the chain's template legs assemble the full script via
+     * `o.ne8.d` — see [PlayerJsManager.assembleTemplateScript] and
+     * [Ne8Preamble]; this bare definition remains for direct callers.)
      */
     fun extractFunction(js: String, name: String): String {
         val (params, body) = extractFunctionParts(js, name)
@@ -404,11 +408,18 @@ fun interface NFunctionNameResolver {
  *     the caller; here it is normalised into the same wrapped failure.)
  *
  * The [sigFuncName] parameter of the seam is unused: `l9d.b` takes only
- * the player code. `l9d`'s other entry points are not part of this seam —
- * `l9d.c` (n-value extraction from a URL) is already covered by
- * [PlayerJsDecipherer]'s raw-query-param handling, and `l9d.a/e/f` build
- * the n-function *script*, whose role here is played by
- * [NFunctionExtractor] once this resolver supplies the name.
+ * the player code. `l9d`'s other entry points: `l9d.c` (n-value
+ * extraction from a URL) is covered by [PlayerJsDecipherer]'s
+ * raw-query-param handling; `l9d.d` is the marker gate above (also
+ * reused by the dlp leg); `l9d.a` (function-source extraction) feeds
+ * the `deobfuscation/a` template in the original — in this port the
+ * template legs extract FunctionExtractor parts directly from the
+ * player JS, which subsumes that candidate step (K7-A1 modelling,
+ * documented in EXTRACTOR-IMPL.md).
+ *
+ * K7-A1 settled role: this resolver is the name-resolution half of the
+ * chain's `vd7` ("new_pipe") leg — NOT the live supplier by itself.
+ * The live supplier is the `o.eg1` composite; see NsigChain.kt.
  */
 object PatternNFunctionNameResolver : NFunctionNameResolver {
 
@@ -493,6 +504,11 @@ object PatternNFunctionNameResolver : NFunctionNameResolver {
  * the standalone engine; desktop has no WebView, so only the standalone path
  * runs here. Player JS URL discovery from a watch page uses Parser's
  * PLAYER_JS_PATTERNS + formatPlayer (`//…` -> `http://…`).
+ *
+ * For the n parameter, K7-A1 replaced the single-resolver model with
+ * the recovered `o.eg1` supplier chain (see [runNsigChain] and
+ * NsigChain.kt): WebView leg first in the original (absent here), then
+ * vd7/l9d, iz1/dlp, t2d/youtube_js on the standalone engine.
  */
 class PlayerJsManager(
     private val httpClient: HttpClient,
@@ -702,31 +718,23 @@ class PlayerJsManager(
         state.nCache[nValue]?.let { return it }
         val js = ensureJs(playerUrl, state)
         state.nBuildFailure?.let { throw it }
-        val script = state.nScript ?: try {
-            val sigName = state.sigFuncName
-                ?: SigFunctionLocator.locate(js).funcName.also { state.sigFuncName = it }
-            val nName = nFunctionNameResolver.resolve(js, sigName)
-                ?: throw PlayerJsException(
-                    "Could not get throttling parameter deobfuscation JavaScript function: " +
-                        "n function name resolution (o.l9d) returned no name"
-                )
-            NFunctionExtractor.extractFunction(js, nName).also {
-                state.nScript = it
-                state.nFuncName = nName
+        val result = try {
+            val cachedScript = state.nScript
+            val cachedName = state.nFuncName
+            if (cachedScript != null && cachedName != null) {
+                // A previous chain run already produced this player's
+                // script (the template suppliers cache theirs the same
+                // way); execution failure here is final, as before.
+                runNScript(cachedScript, cachedName, nValue)
+                    ?: throw PlayerJsException(
+                        "Could not run throttling parameter deobfuscation JavaScript function"
+                    )
+            } else {
+                runNsigChain(js, state, nValue)
             }
         } catch (e: PlayerJsException) {
             state.nBuildFailure = e
             throw e
-        }
-        val funcName = state.nFuncName
-            ?: throw PlayerJsException("Could not get throttling parameter deobfuscation JavaScript function")
-        val result = try {
-            jsEngine.callFunction(script, funcName, nValue)
-        } catch (e: JsEngineException) {
-            throw PlayerJsException("Could not run throttling parameter deobfuscation JavaScript function", e)
-        }
-        if (result.isNullOrEmpty()) {
-            throw PlayerJsException("Could not run throttling parameter deobfuscation JavaScript function")
         }
         if (result == nValue) {
             throw PlayerJsException("deobfuscated param is same as obfuscated!!!")
@@ -735,6 +743,111 @@ class PlayerJsManager(
         state.nSucceeded = true
         maybeDropJs(state)
         return result
+    }
+
+    /**
+     * K7-A1: the recovered `o.eg1` composite (doc 04 §2.2) — suppliers
+     * in order: znc "webview" (no WebView bridge on desktop: yields
+     * nothing, the leg is skipped), vd7 "new_pipe" (the injected
+     * [nFunctionNameResolver] — `l9d.b` by default — plus the
+     * `deobfuscation/a` template), iz1 "dlp" ([DlpNFunctionNameResolver]
+     * plus the same template), t2d "youtube_js"
+     * ([DescrambleNSig]). First non-empty result wins and its script is
+     * cached on [state]; failures are caught per supplier, the first is
+     * remembered and rethrown when all fail (wrapped as
+     * "deobfuscated fail" when it is not already a [PlayerJsException]);
+     * all-empty yields "can not deobfuscate param" — `eg1.a` verbatim.
+     */
+    private suspend fun runNsigChain(js: String, state: PlayerState, nValue: String): String {
+        val sigName = state.sigFuncName
+            ?: SigFunctionLocator.locate(js).funcName.also { state.sigFuncName = it }
+        var firstFailure: Exception? = null
+
+        suspend fun attempt(build: suspend () -> String?): String? =
+            try {
+                build()
+            } catch (e: Exception) {
+                if (firstFailure == null) firstFailure = e
+                null
+            }
+
+        // vd7 "new_pipe": l9d.b name resolution + deobfuscation/a template.
+        attempt {
+            val name = nFunctionNameResolver.resolve(js, sigName)
+            if (name == null) {
+                null
+            } else {
+                val script = assembleTemplateScript(js, name)
+                runNScript(script, name, nValue)?.also {
+                    state.nScript = script
+                    state.nFuncName = name
+                }
+            }
+        }?.let { return it }
+
+        // iz1 "dlp": own resolver + the same template.
+        attempt {
+            val name = DlpNFunctionNameResolver.resolve(js, sigName)
+            if (name == null) {
+                null
+            } else {
+                val script = assembleTemplateScript(js, name)
+                runNScript(script, name, nValue)?.also {
+                    state.nScript = script
+                    state.nFuncName = name
+                }
+            }
+        }?.let { return it }
+
+        // t2d "youtube_js": self-contained descramble script.
+        attempt {
+            val script = DescrambleNSig.extractScript(js)
+            runNScript(script, DescrambleNSig.FUNCTION_NAME, nValue)?.also {
+                state.nScript = script
+                state.nFuncName = DescrambleNSig.FUNCTION_NAME
+            }
+        }?.let { return it }
+
+        val failure = firstFailure
+        if (failure != null) {
+            throw if (failure is PlayerJsException) failure
+            else PlayerJsException("deobfuscated fail", failure)
+        }
+        throw PlayerJsException("can not deobfuscate param")
+    }
+
+    /**
+     * The `deobfuscation/a` template assembly (doc 04 §2.3/§3.1):
+     * FunctionExtractor parts for [name], assembled by `ne8.d` (preamble
+     * prepend + guard strip). An empty assembly falls back to the bare
+     * definition, mirroring `a.d`'s empty-result fallback to the
+     * candidate script.
+     */
+    private fun assembleTemplateScript(js: String, name: String): String {
+        val (params, body) = try {
+            NFunctionExtractor.extractFunctionParts(js, name)
+        } catch (e: Exception) {
+            throw PlayerJsException(
+                "Could not get throttling parameter deobfuscation JavaScript function",
+                e
+            )
+        }
+        val definition = "$name=function($params)$body"
+        val assembled = Ne8Preamble.assemble(listOf(params), definition, js)
+        return assembled.ifEmpty { definition }
+    }
+
+    /** Run one n script on the standalone engine (`zf5.b`); null/empty = no result. */
+    private suspend fun runNScript(script: String, funcName: String, nValue: String): String? {
+        val result = try {
+            jsEngine.callFunction(script, funcName, nValue)
+        } catch (e: JsEngineException) {
+            throw PlayerJsException(
+                "Could not run throttling parameter deobfuscation JavaScript function",
+                e
+            )
+        }
+        return result?.takeIf { it.isNotEmpty() }
     }
 
 }
