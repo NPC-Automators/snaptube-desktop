@@ -83,6 +83,8 @@ const fn audio_entry(
 }
 
 /// Video entry: width and vcodec/acodec stay at the Kotlin defaults.
+/// (Argument count mirrors the Kotlin table's field list verbatim.)
+#[allow(clippy::too_many_arguments)]
 const fn video_entry(
     tag: &'static str,
     itag: i32,

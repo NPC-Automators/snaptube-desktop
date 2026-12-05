@@ -875,7 +875,7 @@ fn build_all_formats(
         .iter()
         .filter(|f| f.group == MediaKind::Audio)
         .collect();
-    parsed_audio.sort_by(|a, b| b.abr_kbps.cmp(&a.abr_kbps));
+    parsed_audio.sort_by_key(|a| std::cmp::Reverse(a.abr_kbps));
     let mut seen_audio: HashSet<String> = HashSet::new();
     for format in parsed_audio {
         let key = format!(
