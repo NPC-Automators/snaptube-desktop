@@ -1977,3 +1977,23 @@ overrides) showing a pin or a distinct shape.
 - G9's Android extraction has not run on a device; desktop has no
   WebView host, so its provider engages only where a host supplies
   the bridge (Android).
+
+## Wave K8.4 — final re-score (2026-12-05, independent auditor)
+
+The parity matrix (`~/workspace/snaptube-re/full/01-parity-matrix.md`) was
+re-scored in full against head `9756220` (472 desktop + 32 Android tests).
+Final counts: **22 PARITY / 6 CLOSED-BY-BOUND (incl. 2 PLATFORM-DELEGATED) /
+2 WAIVED / 1 DIVERGENCE / 1 OPEN**. The finish definition is **not fully
+met**: 31/32 rows are closed; **Row 20 remains OPEN** — its availability-gate
+half is PARITY (gate on by default since K7-B6), but `OnlineConfigClient`
+still has zero callers in `src/main` (only `PlatformConfigTests` constructs
+it), and that remainder is recoverable behaviour, not an evidence bound.
+Row 19 is recorded as the program's one deliberate, documented divergence
+(pinned-cert plugin verification added where the original verifies nothing;
+K3-era hardening, not parity and not a defect). Doc-vs-code disagreements
+found: (1) Row 20 above — disclosed in this doc as "host-constructed", but
+not wired; (2) minor — the K7-B5 text places the `MovieVideoConfig` caller
+in `Main.kt`; the actual caller is `ui/components/FormatPickerDialog.kt`
+(the failure-store drain is in `Main.kt`). All other spot-checked
+K7/K7.1/K8.1/K8.2/K8.3 claims (Rows 3, 5, 6, 12, 16, 22, 31 in depth)
+matched the shipped code. This note is doc-only; no code changed.
