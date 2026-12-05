@@ -147,13 +147,31 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // VORBIS_256K
     audio_entry("172", 172, "webm", 256, false),
     // MP3_MOCK_256K_WITH_WEBM_160
-    audio_entry("webm_youtube_webm_mp3_mock_256_160k", 251, "mp3", 256, false),
+    audio_entry(
+        "webm_youtube_webm_mp3_mock_256_160k",
+        251,
+        "mp3",
+        256,
+        false,
+    ),
     // MP3_MOCK_320K_WITH_M4A_256
     audio_entry("_youtube_mp3_mock_320_256k", 141, "mp3", 320, false),
     // MP3_MOCK_320K_WITH_WEBM_256
-    audio_entry("webm_youtube_webm_mp3_mock_320_256k", 172, "mp3", 320, false),
+    audio_entry(
+        "webm_youtube_webm_mp3_mock_320_256k",
+        172,
+        "mp3",
+        320,
+        false,
+    ),
     // MP3_MOCK_320K_WITH_WEBM_160
-    audio_entry("webm_youtube_webm_mp3_mock_320_160k", 251, "mp3", 320, false),
+    audio_entry(
+        "webm_youtube_webm_mp3_mock_320_160k",
+        251,
+        "mp3",
+        320,
+        false,
+    ),
     // MP3_MOCK_70K_WITH_WEBM_50K
     audio_entry("webm_youtube_webm_mp3_70k", 249, "mp3", 70, false),
     // MP3_MOCK_70K_WITH_M4A_48
@@ -163,11 +181,41 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // GP3_144P
     video_entry("17", 17, "mp4", 144, 0, 200, false, false, false),
     // MP4_144P_MUX
-    video_entry("_youtube_hd_144p", 160, "mp4", 144, 0, 200, true, true, true),
+    video_entry(
+        "_youtube_hd_144p",
+        160,
+        "mp4",
+        144,
+        0,
+        200,
+        true,
+        true,
+        true,
+    ),
     // M4V_144P_VIDEO_278_MUX
-    video_entry("_youtube_webm_144P", 278, "webm", 144, 0, 200, true, true, true),
+    video_entry(
+        "_youtube_webm_144P",
+        278,
+        "webm",
+        144,
+        0,
+        200,
+        true,
+        true,
+        true,
+    ),
     // M4V_144P_VIDEO_394_MUX
-    video_entry("_youtube_hd_144p", 394, "mp4", 144, 0, 200, true, true, false),
+    video_entry(
+        "_youtube_hd_144p",
+        394,
+        "mp4",
+        144,
+        0,
+        200,
+        true,
+        true,
+        false,
+    ),
     // M4V_144P_VIDEO_ONLY
     video_entry("160", 160, "mp4", 144, 0, 200, true, true, true),
     // M4V_144P_VIDEO_278
@@ -179,11 +227,41 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // GP3_240P
     video_entry("36", 36, "mp4", 240, 0, 300, false, true, false),
     // MP4_240P_MUX
-    video_entry("_youtube_hd_240p", 133, "mp4", 240, 0, 300, true, true, true),
+    video_entry(
+        "_youtube_hd_240p",
+        133,
+        "mp4",
+        240,
+        0,
+        300,
+        true,
+        true,
+        true,
+    ),
     // M4V_240P_VIDEO_242_MUX
-    video_entry("_youtube_webm_240P", 242, "webm", 240, 0, 300, true, true, true),
+    video_entry(
+        "_youtube_webm_240P",
+        242,
+        "webm",
+        240,
+        0,
+        300,
+        true,
+        true,
+        true,
+    ),
     // M4V_240P_VIDEO_395_MUX
-    video_entry("_youtube_hd_240p", 395, "mp4", 240, 0, 300, true, true, false),
+    video_entry(
+        "_youtube_hd_240p",
+        395,
+        "mp4",
+        240,
+        0,
+        300,
+        true,
+        true,
+        false,
+    ),
     // M4V_240P_VIDEO_ONLY
     video_entry("133", 133, "mp4", 240, 0, 300, true, true, true),
     // M4V_240P_VIDEO_242
@@ -193,9 +271,29 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // MP4_360P
     video_entry("18", 18, "mp4", 360, 0, 750, false, true, false),
     // MP4_360P_MUX
-    video_entry("_youtube_hd_360p", 134, "mp4", 360, 0, 750, true, true, true),
+    video_entry(
+        "_youtube_hd_360p",
+        134,
+        "mp4",
+        360,
+        0,
+        750,
+        true,
+        true,
+        true,
+    ),
     // M4V_360P_VIDEO_243_MUX
-    video_entry("_youtube_webm_360P", 243, "webm", 360, 0, 750, true, true, true),
+    video_entry(
+        "_youtube_webm_360P",
+        243,
+        "webm",
+        360,
+        0,
+        750,
+        true,
+        true,
+        true,
+    ),
     // M4V_360P_VIDEO_ONLY
     video_entry("134", 134, "mp4", 360, 0, 750, true, true, true),
     // M4V_360P_VIDEO_243
@@ -205,13 +303,53 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // MP4_480P
     video_entry("43", 43, "mp4", 480, 0, 1000, false, true, false),
     // MP4_480P_MUX
-    video_entry("_youtube_hd_480p", 135, "mp4", 480, 0, 1000, true, true, true),
+    video_entry(
+        "_youtube_hd_480p",
+        135,
+        "mp4",
+        480,
+        0,
+        1000,
+        true,
+        true,
+        true,
+    ),
     // MP4_480P_MUX_212
-    video_entry("_youtube_hd_480p", 212, "mp4", 480, 0, 1000, true, true, false),
+    video_entry(
+        "_youtube_hd_480p",
+        212,
+        "mp4",
+        480,
+        0,
+        1000,
+        true,
+        true,
+        false,
+    ),
     // M4V_480P_VIDEO_ONLY_244_MUX
-    video_entry("_youtube_webm_480P", 244, "webm", 480, 0, 1000, true, true, true),
+    video_entry(
+        "_youtube_webm_480P",
+        244,
+        "webm",
+        480,
+        0,
+        1000,
+        true,
+        true,
+        true,
+    ),
     // M4V_480P_VIDEO_ONLY_397_MUX
-    video_entry("_youtube_hd_480p", 397, "mp4", 480, 0, 1000, true, true, false),
+    video_entry(
+        "_youtube_hd_480p",
+        397,
+        "mp4",
+        480,
+        0,
+        1000,
+        true,
+        true,
+        false,
+    ),
     // M4V_480P_VIDEO_ONLY
     video_entry("135", 135, "mp4", 480, 0, 1000, true, true, true),
     // M4V_480P_VIDEO_ONLY_212
@@ -223,11 +361,41 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // MP4_720P
     video_entry("22", 22, "mp4", 720, 0, 2500, false, true, false),
     // MP4_720P_MUX
-    video_entry("_youtube_hd_720p", 136, "mp4", 720, 0, 2500, true, true, true),
+    video_entry(
+        "_youtube_hd_720p",
+        136,
+        "mp4",
+        720,
+        0,
+        2500,
+        true,
+        true,
+        true,
+    ),
     // MP4_720P_HD_MUX
-    video_entry("_youtube_webm_720P", 247, "webm", 720, 0, 3500, true, true, true),
+    video_entry(
+        "_youtube_webm_720P",
+        247,
+        "webm",
+        720,
+        0,
+        3500,
+        true,
+        true,
+        true,
+    ),
     // M4V_720P_VIDEO_ONLY_398_MUX
-    video_entry("_youtube_hd_720p", 398, "mp4", 720, 0, 3500, true, true, false),
+    video_entry(
+        "_youtube_hd_720p",
+        398,
+        "mp4",
+        720,
+        0,
+        3500,
+        true,
+        true,
+        false,
+    ),
     // M4V_720P_VIDEO_ONLY
     video_entry("136", 136, "mp4", 720, 0, 2500, true, true, true),
     // MP4_720P_HD
@@ -235,45 +403,145 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // MP4_720P_HD_MP4
     video_entry("398", 398, "mp4", 720, 0, 3500, true, true, false),
     // MP4_720P_60FPS
-    video_entry("_youtube_hd_720p60fps", 298, "mp4", 720, 60, 3500, true, true, true),
+    video_entry(
+        "_youtube_hd_720p60fps",
+        298,
+        "mp4",
+        720,
+        60,
+        3500,
+        true,
+        true,
+        true,
+    ),
     // M4V_720P_60FPS_VIDEO_ONLY
     video_entry("298", 298, "m4v", 720, 60, 3500, true, true, true),
     // WEBM_720P_60FPS_MUX
-    video_entry("_youtube_webm_720p60fps", 302, "webm", 720, 60, 3500, true, true, true),
+    video_entry(
+        "_youtube_webm_720p60fps",
+        302,
+        "webm",
+        720,
+        60,
+        3500,
+        true,
+        true,
+        true,
+    ),
     // WEBM_720P_60FPS_VIDEO_ONLY
     video_entry("302", 302, "webm", 720, 60, 3500, true, true, true),
     // MP4_1080P
-    video_entry("_youtube_hd_1080p", 137, "mp4", 1080, 0, 4000, true, true, true),
+    video_entry(
+        "_youtube_hd_1080p",
+        137,
+        "mp4",
+        1080,
+        0,
+        4000,
+        true,
+        true,
+        true,
+    ),
     // MP4_1080P_MUXED
     video_entry("37", 37, "mp4", 1080, 0, 4000, false, true, false),
     // M4V_1080P_VIDEO_ONLY
     video_entry("137", 137, "m4v", 1080, 0, 4000, true, true, true),
     // MP4_1080P_MUX
-    video_entry("_youtube_webm_1080p", 248, "webm", 1080, 0, 4000, true, true, true),
+    video_entry(
+        "_youtube_webm_1080p",
+        248,
+        "webm",
+        1080,
+        0,
+        4000,
+        true,
+        true,
+        true,
+    ),
     // WEBM_1080P_VIDEO_ONLY
     video_entry("248", 248, "webm", 1080, 0, 4000, true, true, true),
     // MP4_1080P_VIDEO_399_MUX
-    video_entry("_youtube_hd_1080p", 399, "mp4", 1080, 0, 4000, true, true, true),
+    video_entry(
+        "_youtube_hd_1080p",
+        399,
+        "mp4",
+        1080,
+        0,
+        4000,
+        true,
+        true,
+        true,
+    ),
     // MP4_1080P_VIDEO_399
     video_entry("399", 399, "mp4", 1080, 0, 4000, true, true, true),
     // MP4_1080P_60FPS
-    video_entry("_youtube_hd_1080p60fps", 299, "mp4", 1080, 60, 7500, true, true, true),
+    video_entry(
+        "_youtube_hd_1080p60fps",
+        299,
+        "mp4",
+        1080,
+        60,
+        7500,
+        true,
+        true,
+        true,
+    ),
     // M4V_1080P_60FPS_VIDEO_ONLY
     video_entry("299", 299, "m4v", 1080, 60, 7500, true, true, true),
     // MP4_1080P_60FPS_MUX
-    video_entry("_youtube_webm_1080p60fps", 303, "webm", 1080, 60, 7500, true, true, true),
+    video_entry(
+        "_youtube_webm_1080p60fps",
+        303,
+        "webm",
+        1080,
+        60,
+        7500,
+        true,
+        true,
+        true,
+    ),
     // WEBM_1080P_60FPS_VIDEO_ONLY
     video_entry("303", 303, "webm", 1080, 60, 7500, true, true, true),
     // MP4_2K
-    video_entry("_youtube_hd_2k", 264, "mp4", 1440, 0, 10000, true, true, false),
+    video_entry(
+        "_youtube_hd_2k",
+        264,
+        "mp4",
+        1440,
+        0,
+        10000,
+        true,
+        true,
+        false,
+    ),
     // M4V_2K_VIDEO_ONLY
     video_entry("264", 264, "m4v", 1440, 0, 10000, true, true, false),
     // MP4_2K_MUX
-    video_entry("_youtube_webm_2k", 271, "webm", 1440, 0, 10000, true, true, false),
+    video_entry(
+        "_youtube_webm_2k",
+        271,
+        "webm",
+        1440,
+        0,
+        10000,
+        true,
+        true,
+        false,
+    ),
     // WEBM_2K_VIDEO_ONLY
     video_entry("271", 271, "webm", 1440, 0, 10000, true, true, false),
     // MP4_2K_60FPS_MUX
-    video_entry("_youtube_webm_2k60fps", 308, "webm", 1440, 60, 18000, true, true, true),
+    video_entry(
+        "_youtube_webm_2k60fps",
+        308,
+        "webm",
+        1440,
+        60,
+        18000,
+        true,
+        true,
+        true,
+    ),
     // WEBM_2K_60FPS_VIDEO_ONLY
     video_entry("308", 308, "webm", 1440, 60, 18000, true, true, true),
     // MP4_4K
@@ -281,23 +549,73 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // M4V_4K_VIDEO_ONLY
     video_entry("266", 266, "m4v", 2160, 0, 25000, true, true, false),
     // MP4_4K_MUX
-    video_entry("_youtube_webm_4k", 313, "webm", 2160, 0, 25000, true, true, false),
+    video_entry(
+        "_youtube_webm_4k",
+        313,
+        "webm",
+        2160,
+        0,
+        25000,
+        true,
+        true,
+        false,
+    ),
     // WEBM_4K_VIDEO_ONLY
     video_entry("313", 313, "webm", 2160, 0, 25000, true, true, false),
     // MP4_4K_60FPS_MUX
-    video_entry("_youtube_webm_4k60fps", 315, "webm", 2160, 60, 46000, true, true, true),
+    video_entry(
+        "_youtube_webm_4k60fps",
+        315,
+        "webm",
+        2160,
+        60,
+        46000,
+        true,
+        true,
+        true,
+    ),
     // WEBM_4K_60FPS_VIDEO_ONLY
     video_entry("315", 315, "webm", 2160, 60, 46000, true, true, true),
     // MP4_8K
-    video_entry("_youtube_hd_8K", 571, "mp4", 2880, 0, 50000, true, true, true),
+    video_entry(
+        "_youtube_hd_8K",
+        571,
+        "mp4",
+        2880,
+        0,
+        50000,
+        true,
+        true,
+        true,
+    ),
     // MP4_8K_VIDEO_ONLY
     video_entry("571", 571, "mp4", 2880, 0, 50000, true, true, true),
     // MP4_8K_60FPS
-    video_entry("_youtube_hd_8K", 702, "mp4", 2880, 60, 50000, true, true, false),
+    video_entry(
+        "_youtube_hd_8K",
+        702,
+        "mp4",
+        2880,
+        60,
+        50000,
+        true,
+        true,
+        false,
+    ),
     // MP4_8K_60FPS_VIDEO_ONLY
     video_entry("702", 702, "mp4", 2880, 60, 50000, true, true, false),
     // MP4_8K_VIDEO_MUX
-    video_entry("_youtube_webm_8k", 272, "webm", 2880, 0, 50000, true, true, false),
+    video_entry(
+        "_youtube_webm_8k",
+        272,
+        "webm",
+        2880,
+        0,
+        50000,
+        true,
+        true,
+        false,
+    ),
     // WEBM_8K_VIDEO_ONLY
     video_entry("272", 272, "webm", 2880, 0, 50000, true, true, false),
     // MP4_360P_VIMEO
@@ -307,7 +625,17 @@ pub static ENTRIES: &[YouTubeCodecInfo] = &[
     // MP4_720P_VIMEO
     video_entry("720P - MP4", 8003, "mp4", 720, 0, 2500, false, true, false),
     // MP4_1080P_VIMEO
-    video_entry("1080P - MP4", 8004, "mp4", 1080, 0, 4000, false, true, false),
+    video_entry(
+        "1080P - MP4",
+        8004,
+        "mp4",
+        1080,
+        0,
+        4000,
+        false,
+        true,
+        false,
+    ),
     // MP4_480P_INS
     video_entry("480P - MP4", 9043, "mp4", 480, 0, 600, false, true, false),
     // MP4_540P_MUSICALLY

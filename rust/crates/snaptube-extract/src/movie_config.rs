@@ -37,23 +37,8 @@ pub struct MovieVideoData {
 /// format's MIME type does not classify as VIDEO (`MediaUtil.a` in the
 /// original, verbatim).
 static VIDEO_EXTENSIONS: &[&str] = &[
-    "avi",
-    "mov",
-    "asf",
-    "wmv",
-    "mp4",
-    "3gp",
-    "gp3",
-    "mkv",
-    "flv",
-    "f4v",
-    "rmvb",
-    "rm",
-    "asx",
-    "mpg",
-    "mpeg",
-    "m4v",
-    "ts",
+    "avi", "mov", "asf", "wmv", "mp4", "3gp", "gp3", "mkv", "flv", "f4v", "rmvb", "rm", "asx",
+    "mpg", "mpeg", "m4v", "ts",
 ];
 
 /// The cached movie-video config (Kotlin `object MovieVideoConfig`).
@@ -139,7 +124,9 @@ impl MovieVideoConfig {
             _ => return false,
         };
         let lowered_title = title.to_lowercase();
-        keywords.iter().any(|kw| lowered_title.contains(&kw.to_lowercase()))
+        keywords
+            .iter()
+            .any(|kw| lowered_title.contains(&kw.to_lowercase()))
     }
 
     /// `a.b(format)`: a null format passes; otherwise the format is a
@@ -159,7 +146,11 @@ impl MovieVideoConfig {
         if format.mime_type.starts_with("video/") {
             return true;
         }
-        let ext = format.container.trim().trim_start_matches('.').to_lowercase();
+        let ext = format
+            .container
+            .trim()
+            .trim_start_matches('.')
+            .to_lowercase();
         VIDEO_EXTENSIONS.contains(&ext.as_str())
     }
 

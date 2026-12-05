@@ -89,9 +89,7 @@ impl StreamingParser {
                 return Err(ExtractionException::new(
                     ExtractError::Other,
                     codes::ERR_NOT_PLAYABLE,
-                    format!(
-                        "videoId mismatch: expected {expected}, response has {actual}"
-                    ),
+                    format!("videoId mismatch: expected {expected}, response has {actual}"),
                 ));
             }
         }
@@ -115,7 +113,10 @@ impl StreamingParser {
         // §1.1 title rule: NFKC-normalize + truncate to 50 (see
         // normalize_video_title; no feature flag exists in this codebase).
         let title = Self::normalize_video_title(
-            video_details.and_then(|details| pstr(details, "title")).as_deref().unwrap_or(""),
+            video_details
+                .and_then(|details| pstr(details, "title"))
+                .as_deref()
+                .unwrap_or(""),
         );
         let author = video_details
             .and_then(|details| pstr(details, "author"))
@@ -288,7 +289,9 @@ fn parse_fmt_list(response: &Value) -> HashMap<String, String> {
         }
         Some(Value::Array(entries)) => {
             for entry in entries {
-                let Some(pair) = entry.as_array() else { continue };
+                let Some(pair) = entry.as_array() else {
+                    continue;
+                };
                 let (Some(key), Some(value)) = (
                     pair.first().and_then(primitive_content),
                     pair.get(1).and_then(primitive_content),
@@ -400,7 +403,11 @@ fn parse_media_item(
 ) -> Option<FormatOption> {
     let mut itag = map.get("itag")?.parse::<i32>().ok()?;
     // itag 36 -> 1800 rewrite when fmt_list says 36 ends with "x180" (§2.3).
-    if itag == 36 && fmt_list.get("36").is_some_and(|spec| spec.ends_with("x180")) {
+    if itag == 36
+        && fmt_list
+            .get("36")
+            .is_some_and(|spec| spec.ends_with("x180"))
+    {
         itag = 1800;
     }
 
@@ -412,8 +419,7 @@ fn parse_media_item(
     let direct_url = map.get("url");
     let cipher_raw = map.get("signatureCipher").or_else(|| map.get("cipher"));
     let mut base_url: Option<String> = direct_url.cloned();
-    let mut enc_sig: Option<String> =
-        map.get("s").cloned().or_else(|| map.get("sig").cloned());
+    let mut enc_sig: Option<String> = map.get("s").cloned().or_else(|| map.get("sig").cloned());
     let mut sig_param: Option<String> = map.get("sp").cloned();
     if direct_url.is_none() {
         if let Some(cipher) = cipher_raw {
@@ -602,10 +608,10 @@ fn first_approx_duration_sec(streaming_data: Option<&Map<String, Value>>) -> Opt
             continue;
         };
         for item in items {
-            let Some(obj) = item.as_object() else { continue };
-            let Some(ms) = pstr(obj, "approxDurationMs")
-                .and_then(|s| s.parse::<i64>().ok())
-            else {
+            let Some(obj) = item.as_object() else {
+                continue;
+            };
+            let Some(ms) = pstr(obj, "approxDurationMs").and_then(|s| s.parse::<i64>().ok()) else {
                 continue;
             };
             return Some((ms as f64 / 1000.0).ceil() as i64);
@@ -640,7 +646,9 @@ fn parse_subtitles(response: &Value) -> Vec<SubtitleOption> {
     };
     let mut out = Vec::new();
     for el in tracks {
-        let Some(track) = el.as_object() else { continue };
+        let Some(track) = el.as_object() else {
+            continue;
+        };
         let Some(lang) = pstr(track, "languageCode") else {
             continue;
         };
@@ -900,9 +908,7 @@ fn build_all_formats(
             .then_with(|| (a.container != "mp4").cmp(&(b.container != "mp4")))
     });
     let mut seen_video: HashSet<String> = HashSet::new();
-    video_choices.retain(|f| {
-        seen_video.insert(format!("{}_{}_{}", f.height, f.fps, f.container))
-    });
+    video_choices.retain(|f| seen_video.insert(format!("{}_{}_{}", f.height, f.fps, f.container)));
 
     audio_choices.extend(video_choices);
     audio_choices
@@ -974,10 +980,8 @@ fn url_decode(s: &str) -> String {
                 if i + 2 >= bytes.len() {
                     return s.to_string();
                 }
-                let (Some(hi), Some(lo)) = (
-                    hex_value(bytes[i + 1]),
-                    hex_value(bytes[i + 2]),
-                ) else {
+                let (Some(hi), Some(lo)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2]))
+                else {
                     return s.to_string();
                 };
                 out.push(hi * 16 + lo);
@@ -1341,8 +1345,8 @@ mod tests {
             .expect_err("bot gate must fail");
         assert_eq!(101, err.code);
         // TV_API is not: the same response is a plain login requirement.
-        let err = parse_with(response, YouTubeClientConfig::TvApi)
-            .expect_err("login gate must fail");
+        let err =
+            parse_with(response, YouTubeClientConfig::TvApi).expect_err("login gate must fail");
         assert_eq!(codes::ERR_LOGIN_REQUIRED_OTHER, err.code);
         assert_eq!(103, err.code);
     }
@@ -1367,11 +1371,7 @@ mod tests {
         });
         let err = parse(response).expect_err("unplayable must fail");
         assert_eq!(codes::ERR_NOT_PLAYABLE, err.code);
-        assert!(
-            err.message.contains("status=UNPLAYABLE"),
-            "{}",
-            err.message
-        );
+        assert!(err.message.contains("status=UNPLAYABLE"), "{}", err.message);
     }
 
     #[test]
@@ -1399,10 +1399,7 @@ mod tests {
             {"itag": 18, "url": "https://example.com/duplicate", "contentLength": "5", "approxDurationMs": "10000"}
         ]);
         let info = parse(response).expect("parse succeeds");
-        assert!(info
-            .all_formats
-            .iter()
-            .all(|f| f.format_id != "9999"));
+        assert!(info.all_formats.iter().all(|f| f.format_id != "9999"));
         let video: Vec<&FormatOption> = info
             .all_formats
             .iter()

@@ -152,10 +152,9 @@ impl OriginalTrackGraft {
         winner: ExtractedMediaInfo,
         candidates: &[YouTubeClientConfig],
         reextract: &(dyn Fn(
-                YouTubeClientConfig,
-            ) -> Pin<
-                Box<dyn Future<Output = ExtractResult<ExtractedMediaInfo>> + Send>,
-            > + Sync),
+            YouTubeClientConfig,
+        ) -> Pin<Box<dyn Future<Output = ExtractResult<ExtractedMediaInfo>> + Send>>
+              + Sync),
     ) -> ExtractedMediaInfo {
         let first_audio = winner
             .all_formats
@@ -271,7 +270,13 @@ mod tests {
     }
 
     fn video_only(id: &str, container: &str) -> FormatOption {
-        format(id, MediaKind::Video, container, 0, Some("https://example.test/v"))
+        format(
+            id,
+            MediaKind::Video,
+            container,
+            0,
+            Some("https://example.test/v"),
+        )
     }
 
     fn audio(id: &str, container: &str, abr_kbps: i32) -> FormatOption {
@@ -344,8 +349,7 @@ mod tests {
         assert_eq!(Some(m4a_256), picked);
         // No m4a at all -> highest-abr audio of any container.
         let webm_50 = audio("249", "webm", 50);
-        let picked =
-            VideoAudioMuxPairing::pick_audio_format(&video, &[webm_50, webm_320.clone()]);
+        let picked = VideoAudioMuxPairing::pick_audio_format(&video, &[webm_50, webm_320.clone()]);
         assert_eq!(Some(webm_320), picked);
     }
 
@@ -388,10 +392,7 @@ mod tests {
     // -- OriginalTrackGraft (Kotlin graft tests, fake re-extract) ------
 
     fn info_with(extractor_type: &str, formats: Vec<FormatOption>) -> ExtractedMediaInfo {
-        let mut info = ExtractedMediaInfo::new(
-            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-            "T",
-        );
+        let mut info = ExtractedMediaInfo::new("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "T");
         info.extractor_type = extractor_type.to_string();
         info.all_formats = formats;
         info
@@ -444,14 +445,12 @@ mod tests {
             let source = info_with("src", vec![graft_video(), original_audio()]);
             Box::pin(async move { Ok(source) })
         };
-        let result =
-            OriginalTrackGraft::apply(winner.clone(), &multi_clients(), reextract).await;
+        let result = OriginalTrackGraft::apply(winner.clone(), &multi_clients(), reextract).await;
         assert!(calls.lock().unwrap().is_empty());
         assert_eq!(winner, result);
         // No audio formats at all -> also unchanged, no calls.
         let no_audio = info_with("yt", vec![graft_video()]);
-        let result =
-            OriginalTrackGraft::apply(no_audio.clone(), &multi_clients(), reextract).await;
+        let result = OriginalTrackGraft::apply(no_audio.clone(), &multi_clients(), reextract).await;
         assert_eq!(no_audio, result);
         assert!(calls.lock().unwrap().is_empty());
     }
@@ -501,8 +500,7 @@ mod tests {
             let source = info_with("src", vec![graft_video()]);
             Box::pin(async move { Ok(source) })
         };
-        let result =
-            OriginalTrackGraft::apply(winner.clone(), &multi_clients(), reextract).await;
+        let result = OriginalTrackGraft::apply(winner.clone(), &multi_clients(), reextract).await;
         // z() returns outright: the second multi client is NOT tried.
         assert_eq!(
             vec![YouTubeClientConfig::WebEmbedded],
@@ -519,11 +517,7 @@ mod tests {
             calls.lock().unwrap().push(client);
             Box::pin(async move {
                 if client == YouTubeClientConfig::WebEmbedded {
-                    Err(ExtractionException::new(
-                        ExtractError::Other,
-                        0,
-                        "boom",
-                    ))
+                    Err(ExtractionException::new(ExtractError::Other, 0, "boom"))
                 } else {
                     Ok(info_with("src", vec![graft_video(), original_audio()]))
                 }

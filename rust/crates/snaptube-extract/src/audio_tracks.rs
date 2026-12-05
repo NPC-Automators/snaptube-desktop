@@ -105,10 +105,7 @@ impl AudioTrackLogic {
     }
 
     /// Port of `g3d.i(xtags, url)` (§8.2): `j(url) ?: p(xtags, "acont")`.
-    pub fn track_type_with_fallback(
-        xtags_b64: Option<&str>,
-        url: Option<&str>,
-    ) -> Option<String> {
+    pub fn track_type_with_fallback(xtags_b64: Option<&str>, url: Option<&str>) -> Option<String> {
         Self::track_type_of(url).or_else(|| Self::xtags_proto_value(xtags_b64, "acont"))
     }
 
@@ -458,9 +455,9 @@ mod tests {
     fn track_type_from_url_parsing() {
         assert_eq!(
             Some((Some("original".to_string()), Some("en".to_string()))),
-            AudioTrackLogic::track_type_from_url(
-                Some("https://example.test/v?xtags=acont=original:lang=en&x=1")
-            )
+            AudioTrackLogic::track_type_from_url(Some(
+                "https://example.test/v?xtags=acont=original:lang=en&x=1"
+            ))
         );
         assert_eq!(
             Some((Some("dubbed".to_string()), None)),
@@ -492,18 +489,18 @@ mod tests {
         // URL-encoded xtags value decodes before splitting.
         assert_eq!(
             Some((Some("original".to_string()), Some("en".to_string()))),
-            AudioTrackLogic::track_type_from_url(
-                Some("https://example.test/v?xtags=acont%3Doriginal%3Alang%3Den")
-            )
+            AudioTrackLogic::track_type_from_url(Some(
+                "https://example.test/v?xtags=acont%3Doriginal%3Alang%3Den"
+            ))
         );
         assert!(AudioTrackLogic::is_original_track_type(Some("original")));
         assert!(!AudioTrackLogic::is_original_track_type(Some("dubbed")));
         assert!(!AudioTrackLogic::is_original_track_type(None));
         assert_eq!(
             Some("original".to_string()),
-            AudioTrackLogic::track_type_of(
-                Some("https://example.test/v?xtags=acont=original:lang=en")
-            )
+            AudioTrackLogic::track_type_of(Some(
+                "https://example.test/v?xtags=acont=original:lang=en"
+            ))
         );
     }
 
@@ -566,10 +563,7 @@ mod tests {
         );
         assert_eq!(
             Some("original".to_string()),
-            AudioTrackLogic::track_type_with_fallback(
-                Some(XTAGS),
-                Some("https://example.com/v")
-            )
+            AudioTrackLogic::track_type_with_fallback(Some(XTAGS), Some("https://example.com/v"))
         );
         // k(): same composition for "lang".
         assert_eq!(
@@ -684,20 +678,12 @@ mod tests {
         // Field (estimatedBytes) wins over the URL param, per g3d.g:
         // field 200000 is above the line even though clen=1 is below.
         assert!(!AudioTrackLogic::is_truncated_format(
-            &truncated_candidate(
-                200_000,
-                Some("https://example.test/v?dur=100&clen=1"),
-                128
-            ),
+            &truncated_candidate(200_000, Some("https://example.test/v?dur=100&clen=1"), 128),
             true
         ));
         // Field <= 0 -> the URL "clen" param is used.
         assert!(AudioTrackLogic::is_truncated_format(
-            &truncated_candidate(
-                0,
-                Some("https://example.test/v?dur=100&clen=1000"),
-                128
-            ),
+            &truncated_candidate(0, Some("https://example.test/v?dur=100&clen=1000"), 128),
             true
         ));
     }
