@@ -449,7 +449,7 @@ class YouTubeExtractorTests {
             val e = runCatching { extractor.extract(onesieContext()) }.exceptionOrNull()
             assertTrue(e is ExtractionException, "expected ExtractionException, got $e")
             assertTrue(
-                e.message?.contains("required but unavailable") == true,
+                e.message?.contains("player pot unavailable") == true,
                 "fatal-if-required must surface: ${e.message}"
             )
         }
@@ -479,7 +479,7 @@ class YouTubeExtractorTests {
             val e = runCatching { extractor.extract(onesieContext()) }.exceptionOrNull()
             assertTrue(e is ExtractionException, "expected ExtractionException, got $e")
             assertTrue(
-                e.message?.contains("visitor data is empty") == true,
+                e.message?.contains("visitorData is empty") == true,
                 "pre-mint rejection must surface: ${e.message}"
             )
             assertEquals(0, provider.playerMints, "no mint may be attempted without visitorData")

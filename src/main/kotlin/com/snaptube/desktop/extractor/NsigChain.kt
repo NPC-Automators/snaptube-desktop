@@ -215,7 +215,7 @@ object DescrambleNSig {
 
     // t2d.c, verbatim (DOTALL = Java flag 32).
     private val PATTERN_C = Regex(
-        "b=(?:a\\.split\\(|String\\.prototype\\.split\\.call\\(a,)\n?(?:\"\"|\\(\",\",\"\"\\)|a\\.slice\\(0,0\\))\\).*?\\}return (?:b\\.join\\(|Array\\.prototype\\.join\\.call\\(b,)\n?(?:\"\"|\\(\",\",\"\"\\)\\)\\}\\}",
+        """b=(?:a\.split\(|String\.prototype\.split\.call\(a,)\n?(?:""|\("",""\)|a\.slice\(0,0\))\).*?\}return (?:b\.join\(|Array\.prototype\.join\.call\(b,)\n?(?:""|\("",""\))\)\}""",
         RegexOption.DOT_MATCHES_ALL
     )
 

@@ -402,12 +402,17 @@ class SabrWireCodecTests {
     }
 
     @Test
-    fun unknownEnumValueDecodesToNullAndIsDropped() {
+    fun unknownEnumValueDecodesToNullAndIsPreserved() {
         // MediaHeader field 7 (compression enum): tag = 7<<3 = 0x38, value 99 (not a known Compression).
-        // Documented rule (SabrEnums.kt): unknown enum value -> null field, dropped on re-encode.
+        // K7-A2 rule (SabrEnums.kt): unknown enum value -> null field, but
+        // the raw bytes are PRESERVED via unknownFields (the original's
+        // Square Wire behaviour) and re-emitted on encode. This test
+        // replaces the pre-K7 "dropped" expectation, which enshrined
+        // the proven-wrong behaviour.
         val decoded = MediaHeader.decode(bytes(0x38, 0x63))
         assertNull(decoded.compression)
-        assertContentEquals(byteArrayOf(), decoded.encode())
+        assertContentEquals(bytes(0x38, 0x63), decoded.unknownFields)
+        assertContentEquals(bytes(0x38, 0x63), decoded.encode())
     }
 
     // ==================================================================

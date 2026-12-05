@@ -313,7 +313,7 @@ class YouTubeExtractor(
             config = config,
             visitorData = visitorData,
             signatureTimestamp = null,
-            poToken = null,
+            poToken = obtainPlayerPot(config, context, visitorData),
             encryptedHostFlags = null,
             languageTag = context.localeLanguageTag
         )
@@ -371,53 +371,64 @@ class YouTubeExtractor(
         }
 
         val visitorData = visitorDataProvider.obtainVisitorData(config, ytcfg)
+        val poToken = obtainPlayerPot(config, context, visitorData)
+        val response = innertubeClient.fetchPlayer(videoId, config, context, ytcfg, visitorData, poToken)
+        return finishAttempt(config, videoId, context, response, ytcfg, visitorData)
+    }
 
-        // Player POT (§2.5A + K7-C1 doc-27 alignment): the whole block is
-        // gated by the global switch (default on); inside, the original's
-        // pre-mint rejections apply BEFORE any minting — a logged-in
-        // request ("login not support player pot") and an empty
-        // visitorData both raise code 24 from addPlayerPoToken, which is
-        // FATAL when the client requires POT and logged-and-skipped when
-        // it merely recommends it. A missing provider is the generator's
-        // null-return case (the original's generator is always present):
-        // fatal-if-required, skip-if-recommended. No retry, no fallback
-        // to another mechanism for the player slot.
-        var poToken: String? = null
-        if ((config.playerPotRequired || config.playerPotRecommended) && playerPotEnabled()) {
-            poToken = runCatching {
-                if (context.loggedIn) {
-                    throw ExtractionException(
-                        ExtractError.OTHER,
-                        ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
-                        "login not support player pot",
-                        null
-                    )
-                }
-                if (visitorData.isNullOrBlank()) {
-                    throw ExtractionException(
-                        ExtractError.OTHER,
-                        ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
-                        "visitorData is empty",
-                        null
-                    )
-                }
-                poTokenProvider?.playerPoToken(config, visitorData)
-            }.getOrElse { e ->
-                if (config.playerPotRequired) throw e.asPotFailure(config)
-                null // recommended: skip player pot, proceed token-less
-            }
-            if (poToken == null && config.playerPotRequired) {
+    /**
+     * Player POT (§2.5A + K7-C1 doc-27 alignment), shared by the direct
+     * and Onesie legs — in the original the token is minted inside
+     * Parser's request construction, which both transports feed. The
+     * whole block is gated by the global switch (default on); inside,
+     * the original's pre-mint rejections apply BEFORE any minting — a
+     * logged-in request ("login not support player pot") and an empty
+     * visitorData both raise code 24 from addPlayerPoToken, which is
+     * FATAL when the client requires POT and logged-and-skipped when
+     * it merely recommends it. A missing provider is the generator's
+     * null-return case (the original's generator is always present):
+     * fatal-if-required, skip-if-recommended. No retry, no fallback
+     * to another mechanism for the player slot.
+     */
+    private suspend fun obtainPlayerPot(
+        config: YouTubeClientConfig,
+        context: PageContext,
+        visitorData: String?
+    ): String? {
+        if (!(config.playerPotRequired || config.playerPotRecommended) || !playerPotEnabled()) {
+            return null
+        }
+        val poToken = runCatching {
+            if (context.loggedIn) {
                 throw ExtractionException(
                     ExtractError.OTHER,
                     ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
-                    "player pot unavailable for ${config.name}",
+                    "login not support player pot",
                     null
                 )
             }
+            if (visitorData.isNullOrBlank()) {
+                throw ExtractionException(
+                    ExtractError.OTHER,
+                    ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
+                    "visitorData is empty",
+                    null
+                )
+            }
+            poTokenProvider?.playerPoToken(config, visitorData)
+        }.getOrElse { e ->
+            if (config.playerPotRequired) throw e.asPotFailure(config)
+            return null // recommended: skip player pot, proceed token-less
         }
-
-        val response = innertubeClient.fetchPlayer(videoId, config, context, ytcfg, visitorData, poToken)
-        return finishAttempt(config, videoId, context, response, ytcfg, visitorData)
+        if (poToken == null && config.playerPotRequired) {
+            throw ExtractionException(
+                ExtractError.OTHER,
+                ExtractionException.ERR_POTOKEN_EXTRACT_FAIL,
+                "player pot unavailable for ${config.name}",
+                null
+            )
+        }
+        return poToken
     }
 
     /**
