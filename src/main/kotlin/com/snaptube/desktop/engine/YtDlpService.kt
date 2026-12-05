@@ -310,7 +310,7 @@ class YtDlpService(
                     )
                 }
                 response.bodyAsText()
-                val finalUrl = response.request.url.toString()
+                val finalUrl = response.call.request.url.toString()
                 finalUrl.takeIf { it.isNotBlank() && it != url }
             }.getOrNull()
         }

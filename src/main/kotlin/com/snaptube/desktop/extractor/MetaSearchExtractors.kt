@@ -456,9 +456,9 @@ class DeezerExtractor(
 
 /**
  * Tidal (`o.z7b`, doc 03 §3.3; base `o.uv6`, same pattern semantics).
- * The URL's type/id are matched by
- * `.*/(track|video|album|artist|playlist|upload|mix)/([\w-]+)(?:[/\?].*)?`
- * against the whole URL; the API URL is built per type by `z7b.e`:
+ * The URL's type/id are matched by the type/id regex
+ * (see [TidalExtractor.URL_REGEX]) against the whole URL; the API
+ * URL is built per type by `z7b.e`:
  *  - upload → `https://api.tidal.com/v2/upload/open/items/shares/<id>`
  *    (the v2 shares call — no query params);
  *  - artist → `https://tidal.com/v2/artist/<id>?<params>&platform=WEB`;
