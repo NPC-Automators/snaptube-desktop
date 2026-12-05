@@ -779,7 +779,7 @@ class SabrWireCodecTests {
         assertContentEquals(bytes, decoded.encode())
         // And a known value still decodes to its constant.
         val known = MediaPacket.decode(byteArrayOf(0x08, 0x01))
-        assertEquals(StreamType.STREAM_TYPE_VIDEO, known.streamType)
+        assertEquals(StreamType.VIDEO, known.streamType)
     }
 
     @Test
@@ -812,6 +812,6 @@ class SabrWireCodecTests {
 
         // A known packed element still decodes to its constant.
         val knownPacked = DataParams.decode(byteArrayOf(0x3A, 0x01, 0x01))
-        assertEquals(listOf(StreamType.STREAM_TYPE_VIDEO), knownPacked.selectStreamTypes)
+        assertEquals(listOf(StreamType.VIDEO), knownPacked.selectStreamTypes)
     }
 }

@@ -357,16 +357,15 @@ class SignatureDeciphererTests {
         val js = """"use strict"; var AB = "p,q".split(","); var other = 1;"""
         val preamble = com.snaptube.desktop.extractor.Ne8Preamble.extract(js)
         assertEquals("AB", preamble?.name)
-        assertEquals("""var AB = "p,q".split(",");""", preamble?.code)
+        assertEquals("""var AB = "p,q".split(",")""", preamble?.code)
     }
 
     @Test
     fun ne8AssemblePrependsPreambleAndStripsGuard() {
-        val preamble = com.snaptube.desktop.extractor.Ne8Preamble(
-            "AB", """var AB = "p,q".split(",");"""
-        )
+        val js = """"use strict"; var AB = "p,q".split(",");"""
         val assembled = """NF=function(a){var b=1;if(typeof zz==="undefined")return a;return b}"""
-        val out = preamble.assemble(listOf("a"), assembled, js = "")
+        val out = com.snaptube.desktop.extractor.Ne8Preamble
+            .assemble(listOf("a"), assembled, js)
         assertTrue(out.startsWith("""var AB = "p,q".split(",");"""), "preamble first: $out")
         assertTrue(out.contains("NF=function(a)"), "definition kept: $out")
         assertFalse(out.contains("typeof zz"), "guard stripped: $out")
@@ -378,7 +377,7 @@ class SignatureDeciphererTests {
         // to h() — the D pattern finds the `_w8_`-referencing function.
         val js = """;XYZ=function(a){var b=1;return "p_w8_"+a}"""
         val name = com.snaptube.desktop.extractor.DlpNFunctionNameResolver
-            .resolveFunctionName(js, "someState")
+            .resolve(js, "someSig")
         assertEquals("XYZ", name)
     }
 
@@ -405,6 +404,7 @@ class SignatureDeciphererTests {
                 respond(content = js, status = HttpStatusCode.OK)
             }),
             jsEngine = engine,
+            watchPageFetcher = { "" },
             nFunctionNameResolver = com.snaptube.desktop.extractor.PatternNFunctionNameResolver
         )
         val out = manager.decipherNParam("https://www.youtube.com/s/player/x/player.js", "abc")

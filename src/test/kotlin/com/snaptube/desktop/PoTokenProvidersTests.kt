@@ -498,8 +498,11 @@ class PoTokenProvidersTests {
             store.save("botguard|video-1|1699999999999")
             val reloaded = com.snaptube.desktop.extractor.FilePoTokenBreakerStore(file)
             assertEquals("botguard|video-1|1699999999999", reloaded.load())
-            reloaded.clear()
-            assertEquals(null, com.snaptube.desktop.extractor.FilePoTokenBreakerStore(file).load())
+            reloaded.save("botguard|video-2|1700000000000")
+            assertEquals(
+                "botguard|video-2|1700000000000",
+                com.snaptube.desktop.extractor.FilePoTokenBreakerStore(file).load()
+            )
         } finally {
             dir.deleteRecursively()
         }

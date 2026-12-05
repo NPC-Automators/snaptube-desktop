@@ -463,7 +463,7 @@ class YouTubeExtractorTests {
             // key.is_po_token_enabled=false: no mint is attempted, so
             // the required client proceeds token-less (doc 27).
             val info = extractor.extract(onesieContext())
-            assertEquals(videoId, info.id)
+            assertEquals("Some Title", info.title)
         }
     }
 
@@ -511,7 +511,7 @@ class YouTubeExtractorTests {
         val extractor = onesieExtractor(provider = provider)
         runBlocking {
             val info = extractor.extract(onesieContext())
-            assertEquals(videoId, info.id)
+            assertEquals("Some Title", info.title)
             assertEquals(1, provider.playerMints)
         }
     }

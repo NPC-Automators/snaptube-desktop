@@ -93,7 +93,7 @@ class YtDlpService(
      * deliberately, via `SNAPTUBE_AVAILABILITY_GATE=false` or this
      * parameter.
      */
-    private val availabilityGateEnabled: Boolean =
+    val availabilityGateEnabled: Boolean =
         System.getenv("SNAPTUBE_AVAILABILITY_GATE")?.equals("false", ignoreCase = true) != true,
     private val poTokenProviderOverride: com.snaptube.desktop.extractor.PoTokenProvider? = null,
     private val onesieOrchestratorOverride: OnesieOrchestrator? = null,
