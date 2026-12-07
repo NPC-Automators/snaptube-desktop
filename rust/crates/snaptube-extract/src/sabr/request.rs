@@ -91,7 +91,7 @@ pub struct UmpRequestHelper {
     /// The session state (xrb), exposed so the data source and tests can
     /// inspect it.
     pub state: UmpSessionState,
-    pub listener: Option<Box<dyn UmpRequestListener>>,
+    pub listener: Option<Box<dyn UmpRequestListener + Send>>,
     /// Log seam for failures the original only logs (K5-D): currently the
     /// Q() pre-emptive-refresh failure in `on_non_empty_protect`. `None`
     /// (the default) preserves the previous no-logger behaviour.
