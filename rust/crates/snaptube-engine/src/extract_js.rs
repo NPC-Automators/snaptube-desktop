@@ -112,8 +112,7 @@ impl JsEngine for BoaJsEngine {
             .get(JsString::from(function_name), &mut context)
             .map_err(to_exception)?;
         let function = found
-            .as_object()
-            .and_then(|object| object.as_function())
+            .as_function()
             .ok_or_else(|| {
                 JsEngineException::new(format!("JS function not found: {function_name}"))
             })?;
