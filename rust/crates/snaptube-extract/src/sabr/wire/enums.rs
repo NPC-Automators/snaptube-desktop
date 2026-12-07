@@ -510,19 +510,58 @@ mod tests {
     fn playback_audio_route_output_type_round_trip() {
         assert_round_trip(
             &[
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeUnknown, 0),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeLineOut, 1),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeHeadphones, 2),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBluetoothA2dp, 3),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBuiltInReceiver, 4),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBuiltInSpeaker, 5),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeHdmi, 6),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeAirPlay, 7),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBluetoothLe, 8),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBluetoothHfp, 9),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeUsbAudio, 10),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeCarPlay, 11),
-                (PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeAndroidAudio, 12),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeUnknown,
+                    0,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeLineOut,
+                    1,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeHeadphones,
+                    2,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBluetoothA2dp,
+                    3,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBuiltInReceiver,
+                    4,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBuiltInSpeaker,
+                    5,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeHdmi,
+                    6,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeAirPlay,
+                    7,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBluetoothLe,
+                    8,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeBluetoothHfp,
+                    9,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeUsbAudio,
+                    10,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeCarPlay,
+                    11,
+                ),
+                (
+                    PlaybackAudioRouteOutputType::PlaybackAudioRouteOutputTypeAndroidAudio,
+                    12,
+                ),
             ],
             &[999],
         );
@@ -603,13 +642,22 @@ mod tests {
         assert_round_trip(
             &[
                 (OnesieRequestTarget::OnesieRequestTargetUnknown, 0),
-                (OnesieRequestTarget::OnesieRequestTargetEncryptedPlayerService, 1),
+                (
+                    OnesieRequestTarget::OnesieRequestTargetEncryptedPlayerService,
+                    1,
+                ),
                 (
                     OnesieRequestTarget::OnesieRequestTargetEncryptedWatchServiceDeprecated,
                     2,
                 ),
-                (OnesieRequestTarget::OnesieRequestTargetEncryptedWatchService, 3),
-                (OnesieRequestTarget::OnesieRequestTargetInnertubeEncryptedService, 4),
+                (
+                    OnesieRequestTarget::OnesieRequestTargetEncryptedWatchService,
+                    3,
+                ),
+                (
+                    OnesieRequestTarget::OnesieRequestTargetInnertubeEncryptedService,
+                    4,
+                ),
             ],
             &[999],
         );
@@ -681,9 +729,18 @@ mod tests {
     fn sabr_context_update_write_policy_round_trip() {
         assert_round_trip(
             &[
-                (SabrContextUpdateWritePolicy::SabrContextWritePolicyUnspecified, 0),
-                (SabrContextUpdateWritePolicy::SabrContextWritePolicyOverwrite, 1),
-                (SabrContextUpdateWritePolicy::SabrContextWritePolicyKeepExisting, 2),
+                (
+                    SabrContextUpdateWritePolicy::SabrContextWritePolicyUnspecified,
+                    0,
+                ),
+                (
+                    SabrContextUpdateWritePolicy::SabrContextWritePolicyOverwrite,
+                    1,
+                ),
+                (
+                    SabrContextUpdateWritePolicy::SabrContextWritePolicyKeepExisting,
+                    2,
+                ),
             ],
             &[999],
         );

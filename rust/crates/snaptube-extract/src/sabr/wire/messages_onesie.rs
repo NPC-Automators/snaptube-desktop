@@ -113,23 +113,95 @@ impl OnesieRequest {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_urls.push(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 2 { f_client_abr_state = Some(ClientAbrState::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 2 { f_innertube_request = Some(InnertubeRequest::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                4 => if wt == 2 { f_onesie_ustreamer_config = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                5 => if wt == 0 { f_max_vp9_height = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                6 => if wt == 0 { f_client_display_height = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                10 => if wt == 2 { f_streamer_context = Some(StreamerContext::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                13 => if wt == 0 {
-                    let v = r.read_varint()? as i32;
-                    match OnesieRequestTarget::from_value(v) {
-                        Some(e) => f_request_target = Some(e),
-                        None => unk.extend_from_slice(&bytes[start..r.pos]),
+                1 => {
+                    if wt == 2 {
+                        f_urls.push(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
                     }
-                } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                14 => if wt == 2 { f_buffered_ranges.push(BufferedRange::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                15 => if wt == 2 { f_reload_playback_params = Some(ReloadPlaybackParams::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                }
+                2 => {
+                    if wt == 2 {
+                        f_client_abr_state = Some(ClientAbrState::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 2 {
+                        f_innertube_request = Some(InnertubeRequest::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 2 {
+                        f_onesie_ustreamer_config = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 0 {
+                        f_max_vp9_height = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 0 {
+                        f_client_display_height = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                10 => {
+                    if wt == 2 {
+                        f_streamer_context = Some(StreamerContext::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                13 => {
+                    if wt == 0 {
+                        let v = r.read_varint()? as i32;
+                        match OnesieRequestTarget::from_value(v) {
+                            Some(e) => f_request_target = Some(e),
+                            None => unk.extend_from_slice(&bytes[start..r.pos]),
+                        }
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                14 => {
+                    if wt == 2 {
+                        f_buffered_ranges.push(BufferedRange::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                15 => {
+                    if wt == 2 {
+                        f_reload_playback_params =
+                            Some(ReloadPlaybackParams::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -245,19 +317,106 @@ impl InnertubeRequest {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_context = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 2 { f_encrypted_onesie_innertube_request = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                5 => if wt == 2 { f_encrypted_client_key = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                6 => if wt == 2 { f_iv = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                7 => if wt == 2 { f_hmac = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                9 => if wt == 2 { f_reverse_proxy_config = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                10 => if wt == 0 { f_serialize_response_as_json = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                13 => if wt == 0 { f_enable_ad_placements_preroll = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                14 => if wt == 0 { f_enable_compression = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                15 => if wt == 2 { f_ustreamer_flags = Some(UstreamerFlags::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                16 => if wt == 2 { f_unencrypted_onesie_innertube_request = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                17 => if wt == 0 { f_use_jsonformatter_to_parse_player_response = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_context = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        f_encrypted_onesie_innertube_request = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 2 {
+                        f_encrypted_client_key = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 2 {
+                        f_iv = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                7 => {
+                    if wt == 2 {
+                        f_hmac = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                9 => {
+                    if wt == 2 {
+                        f_reverse_proxy_config = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                10 => {
+                    if wt == 0 {
+                        f_serialize_response_as_json = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                13 => {
+                    if wt == 0 {
+                        f_enable_ad_placements_preroll = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                14 => {
+                    if wt == 0 {
+                        f_enable_compression = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                15 => {
+                    if wt == 2 {
+                        f_ustreamer_flags = Some(UstreamerFlags::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                16 => {
+                    if wt == 2 {
+                        f_unencrypted_onesie_innertube_request = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                17 => {
+                    if wt == 0 {
+                        f_use_jsonformatter_to_parse_player_response = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -272,7 +431,8 @@ impl InnertubeRequest {
             enable_compression: f_enable_compression,
             ustreamer_flags: f_ustreamer_flags,
             unencrypted_onesie_innertube_request: f_unencrypted_onesie_innertube_request,
-            use_jsonformatter_to_parse_player_response: f_use_jsonformatter_to_parse_player_response,
+            use_jsonformatter_to_parse_player_response:
+                f_use_jsonformatter_to_parse_player_response,
             unknown_fields: unk,
         })
     }
@@ -309,8 +469,18 @@ impl UstreamerFlags {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                2 => if wt == 0 { f_send_video_playback_config = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                2 => {
+                    if wt == 0 {
+                        f_send_video_playback_config = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -375,12 +545,50 @@ impl OnesieInnertubeRequest {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_url = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 2 { f_headers.push(HttpHeader::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 2 { f_body = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                4 => if wt == 0 { f_proxied_by_trusted_bandaid = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                6 => if wt == 0 { f_skip_response_encryption = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_url = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        f_headers.push(HttpHeader::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 2 {
+                        f_body = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        f_proxied_by_trusted_bandaid = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 0 {
+                        f_skip_response_encryption = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -485,24 +693,102 @@ impl OnesieHeader {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 {
-                    let v = r.read_varint()? as i32;
-                    match OnesieHeaderType::from_value(v) {
-                        Some(e) => f_type = Some(e),
-                        None => unk.extend_from_slice(&bytes[start..r.pos]),
+                1 => {
+                    if wt == 0 {
+                        let v = r.read_varint()? as i32;
+                        match OnesieHeaderType::from_value(v) {
+                            Some(e) => f_type = Some(e),
+                            None => unk.extend_from_slice(&bytes[start..r.pos]),
+                        }
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
                     }
-                } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 2 { f_video_id = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 2 { f_itag = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                4 => if wt == 2 { f_crypto_params = Some(CryptoParams::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                5 => if wt == 0 { f_last_modified = Some(r.read_varint()? as i64); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                7 => if wt == 0 { f_expected_media_size_bytes = Some(r.read_varint()? as i64); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                11 => if wt == 2 { f_restricted_formats.push(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                15 => if wt == 2 { f_xtags = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                18 => if wt == 0 { f_sequence_number = Some(r.read_varint()? as i64); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                23 => if wt == 2 { f_field23 = Some(UnknownMessage1::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                34 => if wt == 2 { f_field34 = Some(UnknownMessage2::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                }
+                2 => {
+                    if wt == 2 {
+                        f_video_id = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 2 {
+                        f_itag = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 2 {
+                        f_crypto_params = Some(CryptoParams::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 0 {
+                        f_last_modified = Some(r.read_varint()? as i64);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                7 => {
+                    if wt == 0 {
+                        f_expected_media_size_bytes = Some(r.read_varint()? as i64);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                11 => {
+                    if wt == 2 {
+                        f_restricted_formats.push(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                15 => {
+                    if wt == 2 {
+                        f_xtags = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                18 => {
+                    if wt == 0 {
+                        f_sequence_number = Some(r.read_varint()? as i64);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                23 => {
+                    if wt == 2 {
+                        f_field23 = Some(UnknownMessage1::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                34 => {
+                    if wt == 2 {
+                        f_field34 = Some(UnknownMessage2::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -553,8 +839,18 @@ impl UnknownMessage1 {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                2 => if wt == 2 { f_video_id = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                2 => {
+                    if wt == 2 {
+                        f_video_id = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -595,8 +891,18 @@ impl UnknownMessage2 {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_itag_denylist.push(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_itag_denylist.push(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -649,16 +955,38 @@ impl CryptoParams {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                4 => if wt == 2 { f_hmac = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                5 => if wt == 2 { f_iv = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                6 => if wt == 0 {
-                    let v = r.read_varint()? as i32;
-                    match CryptoParamsCompressionType::from_value(v) {
-                        Some(e) => f_compression_type = Some(e),
-                        None => unk.extend_from_slice(&bytes[start..r.pos]),
+                4 => {
+                    if wt == 2 {
+                        f_hmac = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
                     }
-                } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                }
+                5 => {
+                    if wt == 2 {
+                        f_iv = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 0 {
+                        let v = r.read_varint()? as i32;
+                        match CryptoParamsCompressionType::from_value(v) {
+                            Some(e) => f_compression_type = Some(e),
+                            None => unk.extend_from_slice(&bytes[start..r.pos]),
+                        }
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -719,17 +1047,46 @@ impl OnesieInnertubeResponse {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 {
-                    let v = r.read_varint()? as i32;
-                    match OnesieProxyStatus::from_value(v) {
-                        Some(e) => f_onesie_proxy_status = Some(e),
-                        None => unk.extend_from_slice(&bytes[start..r.pos]),
+                1 => {
+                    if wt == 0 {
+                        let v = r.read_varint()? as i32;
+                        match OnesieProxyStatus::from_value(v) {
+                            Some(e) => f_onesie_proxy_status = Some(e),
+                            None => unk.extend_from_slice(&bytes[start..r.pos]),
+                        }
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
                     }
-                } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 0 { f_http_status = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 2 { f_headers.push(HttpHeader::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                4 => if wt == 2 { f_body = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                }
+                2 => {
+                    if wt == 0 {
+                        f_http_status = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 2 {
+                        f_headers.push(HttpHeader::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 2 {
+                        f_body = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -744,8 +1101,8 @@ impl OnesieInnertubeResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::messages_common::FormatId;
+    use super::*;
 
     fn assert_round_trip<T: PartialEq + std::fmt::Debug>(
         message: T,
@@ -925,9 +1282,9 @@ mod tests {
         // f16 tag varint = 16<<3|2 = 130 -> 82 01, len 1, 07;
         // f17 tag varint = 17<<3 = 136 -> 88 01, 0.
         let fixture: Vec<u8> = vec![
-            0x0A, 0x01, 0x01, 0x12, 0x02, 0x02, 0x03, 0x2A, 0x01, 0x04, 0x32, 0x01, 0x05,
-            0x3A, 0x01, 0x06, 0x4A, 0x03, 0x72, 0x70, 0x63, 0x50, 0x01, 0x68, 0x00,
-            0x70, 0x01, 0x7A, 0x02, 0x10, 0x01, 0x82, 0x01, 0x01, 0x07, 0x88, 0x01, 0x00,
+            0x0A, 0x01, 0x01, 0x12, 0x02, 0x02, 0x03, 0x2A, 0x01, 0x04, 0x32, 0x01, 0x05, 0x3A,
+            0x01, 0x06, 0x4A, 0x03, 0x72, 0x70, 0x63, 0x50, 0x01, 0x68, 0x00, 0x70, 0x01, 0x7A,
+            0x02, 0x10, 0x01, 0x82, 0x01, 0x01, 0x07, 0x88, 0x01, 0x00,
         ];
         check(
             &fixture,
@@ -960,9 +1317,8 @@ mod tests {
         // 4 proxied_by_trusted_bandaid BOOL; 6 skip_response_encryption BOOL (tag 0x30).
         // f2 len 6: HttpHeader{"X","1"} = 0A 01 58 12 01 31. body "{}" = 7B 7D.
         let fixture: Vec<u8> = vec![
-            0x0A, 0x09, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3A, 0x2F, 0x2F, 0x75,
-            0x12, 0x06, 0x0A, 0x01, 0x58, 0x12, 0x01, 0x31,
-            0x1A, 0x02, 0x7B, 0x7D, 0x20, 0x01, 0x30, 0x00,
+            0x0A, 0x09, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3A, 0x2F, 0x2F, 0x75, 0x12, 0x06, 0x0A,
+            0x01, 0x58, 0x12, 0x01, 0x31, 0x1A, 0x02, 0x7B, 0x7D, 0x20, 0x01, 0x30, 0x00,
         ];
         check(
             &fixture,
@@ -1015,12 +1371,10 @@ mod tests {
         // f23 tag varint = 23<<3|2 = 186 -> BA 01, len 4: UnknownMessage1{2: "v2"} = 12 02 76 32.
         // f34 tag varint = 34<<3|2 = 274 -> 92 02, len 5: UnknownMessage2{"999"} = 0A 03 39 39 39.
         let fixture: Vec<u8> = vec![
-            0x08, 0x01, 0x12, 0x01, 0x76, 0x1A, 0x03, 0x31, 0x33, 0x37,
-            0x22, 0x08, 0x22, 0x01, 0x01, 0x2A, 0x01, 0x02, 0x30, 0x01,
-            0x28, 0x92, 0x21, 0x38, 0xA0, 0x8D, 0x06,
-            0x5A, 0x03, 0x31, 0x34, 0x30, 0x7A, 0x01, 0x78, 0x90, 0x01, 0x03,
-            0xBA, 0x01, 0x04, 0x12, 0x02, 0x76, 0x32,
-            0x92, 0x02, 0x05, 0x0A, 0x03, 0x39, 0x39, 0x39,
+            0x08, 0x01, 0x12, 0x01, 0x76, 0x1A, 0x03, 0x31, 0x33, 0x37, 0x22, 0x08, 0x22, 0x01,
+            0x01, 0x2A, 0x01, 0x02, 0x30, 0x01, 0x28, 0x92, 0x21, 0x38, 0xA0, 0x8D, 0x06, 0x5A,
+            0x03, 0x31, 0x34, 0x30, 0x7A, 0x01, 0x78, 0x90, 0x01, 0x03, 0xBA, 0x01, 0x04, 0x12,
+            0x02, 0x76, 0x32, 0x92, 0x02, 0x05, 0x0A, 0x03, 0x39, 0x39, 0x39,
         ];
         check(
             &fixture,
@@ -1072,9 +1426,7 @@ mod tests {
     #[test]
     fn onesie_header_unknown_message2_fixture() {
         // Inventory (OnesieHeader.UnknownMessage2): 1 itag_denylist List<String> repeated.
-        let fixture: Vec<u8> = vec![
-            0x0A, 0x03, 0x39, 0x39, 0x39, 0x0A, 0x03, 0x39, 0x39, 0x38,
-        ];
+        let fixture: Vec<u8> = vec![0x0A, 0x03, 0x39, 0x39, 0x39, 0x0A, 0x03, 0x39, 0x39, 0x38];
         check(
             &fixture,
             UnknownMessage2 {
@@ -1092,9 +1444,8 @@ mod tests {
         // 3 headers List<HttpHeader>; 4 body BYTES.
         // OK=1. 200 -> C8 01. f3 len 9: HttpHeader{"X-R","ok"} = 0A 03 58 2D 52 12 02 6F 6B.
         let fixture: Vec<u8> = vec![
-            0x08, 0x01, 0x10, 0xC8, 0x01,
-            0x1A, 0x09, 0x0A, 0x03, 0x58, 0x2D, 0x52, 0x12, 0x02, 0x6F, 0x6B,
-            0x22, 0x01, 0x0A,
+            0x08, 0x01, 0x10, 0xC8, 0x01, 0x1A, 0x09, 0x0A, 0x03, 0x58, 0x2D, 0x52, 0x12, 0x02,
+            0x6F, 0x6B, 0x22, 0x01, 0x0A,
         ];
         check(
             &fixture,
@@ -1129,16 +1480,11 @@ mod tests {
         //   0A 02 08 12 | 10 00 | 18 01 | 20 00 | 28 00.
         // f15 tag 0x7A len 4: ReloadPlaybackParams{"rt"} = 0A 02 72 74.
         let fixture: Vec<u8> = vec![
-            0x0A, 0x09, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3A, 0x2F, 0x2F, 0x61,
-            0x0A, 0x09, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3A, 0x2F, 0x2F, 0x62,
-            0x12, 0x04, 0xA8, 0x01, 0xE8, 0x02,
-            0x1A, 0x03, 0x0A, 0x01, 0x01,
-            0x22, 0x01, 0x08,
-            0x28, 0xB8, 0x08, 0x30, 0x80, 0x0F,
-            0x52, 0x03, 0x12, 0x01, 0x09,
-            0x68, 0x01,
-            0x72, 0x0C, 0x0A, 0x02, 0x08, 0x12, 0x10, 0x00, 0x18, 0x01, 0x20, 0x00, 0x28, 0x00,
-            0x7A, 0x04, 0x0A, 0x02, 0x72, 0x74,
+            0x0A, 0x09, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3A, 0x2F, 0x2F, 0x61, 0x0A, 0x09, 0x68,
+            0x74, 0x74, 0x70, 0x73, 0x3A, 0x2F, 0x2F, 0x62, 0x12, 0x04, 0xA8, 0x01, 0xE8, 0x02,
+            0x1A, 0x03, 0x0A, 0x01, 0x01, 0x22, 0x01, 0x08, 0x28, 0xB8, 0x08, 0x30, 0x80, 0x0F,
+            0x52, 0x03, 0x12, 0x01, 0x09, 0x68, 0x01, 0x72, 0x0C, 0x0A, 0x02, 0x08, 0x12, 0x10,
+            0x00, 0x18, 0x01, 0x20, 0x00, 0x28, 0x00, 0x7A, 0x04, 0x0A, 0x02, 0x72, 0x74,
         ];
         check(
             &fixture,

@@ -141,28 +141,134 @@ impl MediaHeader {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { f_header_id = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 2 { f_video_id = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 0 { f_itag = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                4 => if wt == 0 { f_lmt = Some(r.read_varint()? as i64); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                5 => if wt == 2 { f_xtags = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                6 => if wt == 0 { f_start_data_range = Some(r.read_varint()? as i64); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                7 => if wt == 0 {
-                    let v = r.read_varint()? as i32;
-                    match MediaHeaderCompression::from_value(v) {
-                        Some(e) => f_compression = Some(e),
-                        None => unk.extend_from_slice(&bytes[start..r.pos]),
+                1 => {
+                    if wt == 0 {
+                        f_header_id = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
                     }
-                } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                8 => if wt == 0 { f_is_init_seg = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                9 => if wt == 0 { f_sequence_number = Some(r.read_varint()? as i64); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                10 => if wt == 0 { f_field10 = Some(r.read_varint()? as i64); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                11 => if wt == 0 { f_start_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                12 => if wt == 0 { f_duration_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                13 => if wt == 2 { f_format_id = Some(FormatId::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                14 => if wt == 0 { f_content_length = Some(r.read_varint()? as i64); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                15 => if wt == 2 { f_time_range = Some(TimeRange::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                }
+                2 => {
+                    if wt == 2 {
+                        f_video_id = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        f_itag = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        f_lmt = Some(r.read_varint()? as i64);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 2 {
+                        f_xtags = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 0 {
+                        f_start_data_range = Some(r.read_varint()? as i64);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                7 => {
+                    if wt == 0 {
+                        let v = r.read_varint()? as i32;
+                        match MediaHeaderCompression::from_value(v) {
+                            Some(e) => f_compression = Some(e),
+                            None => unk.extend_from_slice(&bytes[start..r.pos]),
+                        }
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                8 => {
+                    if wt == 0 {
+                        f_is_init_seg = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                9 => {
+                    if wt == 0 {
+                        f_sequence_number = Some(r.read_varint()? as i64);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                10 => {
+                    if wt == 0 {
+                        f_field10 = Some(r.read_varint()? as i64);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                11 => {
+                    if wt == 0 {
+                        f_start_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                12 => {
+                    if wt == 0 {
+                        f_duration_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                13 => {
+                    if wt == 2 {
+                        f_format_id = Some(FormatId::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                14 => {
+                    if wt == 0 {
+                        f_content_length = Some(r.read_varint()? as i64);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                15 => {
+                    if wt == 2 {
+                        f_time_range = Some(TimeRange::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -271,17 +377,90 @@ impl FormatInitializationMetadata {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_video_id = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 2 { f_format_id = Some(FormatId::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 0 { f_end_time_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                4 => if wt == 0 { f_field4 = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                5 => if wt == 2 { f_mime_type = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                6 => if wt == 2 { f_init_range = Some(Range::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                7 => if wt == 2 { f_index_range = Some(Range::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                8 => if wt == 0 { f_field8 = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                9 => if wt == 0 { f_duration_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                10 => if wt == 0 { f_field10 = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_video_id = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        f_format_id = Some(FormatId::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        f_end_time_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        f_field4 = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 2 {
+                        f_mime_type = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 2 {
+                        f_init_range = Some(Range::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                7 => {
+                    if wt == 2 {
+                        f_index_range = Some(Range::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                8 => {
+                    if wt == 0 {
+                        f_field8 = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                9 => {
+                    if wt == 0 {
+                        f_duration_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                10 => {
+                    if wt == 0 {
+                        f_field10 = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -355,12 +534,50 @@ impl NextRequestPolicy {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { f_target_audio_readahead_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 0 { f_target_video_readahead_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                4 => if wt == 0 { f_backoff_time_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                7 => if wt == 2 { f_playback_cookie = Some(PlaybackCookie::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                8 => if wt == 2 { f_video_id = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 0 {
+                        f_target_audio_readahead_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        f_target_video_readahead_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        f_backoff_time_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                7 => {
+                    if wt == 2 {
+                        f_playback_cookie = Some(PlaybackCookie::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                8 => {
+                    if wt == 2 {
+                        f_video_id = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -423,11 +640,42 @@ impl PlaybackCookie {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { f_field1 = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 0 { f_field2 = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                7 => if wt == 2 { f_video_fmt = Some(FormatId::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                8 => if wt == 2 { f_audio_fmt = Some(FormatId::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 0 {
+                        f_field1 = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        f_field2 = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                7 => {
+                    if wt == 2 {
+                        f_video_fmt = Some(FormatId::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                8 => {
+                    if wt == 2 {
+                        f_audio_fmt = Some(FormatId::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -471,8 +719,18 @@ impl SabrRedirect {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_url = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_url = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -519,9 +777,26 @@ impl SabrError {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_type = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 0 { f_code = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_type = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        f_code = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -563,8 +838,18 @@ impl ReloadPlaybackParams {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_token = Some(r.read_string()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_token = Some(r.read_string()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -605,8 +890,19 @@ impl ReloadPlaybackContext {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_reload_playback_params = Some(ReloadPlaybackParams::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_reload_playback_params =
+                            Some(ReloadPlaybackParams::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -671,24 +967,58 @@ impl SabrContextUpdate {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { f_type = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 0 {
-                    let v = r.read_varint()? as i32;
-                    match SabrContextUpdateScope::from_value(v) {
-                        Some(e) => f_scope = Some(e),
-                        None => unk.extend_from_slice(&bytes[start..r.pos]),
+                1 => {
+                    if wt == 0 {
+                        f_type = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
                     }
-                } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 2 { f_value = Some(r.read_bytes()?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                4 => if wt == 0 { f_send_by_default = Some(r.read_varint()? != 0); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                5 => if wt == 0 {
-                    let v = r.read_varint()? as i32;
-                    match SabrContextUpdateWritePolicy::from_value(v) {
-                        Some(e) => f_write_policy = Some(e),
-                        None => unk.extend_from_slice(&bytes[start..r.pos]),
+                }
+                2 => {
+                    if wt == 0 {
+                        let v = r.read_varint()? as i32;
+                        match SabrContextUpdateScope::from_value(v) {
+                            Some(e) => f_scope = Some(e),
+                            None => unk.extend_from_slice(&bytes[start..r.pos]),
+                        }
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
                     }
-                } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                }
+                3 => {
+                    if wt == 2 {
+                        f_value = Some(r.read_bytes()?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        f_send_by_default = Some(r.read_varint()? != 0);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 0 {
+                        let v = r.read_varint()? as i32;
+                        match SabrContextUpdateWritePolicy::from_value(v) {
+                            Some(e) => f_write_policy = Some(e),
+                            None => unk.extend_from_slice(&bytes[start..r.pos]),
+                        }
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -754,7 +1084,10 @@ impl SabrContextSendingPolicy {
                             f_start_policy.push(sub.read_varint()? as i32);
                         }
                     }
-                    _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                    _ => {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
                 },
                 2 => match wt {
                     0 => f_stop_policy.push(r.read_varint()? as i32),
@@ -765,7 +1098,10 @@ impl SabrContextSendingPolicy {
                             f_stop_policy.push(sub.read_varint()? as i32);
                         }
                     }
-                    _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                    _ => {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
                 },
                 3 => match wt {
                     0 => f_discard_policy.push(r.read_varint()? as i32),
@@ -776,9 +1112,15 @@ impl SabrContextSendingPolicy {
                             f_discard_policy.push(sub.read_varint()? as i32);
                         }
                     }
-                    _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                    _ => {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
                 },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -827,9 +1169,28 @@ impl PlaybackStartPolicy {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { f_start_min_readahead_policy = Some(ReadaheadPolicy::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 2 { f_resume_min_readahead_policy = Some(ReadaheadPolicy::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 2 {
+                        f_start_min_readahead_policy =
+                            Some(ReadaheadPolicy::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        f_resume_min_readahead_policy =
+                            Some(ReadaheadPolicy::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -877,9 +1238,26 @@ impl ReadaheadPolicy {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { f_min_bandwidth_bytes_per_sec = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 0 { f_min_readahead_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 0 {
+                        f_min_bandwidth_bytes_per_sec = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        f_min_readahead_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -933,10 +1311,34 @@ impl RequestCancellationPolicy {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { f_n0 = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 2 { f_items.push(Item::decode(&r.read_bytes()?)?); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 0 { f_jq = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 0 {
+                        f_n0 = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        f_items.push(Item::decode(&r.read_bytes()?)?);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        f_jq = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -991,10 +1393,34 @@ impl Item {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { f_f_r = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 0 { f_nk = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                3 => if wt == 0 { f_min_readahead_ms = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 0 {
+                        f_f_r = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        f_nk = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        f_min_readahead_ms = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -1043,9 +1469,26 @@ impl StreamProtectionStatus {
             }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { f_status = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                2 => if wt == 0 { f_field2 = Some(r.read_varint()? as i32); } else { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); },
-                _ => { r.skip(wt)?; unk.extend_from_slice(&bytes[start..r.pos]); }
+                1 => {
+                    if wt == 0 {
+                        f_status = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        f_field2 = Some(r.read_varint()? as i32);
+                    } else {
+                        r.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..r.pos]);
+                    }
+                }
+                _ => {
+                    r.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..r.pos]);
+                }
             }
         }
         Ok(Self {
@@ -1058,9 +1501,9 @@ impl StreamProtectionStatus {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::enums::StreamType;
     use super::super::messages_data::{DataParams, MediaPacket};
+    use super::*;
 
     fn assert_round_trip<T: PartialEq + std::fmt::Debug>(
         message: T,
@@ -1094,13 +1537,8 @@ mod tests {
         // field 13 (format_id, message): tag = 13<<3|2 = 0x6A, len 3, FormatId{itag=137} = 08 89 01.
         // field 14 (content_length, varint): tag = 14<<3 = 0x70; 100000 = 32 + 13*128 + 6*16384 -> 0xA0 0x8D 0x06.
         let fixture: Vec<u8> = vec![
-            0x08, 0x07,
-            0x12, 0x06, 0x61, 0x62, 0x63, 0x31, 0x32, 0x33,
-            0x18, 0x89, 0x01,
-            0x40, 0x01,
-            0x48, 0x2A,
-            0x6A, 0x03, 0x08, 0x89, 0x01,
-            0x70, 0xA0, 0x8D, 0x06,
+            0x08, 0x07, 0x12, 0x06, 0x61, 0x62, 0x63, 0x31, 0x32, 0x33, 0x18, 0x89, 0x01, 0x40,
+            0x01, 0x48, 0x2A, 0x6A, 0x03, 0x08, 0x89, 0x01, 0x70, 0xA0, 0x8D, 0x06,
         ];
         let expected = MediaHeader {
             header_id: Some(7),
@@ -1125,7 +1563,8 @@ mod tests {
         // field 1 (type, string): 0x0A, len 10, "test_error".
         // field 2 (code, varint): 0x10; 404 = 20 + 3*128 -> 0x94 0x03.
         let fixture: Vec<u8> = vec![
-            0x0A, 0x0A, 0x74, 0x65, 0x73, 0x74, 0x5F, 0x65, 0x72, 0x72, 0x6F, 0x72, 0x10, 0x94, 0x03,
+            0x0A, 0x0A, 0x74, 0x65, 0x73, 0x74, 0x5F, 0x65, 0x72, 0x72, 0x6F, 0x72, 0x10, 0x94,
+            0x03,
         ];
         let expected = SabrError {
             r#type: Some("test_error".to_string()),
@@ -1141,8 +1580,8 @@ mod tests {
     fn sabr_redirect_fixture() {
         // field 1 (url, string): 0x0A, len 21, "https://example.com/r".
         let fixture: Vec<u8> = vec![
-            0x0A, 0x15, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3A, 0x2F, 0x2F, 0x65, 0x78, 0x61, 0x6D, 0x70,
-            0x6C, 0x65, 0x2E, 0x63, 0x6F, 0x6D, 0x2F, 0x72,
+            0x0A, 0x15, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3A, 0x2F, 0x2F, 0x65, 0x78, 0x61, 0x6D,
+            0x70, 0x6C, 0x65, 0x2E, 0x63, 0x6F, 0x6D, 0x2F, 0x72,
         ];
         let expected = SabrRedirect {
             url: Some("https://example.com/r".to_string()),
@@ -1162,11 +1601,8 @@ mod tests {
         //   PlaybackCookie{ field1=3 -> 08 03; field 7 (video_fmt): tag 0x3A, len 3, FormatId{itag=137} = 08 89 01 }.
         // field 8 (video_id, string): tag = 8<<3|2 = 0x42, len 3, "vid".
         let fixture: Vec<u8> = vec![
-            0x08, 0xE8, 0x07,
-            0x10, 0xD0, 0x0F,
-            0x20, 0xF4, 0x03,
-            0x3A, 0x07, 0x08, 0x03, 0x3A, 0x03, 0x08, 0x89, 0x01,
-            0x42, 0x03, 0x76, 0x69, 0x64,
+            0x08, 0xE8, 0x07, 0x10, 0xD0, 0x0F, 0x20, 0xF4, 0x03, 0x3A, 0x07, 0x08, 0x03, 0x3A,
+            0x03, 0x08, 0x89, 0x01, 0x42, 0x03, 0x76, 0x69, 0x64,
         ];
         let expected = NextRequestPolicy {
             target_audio_readahead_ms: Some(1000),
@@ -1219,10 +1655,8 @@ mod tests {
         // field 9 (duration_ms): tag = 9<<3 = 0x48; 60000 = 96 + 212*128... varint:
         //   60000 = 0b1110101001100000 -> groups 1100000, 1010100, 11 -> 0xE0 0xD4 0x03.
         let fixture: Vec<u8> = vec![
-            0x0A, 0x04, 0x76, 0x31, 0x32, 0x33,
-            0x12, 0x03, 0x08, 0x8C, 0x01,
-            0x2A, 0x09, 0x76, 0x69, 0x64, 0x65, 0x6F, 0x2F, 0x6D, 0x70, 0x34,
-            0x32, 0x04, 0x18, 0x00, 0x20, 0x63,
+            0x0A, 0x04, 0x76, 0x31, 0x32, 0x33, 0x12, 0x03, 0x08, 0x8C, 0x01, 0x2A, 0x09, 0x76,
+            0x69, 0x64, 0x65, 0x6F, 0x2F, 0x6D, 0x70, 0x34, 0x32, 0x04, 0x18, 0x00, 0x20, 0x63,
             0x48, 0xE0, 0xD4, 0x03,
         ];
         let expected = FormatInitializationMetadata {
@@ -1436,7 +1870,10 @@ mod tests {
         // DataParams.selectStreamTypes (field 7), unpacked form.
         let unpacked: Vec<u8> = vec![0x38, 0x63];
         let decoded_unpacked = DataParams::decode(&unpacked).unwrap();
-        assert_eq!(Vec::<StreamType>::new(), decoded_unpacked.select_stream_types);
+        assert_eq!(
+            Vec::<StreamType>::new(),
+            decoded_unpacked.select_stream_types
+        );
         assert_eq!(unpacked, decoded_unpacked.encode());
 
         // Packed form: the unknown element is re-emitted as an unpacked
@@ -1446,7 +1883,10 @@ mod tests {
         let decoded_packed = DataParams::decode(&packed).unwrap();
         assert_eq!(Vec::<StreamType>::new(), decoded_packed.select_stream_types);
         assert_eq!(unpacked, decoded_packed.encode());
-        assert_eq!(decoded_packed, DataParams::decode(&decoded_packed.encode()).unwrap());
+        assert_eq!(
+            decoded_packed,
+            DataParams::decode(&decoded_packed.encode()).unwrap()
+        );
 
         // A known packed element still decodes to its constant.
         let known_packed = DataParams::decode(&[0x3A, 0x01, 0x01]).unwrap();
@@ -1458,8 +1898,7 @@ mod tests {
         // Inventory: 1 field1, 2 field2 INT32; 7 video_fmt FormatId; 8 audio_fmt FormatId.
         // f7 tag = 7<<3|2 = 0x3A len 3 (FormatId{137}); f8 tag = 8<<3|2 = 0x42 len 3 (FormatId{251}).
         let fixture: Vec<u8> = vec![
-            0x08, 0x01, 0x10, 0x02,
-            0x3A, 0x03, 0x08, 0x89, 0x01, 0x42, 0x03, 0x08, 0xFB, 0x01,
+            0x08, 0x01, 0x10, 0x02, 0x3A, 0x03, 0x08, 0x89, 0x01, 0x42, 0x03, 0x08, 0xFB, 0x01,
         ];
         check(
             &fixture,
@@ -1558,8 +1997,8 @@ mod tests {
         // Inner policies len 6 each: {1000,2000} = 08 E8 07 10 D0 0F;
         // {3000,4000} = 08 B8 17 10 A0 1F (3000 = 56 + 23*128; 4000 = 32 + 31*128).
         let fixture: Vec<u8> = vec![
-            0x0A, 0x06, 0x08, 0xE8, 0x07, 0x10, 0xD0, 0x0F,
-            0x12, 0x06, 0x08, 0xB8, 0x17, 0x10, 0xA0, 0x1F,
+            0x0A, 0x06, 0x08, 0xE8, 0x07, 0x10, 0xD0, 0x0F, 0x12, 0x06, 0x08, 0xB8, 0x17, 0x10,
+            0xA0, 0x1F,
         ];
         check(
             &fixture,
@@ -1604,9 +2043,7 @@ mod tests {
         // Inventory: 1 N0 INT32; 2 items List<Item>; 3 jq INT32.
         // Item len 7 (see request_cancellation_item_fixture).
         let fixture: Vec<u8> = vec![
-            0x08, 0x01,
-            0x12, 0x07, 0x08, 0x02, 0x10, 0x03, 0x18, 0xA0, 0x1F,
-            0x18, 0x05,
+            0x08, 0x01, 0x12, 0x07, 0x08, 0x02, 0x10, 0x03, 0x18, 0xA0, 0x1F, 0x18, 0x05,
         ];
         check(
             &fixture,

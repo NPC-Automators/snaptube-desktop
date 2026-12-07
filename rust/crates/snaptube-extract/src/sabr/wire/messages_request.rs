@@ -34,7 +34,6 @@ fn zigzag_decode32(raw: u64) -> i32 {
     ((v as u32 >> 1) as i32) ^ (-(v & 1))
 }
 
-
 /// video_streaming/video_playback_abr_request.proto - the SABR request body sent by UmpRequestHelper.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct VideoPlaybackAbrRequest {
@@ -57,18 +56,54 @@ pub struct VideoPlaybackAbrRequest {
 impl VideoPlaybackAbrRequest {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.client_abr_state { w.write_tag(1, 2); w.write_message(&x.encode()); }
-        for e in &self.selected_format_ids { w.write_tag(2, 2); w.write_message(&e.encode()); }
-        for e in &self.buffered_ranges { w.write_tag(3, 2); w.write_message(&e.encode()); }
-        if let Some(x) = &self.video_playback_ustreamer_config { w.write_tag(5, 2); w.write_bytes(x); }
-        if let Some(x) = &self.lo { w.write_tag(6, 2); w.write_message(&x.encode()); }
-        for e in &self.selected_audio_format_ids { w.write_tag(16, 2); w.write_message(&e.encode()); }
-        for e in &self.selected_video_format_ids { w.write_tag(17, 2); w.write_message(&e.encode()); }
-        if let Some(x) = &self.streamer_context { w.write_tag(19, 2); w.write_message(&x.encode()); }
-        if let Some(x) = &self.field21 { w.write_tag(21, 2); w.write_message(&x.encode()); }
-        if let Some(x) = self.field22 { w.write_tag(22, 0); w.write_int32(x); }
-        if let Some(x) = self.field23 { w.write_tag(23, 0); w.write_int32(x); }
-        for e in &self.field1000 { w.write_tag(1000, 2); w.write_message(&e.encode()); }
+        if let Some(x) = &self.client_abr_state {
+            w.write_tag(1, 2);
+            w.write_message(&x.encode());
+        }
+        for e in &self.selected_format_ids {
+            w.write_tag(2, 2);
+            w.write_message(&e.encode());
+        }
+        for e in &self.buffered_ranges {
+            w.write_tag(3, 2);
+            w.write_message(&e.encode());
+        }
+        if let Some(x) = &self.video_playback_ustreamer_config {
+            w.write_tag(5, 2);
+            w.write_bytes(x);
+        }
+        if let Some(x) = &self.lo {
+            w.write_tag(6, 2);
+            w.write_message(&x.encode());
+        }
+        for e in &self.selected_audio_format_ids {
+            w.write_tag(16, 2);
+            w.write_message(&e.encode());
+        }
+        for e in &self.selected_video_format_ids {
+            w.write_tag(17, 2);
+            w.write_message(&e.encode());
+        }
+        if let Some(x) = &self.streamer_context {
+            w.write_tag(19, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = &self.field21 {
+            w.write_tag(21, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = self.field22 {
+            w.write_tag(22, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field23 {
+            w.write_tag(23, 0);
+            w.write_int32(x);
+        }
+        for e in &self.field1000 {
+            w.write_tag(1000, 2);
+            w.write_message(&e.encode());
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -80,22 +115,116 @@ impl VideoPlaybackAbrRequest {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.client_abr_state = Some(ClientAbrState::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 2 { out.selected_format_ids.push(FormatId::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 2 { out.buffered_ranges.push(BufferedRange::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                5 => if wt == 2 { out.video_playback_ustreamer_config = Some(reader.read_bytes()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                6 => if wt == 2 { out.lo = Some(Lo::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                16 => if wt == 2 { out.selected_audio_format_ids.push(FormatId::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                17 => if wt == 2 { out.selected_video_format_ids.push(FormatId::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                19 => if wt == 2 { out.streamer_context = Some(StreamerContext::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                21 => if wt == 2 { out.field21 = Some(OQa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                22 => if wt == 0 { out.field22 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                23 => if wt == 0 { out.field23 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                1000 => if wt == 2 { out.field1000.push(Pqa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.client_abr_state = Some(ClientAbrState::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        out.selected_format_ids
+                            .push(FormatId::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 2 {
+                        out.buffered_ranges
+                            .push(BufferedRange::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 2 {
+                        out.video_playback_ustreamer_config = Some(reader.read_bytes()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 2 {
+                        out.lo = Some(Lo::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                16 => {
+                    if wt == 2 {
+                        out.selected_audio_format_ids
+                            .push(FormatId::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                17 => {
+                    if wt == 2 {
+                        out.selected_video_format_ids
+                            .push(FormatId::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                19 => {
+                    if wt == 2 {
+                        out.streamer_context =
+                            Some(StreamerContext::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                21 => {
+                    if wt == 2 {
+                        out.field21 = Some(OQa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                22 => {
+                    if wt == 0 {
+                        out.field22 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                23 => {
+                    if wt == 0 {
+                        out.field23 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                1000 => {
+                    if wt == 2 {
+                        out.field1000.push(Pqa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -159,52 +288,190 @@ pub struct ClientAbrState {
 impl ClientAbrState {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = self.time_since_last_manual_format_selection_ms { w.write_tag(13, 0); w.write_int64(x); }
-        if let Some(x) = self.last_manual_direction { w.write_tag(14, 0); w.write_sint32(x); }
-        if let Some(x) = self.last_manual_selected_resolution { w.write_tag(16, 0); w.write_int32(x); }
-        if let Some(x) = self.detailed_network_type { w.write_tag(17, 0); w.write_int32(x); }
-        if let Some(x) = self.client_viewport_width { w.write_tag(18, 0); w.write_int32(x); }
-        if let Some(x) = self.client_viewport_height { w.write_tag(19, 0); w.write_int32(x); }
-        if let Some(x) = self.client_bitrate_cap_bytes_per_sec { w.write_tag(20, 0); w.write_int64(x); }
-        if let Some(x) = self.sticky_resolution { w.write_tag(21, 0); w.write_int32(x); }
-        if let Some(x) = self.client_viewport_is_flexible { w.write_tag(22, 0); w.write_bool(x); }
-        if let Some(x) = self.bandwidth_estimate { w.write_tag(23, 0); w.write_int64(x); }
-        if let Some(x) = self.min_audio_quality { w.write_tag(24, 0); w.write_enum(x); }
-        if let Some(x) = self.max_audio_quality { w.write_tag(25, 0); w.write_enum(x); }
-        if let Some(x) = self.video_quality_setting { w.write_tag(26, 0); w.write_enum(x); }
-        if let Some(x) = self.audio_route { w.write_tag(27, 0); w.write_enum(x); }
-        if let Some(x) = self.player_time_ms { w.write_tag(28, 0); w.write_int64(x); }
-        if let Some(x) = self.time_since_last_seek { w.write_tag(29, 0); w.write_int64(x); }
-        if let Some(x) = self.data_saver_mode { w.write_tag(30, 0); w.write_bool(x); }
-        if let Some(x) = self.network_metered_state { w.write_tag(32, 0); w.write_enum(x); }
-        if let Some(x) = self.visibility { w.write_tag(34, 0); w.write_int32(x); }
-        if let Some(x) = self.playback_rate { w.write_tag(35, 5); w.write_float(x); }
-        if let Some(x) = self.elapsed_wall_time_ms { w.write_tag(36, 0); w.write_int64(x); }
-        if let Some(x) = &self.media_capabilities { w.write_tag(38, 2); w.write_message(&x.encode()); }
-        if let Some(x) = self.time_since_last_action_ms { w.write_tag(39, 0); w.write_int64(x); }
-        if let Some(x) = self.enabled_track_types_bitfield { w.write_tag(40, 0); w.write_int32(x); }
-        if let Some(x) = self.max_pacing_rate { w.write_tag(43, 0); w.write_int32(x); }
-        if let Some(x) = self.player_state { w.write_tag(44, 0); w.write_int64(x); }
-        if let Some(x) = self.drc_enabled { w.write_tag(46, 0); w.write_bool(x); }
-        if let Some(x) = self.field48 { w.write_tag(48, 0); w.write_int32(x); }
-        if let Some(x) = self.field50 { w.write_tag(50, 0); w.write_int32(x); }
-        if let Some(x) = self.field51 { w.write_tag(51, 0); w.write_int32(x); }
-        if let Some(x) = self.sabr_report_request_cancellation_info { w.write_tag(54, 0); w.write_int32(x); }
-        if let Some(x) = self.disable_streaming_xhr { w.write_tag(56, 0); w.write_bool(x); }
-        if let Some(x) = self.field57 { w.write_tag(57, 0); w.write_int64(x); }
-        if let Some(x) = self.prefer_vp9 { w.write_tag(58, 0); w.write_bool(x); }
-        if let Some(x) = self.av1_quality_threshold { w.write_tag(59, 0); w.write_int32(x); }
-        if let Some(x) = self.field60 { w.write_tag(60, 0); w.write_int32(x); }
-        if let Some(x) = self.is_prefetch { w.write_tag(61, 0); w.write_bool(x); }
-        if let Some(x) = self.sabr_support_quality_constraints { w.write_tag(62, 0); w.write_bool(x); }
-        if let Some(x) = &self.sabr_license_constraint { w.write_tag(63, 2); w.write_bytes(x); }
-        if let Some(x) = self.allow_proxima_live_latency { w.write_tag(64, 0); w.write_int32(x); }
-        if let Some(x) = self.sabr_force_proxima { w.write_tag(66, 0); w.write_int32(x); }
-        if let Some(x) = self.field67 { w.write_tag(67, 0); w.write_int32(x); }
-        if let Some(x) = self.sabr_force_max_network_interruption_duration_ms { w.write_tag(68, 0); w.write_int64(x); }
-        if let Some(x) = &self.audio_track_id { w.write_tag(69, 2); w.write_string(x); }
-        if let Some(x) = self.enable_voice_boost { w.write_tag(76, 0); w.write_bool(x); }
-        if let Some(x) = &self.playback_authorization { w.write_tag(79, 2); w.write_message(&x.encode()); }
+        if let Some(x) = self.time_since_last_manual_format_selection_ms {
+            w.write_tag(13, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.last_manual_direction {
+            w.write_tag(14, 0);
+            w.write_sint32(x);
+        }
+        if let Some(x) = self.last_manual_selected_resolution {
+            w.write_tag(16, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.detailed_network_type {
+            w.write_tag(17, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.client_viewport_width {
+            w.write_tag(18, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.client_viewport_height {
+            w.write_tag(19, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.client_bitrate_cap_bytes_per_sec {
+            w.write_tag(20, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.sticky_resolution {
+            w.write_tag(21, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.client_viewport_is_flexible {
+            w.write_tag(22, 0);
+            w.write_bool(x);
+        }
+        if let Some(x) = self.bandwidth_estimate {
+            w.write_tag(23, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.min_audio_quality {
+            w.write_tag(24, 0);
+            w.write_enum(x);
+        }
+        if let Some(x) = self.max_audio_quality {
+            w.write_tag(25, 0);
+            w.write_enum(x);
+        }
+        if let Some(x) = self.video_quality_setting {
+            w.write_tag(26, 0);
+            w.write_enum(x);
+        }
+        if let Some(x) = self.audio_route {
+            w.write_tag(27, 0);
+            w.write_enum(x);
+        }
+        if let Some(x) = self.player_time_ms {
+            w.write_tag(28, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.time_since_last_seek {
+            w.write_tag(29, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.data_saver_mode {
+            w.write_tag(30, 0);
+            w.write_bool(x);
+        }
+        if let Some(x) = self.network_metered_state {
+            w.write_tag(32, 0);
+            w.write_enum(x);
+        }
+        if let Some(x) = self.visibility {
+            w.write_tag(34, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.playback_rate {
+            w.write_tag(35, 5);
+            w.write_float(x);
+        }
+        if let Some(x) = self.elapsed_wall_time_ms {
+            w.write_tag(36, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = &self.media_capabilities {
+            w.write_tag(38, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = self.time_since_last_action_ms {
+            w.write_tag(39, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.enabled_track_types_bitfield {
+            w.write_tag(40, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.max_pacing_rate {
+            w.write_tag(43, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.player_state {
+            w.write_tag(44, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.drc_enabled {
+            w.write_tag(46, 0);
+            w.write_bool(x);
+        }
+        if let Some(x) = self.field48 {
+            w.write_tag(48, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field50 {
+            w.write_tag(50, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field51 {
+            w.write_tag(51, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.sabr_report_request_cancellation_info {
+            w.write_tag(54, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.disable_streaming_xhr {
+            w.write_tag(56, 0);
+            w.write_bool(x);
+        }
+        if let Some(x) = self.field57 {
+            w.write_tag(57, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.prefer_vp9 {
+            w.write_tag(58, 0);
+            w.write_bool(x);
+        }
+        if let Some(x) = self.av1_quality_threshold {
+            w.write_tag(59, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field60 {
+            w.write_tag(60, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.is_prefetch {
+            w.write_tag(61, 0);
+            w.write_bool(x);
+        }
+        if let Some(x) = self.sabr_support_quality_constraints {
+            w.write_tag(62, 0);
+            w.write_bool(x);
+        }
+        if let Some(x) = &self.sabr_license_constraint {
+            w.write_tag(63, 2);
+            w.write_bytes(x);
+        }
+        if let Some(x) = self.allow_proxima_live_latency {
+            w.write_tag(64, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.sabr_force_proxima {
+            w.write_tag(66, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field67 {
+            w.write_tag(67, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.sabr_force_max_network_interruption_duration_ms {
+            w.write_tag(68, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = &self.audio_track_id {
+            w.write_tag(69, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = self.enable_voice_boost {
+            w.write_tag(76, 0);
+            w.write_bool(x);
+        }
+        if let Some(x) = &self.playback_authorization {
+            w.write_tag(79, 2);
+            w.write_message(&x.encode());
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -216,56 +483,408 @@ impl ClientAbrState {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                13 => if wt == 0 { out.time_since_last_manual_format_selection_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                14 => if wt == 0 { out.last_manual_direction = Some(zigzag_decode32(reader.read_varint()?)); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                16 => if wt == 0 { out.last_manual_selected_resolution = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                17 => if wt == 0 { out.detailed_network_type = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                18 => if wt == 0 { out.client_viewport_width = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                19 => if wt == 0 { out.client_viewport_height = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                20 => if wt == 0 { out.client_bitrate_cap_bytes_per_sec = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                21 => if wt == 0 { out.sticky_resolution = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                22 => if wt == 0 { out.client_viewport_is_flexible = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                23 => if wt == 0 { out.bandwidth_estimate = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                24 => if wt == 0 { out.min_audio_quality = AudioQuality::from_value(reader.read_varint()? as i32); if out.min_audio_quality.is_none() { unk.extend_from_slice(&bytes[start..reader.pos]); } } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                25 => if wt == 0 { out.max_audio_quality = AudioQuality::from_value(reader.read_varint()? as i32); if out.max_audio_quality.is_none() { unk.extend_from_slice(&bytes[start..reader.pos]); } } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                26 => if wt == 0 { out.video_quality_setting = VideoQualitySetting::from_value(reader.read_varint()? as i32); if out.video_quality_setting.is_none() { unk.extend_from_slice(&bytes[start..reader.pos]); } } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                27 => if wt == 0 { out.audio_route = PlaybackAudioRouteOutputType::from_value(reader.read_varint()? as i32); if out.audio_route.is_none() { unk.extend_from_slice(&bytes[start..reader.pos]); } } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                28 => if wt == 0 { out.player_time_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                29 => if wt == 0 { out.time_since_last_seek = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                30 => if wt == 0 { out.data_saver_mode = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                32 => if wt == 0 { out.network_metered_state = NetworkMeteredState::from_value(reader.read_varint()? as i32); if out.network_metered_state.is_none() { unk.extend_from_slice(&bytes[start..reader.pos]); } } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                34 => if wt == 0 { out.visibility = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                35 => if wt == 5 { out.playback_rate = Some(reader.read_float()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                36 => if wt == 0 { out.elapsed_wall_time_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                38 => if wt == 2 { out.media_capabilities = Some(MediaCapabilities::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                39 => if wt == 0 { out.time_since_last_action_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                40 => if wt == 0 { out.enabled_track_types_bitfield = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                43 => if wt == 0 { out.max_pacing_rate = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                44 => if wt == 0 { out.player_state = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                46 => if wt == 0 { out.drc_enabled = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                48 => if wt == 0 { out.field48 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                50 => if wt == 0 { out.field50 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                51 => if wt == 0 { out.field51 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                54 => if wt == 0 { out.sabr_report_request_cancellation_info = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                56 => if wt == 0 { out.disable_streaming_xhr = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                57 => if wt == 0 { out.field57 = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                58 => if wt == 0 { out.prefer_vp9 = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                59 => if wt == 0 { out.av1_quality_threshold = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                60 => if wt == 0 { out.field60 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                61 => if wt == 0 { out.is_prefetch = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                62 => if wt == 0 { out.sabr_support_quality_constraints = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                63 => if wt == 2 { out.sabr_license_constraint = Some(reader.read_bytes()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                64 => if wt == 0 { out.allow_proxima_live_latency = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                66 => if wt == 0 { out.sabr_force_proxima = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                67 => if wt == 0 { out.field67 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                68 => if wt == 0 { out.sabr_force_max_network_interruption_duration_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                69 => if wt == 2 { out.audio_track_id = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                76 => if wt == 0 { out.enable_voice_boost = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                79 => if wt == 2 { out.playback_authorization = Some(PlaybackAuthorization::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                13 => {
+                    if wt == 0 {
+                        out.time_since_last_manual_format_selection_ms =
+                            Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                14 => {
+                    if wt == 0 {
+                        out.last_manual_direction = Some(zigzag_decode32(reader.read_varint()?));
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                16 => {
+                    if wt == 0 {
+                        out.last_manual_selected_resolution = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                17 => {
+                    if wt == 0 {
+                        out.detailed_network_type = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                18 => {
+                    if wt == 0 {
+                        out.client_viewport_width = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                19 => {
+                    if wt == 0 {
+                        out.client_viewport_height = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                20 => {
+                    if wt == 0 {
+                        out.client_bitrate_cap_bytes_per_sec = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                21 => {
+                    if wt == 0 {
+                        out.sticky_resolution = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                22 => {
+                    if wt == 0 {
+                        out.client_viewport_is_flexible = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                23 => {
+                    if wt == 0 {
+                        out.bandwidth_estimate = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                24 => {
+                    if wt == 0 {
+                        out.min_audio_quality =
+                            AudioQuality::from_value(reader.read_varint()? as i32);
+                        if out.min_audio_quality.is_none() {
+                            unk.extend_from_slice(&bytes[start..reader.pos]);
+                        }
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                25 => {
+                    if wt == 0 {
+                        out.max_audio_quality =
+                            AudioQuality::from_value(reader.read_varint()? as i32);
+                        if out.max_audio_quality.is_none() {
+                            unk.extend_from_slice(&bytes[start..reader.pos]);
+                        }
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                26 => {
+                    if wt == 0 {
+                        out.video_quality_setting =
+                            VideoQualitySetting::from_value(reader.read_varint()? as i32);
+                        if out.video_quality_setting.is_none() {
+                            unk.extend_from_slice(&bytes[start..reader.pos]);
+                        }
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                27 => {
+                    if wt == 0 {
+                        out.audio_route =
+                            PlaybackAudioRouteOutputType::from_value(reader.read_varint()? as i32);
+                        if out.audio_route.is_none() {
+                            unk.extend_from_slice(&bytes[start..reader.pos]);
+                        }
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                28 => {
+                    if wt == 0 {
+                        out.player_time_ms = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                29 => {
+                    if wt == 0 {
+                        out.time_since_last_seek = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                30 => {
+                    if wt == 0 {
+                        out.data_saver_mode = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                32 => {
+                    if wt == 0 {
+                        out.network_metered_state =
+                            NetworkMeteredState::from_value(reader.read_varint()? as i32);
+                        if out.network_metered_state.is_none() {
+                            unk.extend_from_slice(&bytes[start..reader.pos]);
+                        }
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                34 => {
+                    if wt == 0 {
+                        out.visibility = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                35 => {
+                    if wt == 5 {
+                        out.playback_rate = Some(reader.read_float()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                36 => {
+                    if wt == 0 {
+                        out.elapsed_wall_time_ms = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                38 => {
+                    if wt == 2 {
+                        out.media_capabilities =
+                            Some(MediaCapabilities::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                39 => {
+                    if wt == 0 {
+                        out.time_since_last_action_ms = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                40 => {
+                    if wt == 0 {
+                        out.enabled_track_types_bitfield = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                43 => {
+                    if wt == 0 {
+                        out.max_pacing_rate = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                44 => {
+                    if wt == 0 {
+                        out.player_state = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                46 => {
+                    if wt == 0 {
+                        out.drc_enabled = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                48 => {
+                    if wt == 0 {
+                        out.field48 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                50 => {
+                    if wt == 0 {
+                        out.field50 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                51 => {
+                    if wt == 0 {
+                        out.field51 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                54 => {
+                    if wt == 0 {
+                        out.sabr_report_request_cancellation_info =
+                            Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                56 => {
+                    if wt == 0 {
+                        out.disable_streaming_xhr = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                57 => {
+                    if wt == 0 {
+                        out.field57 = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                58 => {
+                    if wt == 0 {
+                        out.prefer_vp9 = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                59 => {
+                    if wt == 0 {
+                        out.av1_quality_threshold = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                60 => {
+                    if wt == 0 {
+                        out.field60 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                61 => {
+                    if wt == 0 {
+                        out.is_prefetch = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                62 => {
+                    if wt == 0 {
+                        out.sabr_support_quality_constraints = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                63 => {
+                    if wt == 2 {
+                        out.sabr_license_constraint = Some(reader.read_bytes()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                64 => {
+                    if wt == 0 {
+                        out.allow_proxima_live_latency = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                66 => {
+                    if wt == 0 {
+                        out.sabr_force_proxima = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                67 => {
+                    if wt == 0 {
+                        out.field67 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                68 => {
+                    if wt == 0 {
+                        out.sabr_force_max_network_interruption_duration_ms =
+                            Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                69 => {
+                    if wt == 2 {
+                        out.audio_track_id = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                76 => {
+                    if wt == 0 {
+                        out.enable_voice_boost = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                79 => {
+                    if wt == 2 {
+                        out.playback_authorization =
+                            Some(PlaybackAuthorization::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -291,14 +910,38 @@ pub struct StreamerContext {
 impl StreamerContext {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.client_info { w.write_tag(1, 2); w.write_message(&x.encode()); }
-        if let Some(x) = &self.po_token { w.write_tag(2, 2); w.write_bytes(x); }
-        if let Some(x) = &self.playback_cookie { w.write_tag(3, 2); w.write_bytes(x); }
-        if let Some(x) = &self.gp { w.write_tag(4, 2); w.write_bytes(x); }
-        for e in &self.sabr_contexts { w.write_tag(5, 2); w.write_message(&e.encode()); }
-        for e in &self.unsent_sabr_contexts { w.write_tag(6, 0); w.write_int32(*e); }
-        if let Some(x) = &self.field7 { w.write_tag(7, 2); w.write_string(x); }
-        if let Some(x) = &self.field8 { w.write_tag(8, 2); w.write_message(&x.encode()); }
+        if let Some(x) = &self.client_info {
+            w.write_tag(1, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = &self.po_token {
+            w.write_tag(2, 2);
+            w.write_bytes(x);
+        }
+        if let Some(x) = &self.playback_cookie {
+            w.write_tag(3, 2);
+            w.write_bytes(x);
+        }
+        if let Some(x) = &self.gp {
+            w.write_tag(4, 2);
+            w.write_bytes(x);
+        }
+        for e in &self.sabr_contexts {
+            w.write_tag(5, 2);
+            w.write_message(&e.encode());
+        }
+        for e in &self.unsent_sabr_contexts {
+            w.write_tag(6, 0);
+            w.write_int32(*e);
+        }
+        if let Some(x) = &self.field7 {
+            w.write_tag(7, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = &self.field8 {
+            w.write_tag(8, 2);
+            w.write_message(&x.encode());
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -310,22 +953,86 @@ impl StreamerContext {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.client_info = Some(ClientInfo::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 2 { out.po_token = Some(reader.read_bytes()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 2 { out.playback_cookie = Some(reader.read_bytes()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                4 => if wt == 2 { out.gp = Some(reader.read_bytes()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                5 => if wt == 2 { out.sabr_contexts.push(SabrContext::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.client_info = Some(ClientInfo::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        out.po_token = Some(reader.read_bytes()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 2 {
+                        out.playback_cookie = Some(reader.read_bytes()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 2 {
+                        out.gp = Some(reader.read_bytes()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 2 {
+                        out.sabr_contexts
+                            .push(SabrContext::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
                 6 => match wt {
                     0 => out.unsent_sabr_contexts.push(reader.read_varint()? as i32),
-                    2 => { let packed = reader.read_bytes()?; let mut sub = WireReader::new(&packed); while !sub.exhausted() { out.unsent_sabr_contexts.push(sub.read_varint()? as i32); } }
-                    _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                    2 => {
+                        let packed = reader.read_bytes()?;
+                        let mut sub = WireReader::new(&packed);
+                        while !sub.exhausted() {
+                            out.unsent_sabr_contexts.push(sub.read_varint()? as i32);
+                        }
+                    }
+                    _ => {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                },
+                7 => {
+                    if wt == 2 {
+                        out.field7 = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
                 }
-                7 => if wt == 2 { out.field7 = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                8 => if wt == 2 { out.field8 = Some(Gqa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                8 => {
+                    if wt == 2 {
+                        out.field8 = Some(Gqa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -366,29 +1073,98 @@ pub struct ClientInfo {
 impl ClientInfo {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.device_make { w.write_tag(12, 2); w.write_string(x); }
-        if let Some(x) = &self.device_model { w.write_tag(13, 2); w.write_string(x); }
-        if let Some(x) = self.client_name { w.write_tag(16, 0); w.write_int32(x); }
-        if let Some(x) = &self.client_version { w.write_tag(17, 2); w.write_string(x); }
-        if let Some(x) = &self.os_name { w.write_tag(18, 2); w.write_string(x); }
-        if let Some(x) = &self.os_version { w.write_tag(19, 2); w.write_string(x); }
-        if let Some(x) = &self.accept_language { w.write_tag(21, 2); w.write_string(x); }
-        if let Some(x) = &self.accept_region { w.write_tag(22, 2); w.write_string(x); }
-        if let Some(x) = self.screen_width_points { w.write_tag(37, 0); w.write_int32(x); }
-        if let Some(x) = self.screen_height_points { w.write_tag(38, 0); w.write_int32(x); }
-        if let Some(x) = self.screen_width_inches { w.write_tag(39, 5); w.write_float(x); }
-        if let Some(x) = self.screen_height_inches { w.write_tag(40, 5); w.write_float(x); }
-        if let Some(x) = self.screen_pixel_density { w.write_tag(41, 0); w.write_int32(x); }
-        if let Some(x) = self.client_form_factor { w.write_tag(46, 0); w.write_enum(x); }
-        if let Some(x) = self.gmscore_version_code { w.write_tag(50, 0); w.write_int32(x); }
-        if let Some(x) = self.window_width_points { w.write_tag(55, 0); w.write_int32(x); }
-        if let Some(x) = self.window_height_points { w.write_tag(56, 0); w.write_int32(x); }
-        if let Some(x) = self.android_sdk_version { w.write_tag(64, 0); w.write_int32(x); }
-        if let Some(x) = self.screen_density_float { w.write_tag(65, 5); w.write_float(x); }
-        if let Some(x) = self.utc_offset_minutes { w.write_tag(67, 0); w.write_int64(x); }
-        if let Some(x) = &self.time_zone { w.write_tag(80, 2); w.write_string(x); }
-        if let Some(x) = &self.chipset { w.write_tag(92, 2); w.write_string(x); }
-        if let Some(x) = &self.gl_device_info { w.write_tag(102, 2); w.write_message(&x.encode()); }
+        if let Some(x) = &self.device_make {
+            w.write_tag(12, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = &self.device_model {
+            w.write_tag(13, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = self.client_name {
+            w.write_tag(16, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = &self.client_version {
+            w.write_tag(17, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = &self.os_name {
+            w.write_tag(18, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = &self.os_version {
+            w.write_tag(19, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = &self.accept_language {
+            w.write_tag(21, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = &self.accept_region {
+            w.write_tag(22, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = self.screen_width_points {
+            w.write_tag(37, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.screen_height_points {
+            w.write_tag(38, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.screen_width_inches {
+            w.write_tag(39, 5);
+            w.write_float(x);
+        }
+        if let Some(x) = self.screen_height_inches {
+            w.write_tag(40, 5);
+            w.write_float(x);
+        }
+        if let Some(x) = self.screen_pixel_density {
+            w.write_tag(41, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.client_form_factor {
+            w.write_tag(46, 0);
+            w.write_enum(x);
+        }
+        if let Some(x) = self.gmscore_version_code {
+            w.write_tag(50, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.window_width_points {
+            w.write_tag(55, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.window_height_points {
+            w.write_tag(56, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.android_sdk_version {
+            w.write_tag(64, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.screen_density_float {
+            w.write_tag(65, 5);
+            w.write_float(x);
+        }
+        if let Some(x) = self.utc_offset_minutes {
+            w.write_tag(67, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = &self.time_zone {
+            w.write_tag(80, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = &self.chipset {
+            w.write_tag(92, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = &self.gl_device_info {
+            w.write_tag(102, 2);
+            w.write_message(&x.encode());
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -400,33 +1176,203 @@ impl ClientInfo {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                12 => if wt == 2 { out.device_make = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                13 => if wt == 2 { out.device_model = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                16 => if wt == 0 { out.client_name = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                17 => if wt == 2 { out.client_version = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                18 => if wt == 2 { out.os_name = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                19 => if wt == 2 { out.os_version = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                21 => if wt == 2 { out.accept_language = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                22 => if wt == 2 { out.accept_region = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                37 => if wt == 0 { out.screen_width_points = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                38 => if wt == 0 { out.screen_height_points = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                39 => if wt == 5 { out.screen_width_inches = Some(reader.read_float()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                40 => if wt == 5 { out.screen_height_inches = Some(reader.read_float()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                41 => if wt == 0 { out.screen_pixel_density = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                46 => if wt == 0 { out.client_form_factor = ClientFormFactor::from_value(reader.read_varint()? as i32); if out.client_form_factor.is_none() { unk.extend_from_slice(&bytes[start..reader.pos]); } } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                50 => if wt == 0 { out.gmscore_version_code = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                55 => if wt == 0 { out.window_width_points = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                56 => if wt == 0 { out.window_height_points = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                64 => if wt == 0 { out.android_sdk_version = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                65 => if wt == 5 { out.screen_density_float = Some(reader.read_float()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                67 => if wt == 0 { out.utc_offset_minutes = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                80 => if wt == 2 { out.time_zone = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                92 => if wt == 2 { out.chipset = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                102 => if wt == 2 { out.gl_device_info = Some(GLDeviceInfo::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                12 => {
+                    if wt == 2 {
+                        out.device_make = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                13 => {
+                    if wt == 2 {
+                        out.device_model = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                16 => {
+                    if wt == 0 {
+                        out.client_name = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                17 => {
+                    if wt == 2 {
+                        out.client_version = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                18 => {
+                    if wt == 2 {
+                        out.os_name = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                19 => {
+                    if wt == 2 {
+                        out.os_version = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                21 => {
+                    if wt == 2 {
+                        out.accept_language = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                22 => {
+                    if wt == 2 {
+                        out.accept_region = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                37 => {
+                    if wt == 0 {
+                        out.screen_width_points = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                38 => {
+                    if wt == 0 {
+                        out.screen_height_points = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                39 => {
+                    if wt == 5 {
+                        out.screen_width_inches = Some(reader.read_float()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                40 => {
+                    if wt == 5 {
+                        out.screen_height_inches = Some(reader.read_float()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                41 => {
+                    if wt == 0 {
+                        out.screen_pixel_density = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                46 => {
+                    if wt == 0 {
+                        out.client_form_factor =
+                            ClientFormFactor::from_value(reader.read_varint()? as i32);
+                        if out.client_form_factor.is_none() {
+                            unk.extend_from_slice(&bytes[start..reader.pos]);
+                        }
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                50 => {
+                    if wt == 0 {
+                        out.gmscore_version_code = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                55 => {
+                    if wt == 0 {
+                        out.window_width_points = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                56 => {
+                    if wt == 0 {
+                        out.window_height_points = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                64 => {
+                    if wt == 0 {
+                        out.android_sdk_version = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                65 => {
+                    if wt == 5 {
+                        out.screen_density_float = Some(reader.read_float()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                67 => {
+                    if wt == 0 {
+                        out.utc_offset_minutes = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                80 => {
+                    if wt == 2 {
+                        out.time_zone = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                92 => {
+                    if wt == 2 {
+                        out.chipset = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                102 => {
+                    if wt == 2 {
+                        out.gl_device_info = Some(GLDeviceInfo::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -447,9 +1393,18 @@ pub struct GLDeviceInfo {
 impl GLDeviceInfo {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.gl_renderer { w.write_tag(1, 2); w.write_string(x); }
-        if let Some(x) = self.gl_es_version_major { w.write_tag(2, 0); w.write_int32(x); }
-        if let Some(x) = self.gl_es_version_minor { w.write_tag(3, 0); w.write_int32(x); }
+        if let Some(x) = &self.gl_renderer {
+            w.write_tag(1, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = self.gl_es_version_major {
+            w.write_tag(2, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.gl_es_version_minor {
+            w.write_tag(3, 0);
+            w.write_int32(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -461,13 +1416,39 @@ impl GLDeviceInfo {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.gl_renderer = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 0 { out.gl_es_version_major = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 0 { out.gl_es_version_minor = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.gl_renderer = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        out.gl_es_version_major = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        out.gl_es_version_minor = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -487,8 +1468,14 @@ pub struct SabrContext {
 impl SabrContext {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = self.r#type { w.write_tag(1, 0); w.write_int32(x); }
-        if let Some(x) = &self.value { w.write_tag(2, 2); w.write_bytes(x); }
+        if let Some(x) = self.r#type {
+            w.write_tag(1, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = &self.value {
+            w.write_tag(2, 2);
+            w.write_bytes(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -500,12 +1487,31 @@ impl SabrContext {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { out.r#type = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 2 { out.value = Some(reader.read_bytes()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 0 {
+                        out.r#type = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        out.value = Some(reader.read_bytes()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -525,8 +1531,14 @@ pub struct Gqa {
 impl Gqa {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.field1 { w.write_tag(1, 2); w.write_bytes(x); }
-        if let Some(x) = &self.field2 { w.write_tag(2, 2); w.write_message(&x.encode()); }
+        if let Some(x) = &self.field1 {
+            w.write_tag(1, 2);
+            w.write_bytes(x);
+        }
+        if let Some(x) = &self.field2 {
+            w.write_tag(2, 2);
+            w.write_message(&x.encode());
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -538,12 +1550,31 @@ impl Gqa {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.field1 = Some(reader.read_bytes()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 2 { out.field2 = Some(Hqa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.field1 = Some(reader.read_bytes()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        out.field2 = Some(Hqa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -563,8 +1594,14 @@ pub struct Hqa {
 impl Hqa {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = self.code { w.write_tag(1, 0); w.write_int32(x); }
-        if let Some(x) = &self.message { w.write_tag(2, 2); w.write_string(x); }
+        if let Some(x) = self.code {
+            w.write_tag(1, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = &self.message {
+            w.write_tag(2, 2);
+            w.write_string(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -576,12 +1613,31 @@ impl Hqa {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { out.code = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 2 { out.message = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 0 {
+                        out.code = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        out.message = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -608,15 +1664,42 @@ pub struct BufferedRange {
 impl BufferedRange {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.format_id { w.write_tag(1, 2); w.write_message(&x.encode()); }
-        if let Some(x) = self.start_time_ms { w.write_tag(2, 0); w.write_int64(x); }
-        if let Some(x) = self.duration_ms { w.write_tag(3, 0); w.write_int64(x); }
-        if let Some(x) = self.start_segment_index { w.write_tag(4, 0); w.write_int32(x); }
-        if let Some(x) = self.end_segment_index { w.write_tag(5, 0); w.write_int32(x); }
-        if let Some(x) = &self.time_range { w.write_tag(6, 2); w.write_message(&x.encode()); }
-        if let Some(x) = &self.field9 { w.write_tag(9, 2); w.write_message(&x.encode()); }
-        if let Some(x) = &self.field11 { w.write_tag(11, 2); w.write_message(&x.encode()); }
-        if let Some(x) = &self.field12 { w.write_tag(12, 2); w.write_message(&x.encode()); }
+        if let Some(x) = &self.format_id {
+            w.write_tag(1, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = self.start_time_ms {
+            w.write_tag(2, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.duration_ms {
+            w.write_tag(3, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.start_segment_index {
+            w.write_tag(4, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.end_segment_index {
+            w.write_tag(5, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = &self.time_range {
+            w.write_tag(6, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = &self.field9 {
+            w.write_tag(9, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = &self.field11 {
+            w.write_tag(11, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = &self.field12 {
+            w.write_tag(12, 2);
+            w.write_message(&x.encode());
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -628,19 +1711,87 @@ impl BufferedRange {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.format_id = Some(FormatId::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 0 { out.start_time_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 0 { out.duration_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                4 => if wt == 0 { out.start_segment_index = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                5 => if wt == 0 { out.end_segment_index = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                6 => if wt == 2 { out.time_range = Some(TimeRange::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                9 => if wt == 2 { out.field9 = Some(Kob::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                11 => if wt == 2 { out.field11 = Some(YPa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                12 => if wt == 2 { out.field12 = Some(YPa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.format_id = Some(FormatId::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        out.start_time_ms = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        out.duration_ms = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        out.start_segment_index = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 0 {
+                        out.end_segment_index = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 2 {
+                        out.time_range = Some(TimeRange::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                9 => {
+                    if wt == 2 {
+                        out.field9 = Some(Kob::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                11 => {
+                    if wt == 2 {
+                        out.field11 = Some(YPa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                12 => {
+                    if wt == 2 {
+                        out.field12 = Some(YPa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -667,15 +1818,42 @@ pub struct Zpa {
 impl Zpa {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.format_id { w.write_tag(1, 2); w.write_message(&x.encode()); }
-        if let Some(x) = self.start_time_ms { w.write_tag(2, 0); w.write_int64(x); }
-        if let Some(x) = self.duration_ms { w.write_tag(3, 0); w.write_int64(x); }
-        if let Some(x) = self.field4 { w.write_tag(4, 0); w.write_int32(x); }
-        if let Some(x) = self.sequence_number { w.write_tag(5, 0); w.write_int32(x); }
-        if let Some(x) = &self.time_range { w.write_tag(6, 2); w.write_message(&x.encode()); }
-        if let Some(x) = &self.field9 { w.write_tag(9, 2); w.write_message(&x.encode()); }
-        if let Some(x) = &self.field11 { w.write_tag(11, 2); w.write_message(&x.encode()); }
-        if let Some(x) = &self.field12 { w.write_tag(12, 2); w.write_message(&x.encode()); }
+        if let Some(x) = &self.format_id {
+            w.write_tag(1, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = self.start_time_ms {
+            w.write_tag(2, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.duration_ms {
+            w.write_tag(3, 0);
+            w.write_int64(x);
+        }
+        if let Some(x) = self.field4 {
+            w.write_tag(4, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.sequence_number {
+            w.write_tag(5, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = &self.time_range {
+            w.write_tag(6, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = &self.field9 {
+            w.write_tag(9, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = &self.field11 {
+            w.write_tag(11, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = &self.field12 {
+            w.write_tag(12, 2);
+            w.write_message(&x.encode());
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -687,19 +1865,87 @@ impl Zpa {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.format_id = Some(FormatId::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 0 { out.start_time_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 0 { out.duration_ms = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                4 => if wt == 0 { out.field4 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                5 => if wt == 0 { out.sequence_number = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                6 => if wt == 2 { out.time_range = Some(TimeRange::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                9 => if wt == 2 { out.field9 = Some(Kob::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                11 => if wt == 2 { out.field11 = Some(YPa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                12 => if wt == 2 { out.field12 = Some(YPa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.format_id = Some(FormatId::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        out.start_time_ms = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        out.duration_ms = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        out.field4 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 0 {
+                        out.sequence_number = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 2 {
+                        out.time_range = Some(TimeRange::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                9 => {
+                    if wt == 2 {
+                        out.field9 = Some(Kob::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                11 => {
+                    if wt == 2 {
+                        out.field11 = Some(YPa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                12 => {
+                    if wt == 2 {
+                        out.field12 = Some(YPa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -720,9 +1966,18 @@ pub struct Pqa {
 impl Pqa {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        for e in &self.format_ids { w.write_tag(1, 2); w.write_message(&e.encode()); }
-        for e in &self.ud { w.write_tag(2, 2); w.write_message(&e.encode()); }
-        if let Some(x) = &self.clip_id { w.write_tag(3, 2); w.write_string(x); }
+        for e in &self.format_ids {
+            w.write_tag(1, 2);
+            w.write_message(&e.encode());
+        }
+        for e in &self.ud {
+            w.write_tag(2, 2);
+            w.write_message(&e.encode());
+        }
+        if let Some(x) = &self.clip_id {
+            w.write_tag(3, 2);
+            w.write_string(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -734,13 +1989,40 @@ impl Pqa {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.format_ids.push(FormatId::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 2 { out.ud.push(Zpa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 2 { out.clip_id = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.format_ids
+                            .push(FormatId::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        out.ud.push(Zpa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 2 {
+                        out.clip_id = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -764,11 +2046,26 @@ pub struct Lo {
 impl Lo {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.format_id { w.write_tag(1, 2); w.write_message(&x.encode()); }
-        if let Some(x) = self.Lj { w.write_tag(2, 0); w.write_int32(x); }
-        if let Some(x) = self.sequence_number { w.write_tag(3, 0); w.write_int32(x); }
-        if let Some(x) = &self.field4 { w.write_tag(4, 2); w.write_message(&x.encode()); }
-        if let Some(x) = self.MZ { w.write_tag(5, 0); w.write_int32(x); }
+        if let Some(x) = &self.format_id {
+            w.write_tag(1, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = self.Lj {
+            w.write_tag(2, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.sequence_number {
+            w.write_tag(3, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = &self.field4 {
+            w.write_tag(4, 2);
+            w.write_message(&x.encode());
+        }
+        if let Some(x) = self.MZ {
+            w.write_tag(5, 0);
+            w.write_int32(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -780,15 +2077,55 @@ impl Lo {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.format_id = Some(FormatId::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 0 { out.Lj = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 0 { out.sequence_number = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                4 => if wt == 2 { out.field4 = Some(Field4::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                5 => if wt == 0 { out.MZ = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.format_id = Some(FormatId::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        out.Lj = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        out.sequence_number = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 2 {
+                        out.field4 = Some(Field4::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 0 {
+                        out.MZ = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -809,9 +2146,18 @@ pub struct Field4 {
 impl Field4 {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = self.field1 { w.write_tag(1, 0); w.write_int32(x); }
-        if let Some(x) = self.field2 { w.write_tag(2, 0); w.write_int32(x); }
-        if let Some(x) = self.field3 { w.write_tag(3, 0); w.write_int32(x); }
+        if let Some(x) = self.field1 {
+            w.write_tag(1, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field2 {
+            w.write_tag(2, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field3 {
+            w.write_tag(3, 0);
+            w.write_int32(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -823,13 +2169,39 @@ impl Field4 {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { out.field1 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 0 { out.field2 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 0 { out.field3 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 0 {
+                        out.field1 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        out.field2 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        out.field3 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -853,12 +2225,30 @@ pub struct OQa {
 impl OQa {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        for e in &self.field1 { w.write_tag(1, 2); w.write_string(e); }
-        if let Some(x) = &self.field2 { w.write_tag(2, 2); w.write_bytes(x); }
-        if let Some(x) = &self.field3 { w.write_tag(3, 2); w.write_string(x); }
-        if let Some(x) = self.field4 { w.write_tag(4, 0); w.write_int32(x); }
-        if let Some(x) = self.field5 { w.write_tag(5, 0); w.write_int32(x); }
-        if let Some(x) = &self.field6 { w.write_tag(6, 2); w.write_string(x); }
+        for e in &self.field1 {
+            w.write_tag(1, 2);
+            w.write_string(e);
+        }
+        if let Some(x) = &self.field2 {
+            w.write_tag(2, 2);
+            w.write_bytes(x);
+        }
+        if let Some(x) = &self.field3 {
+            w.write_tag(3, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = self.field4 {
+            w.write_tag(4, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field5 {
+            w.write_tag(5, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = &self.field6 {
+            w.write_tag(6, 2);
+            w.write_string(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -870,16 +2260,63 @@ impl OQa {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.field1.push(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 2 { out.field2 = Some(reader.read_bytes()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 2 { out.field3 = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                4 => if wt == 0 { out.field4 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                5 => if wt == 0 { out.field5 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                6 => if wt == 2 { out.field6 = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.field1.push(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        out.field2 = Some(reader.read_bytes()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 2 {
+                        out.field3 = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        out.field4 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 0 {
+                        out.field5 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 2 {
+                        out.field6 = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -899,7 +2336,10 @@ pub struct Kob {
 impl Kob {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        for e in &self.EW { w.write_tag(1, 2); w.write_message(&e.encode()); }
+        for e in &self.EW {
+            w.write_tag(1, 2);
+            w.write_message(&e.encode());
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -911,11 +2351,23 @@ impl Kob {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.EW.push(Pa::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.EW.push(Pa::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -935,8 +2387,14 @@ pub struct Pa {
 impl Pa {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = &self.video_id { w.write_tag(1, 2); w.write_string(x); }
-        if let Some(x) = self.lmt { w.write_tag(2, 0); w.write_uint64(x); }
+        if let Some(x) = &self.video_id {
+            w.write_tag(1, 2);
+            w.write_string(x);
+        }
+        if let Some(x) = self.lmt {
+            w.write_tag(2, 0);
+            w.write_uint64(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -948,12 +2406,31 @@ impl Pa {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.video_id = Some(reader.read_string()?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 0 { out.lmt = Some(reader.read_varint()? as i64); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.video_id = Some(reader.read_string()?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        out.lmt = Some(reader.read_varint()? as i64);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -974,9 +2451,18 @@ pub struct YPa {
 impl YPa {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = self.field1 { w.write_tag(1, 0); w.write_int32(x); }
-        if let Some(x) = self.field2 { w.write_tag(2, 0); w.write_int32(x); }
-        if let Some(x) = self.field3 { w.write_tag(3, 0); w.write_int32(x); }
+        if let Some(x) = self.field1 {
+            w.write_tag(1, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field2 {
+            w.write_tag(2, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.field3 {
+            w.write_tag(3, 0);
+            w.write_int32(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -988,13 +2474,39 @@ impl YPa {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { out.field1 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 0 { out.field2 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 0 { out.field3 = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 0 {
+                        out.field1 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        out.field2 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        out.field3 = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -1015,9 +2527,18 @@ pub struct MediaCapabilities {
 impl MediaCapabilities {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        for e in &self.video_format_capabilities { w.write_tag(1, 2); w.write_message(&e.encode()); }
-        for e in &self.audio_format_capabilities { w.write_tag(2, 2); w.write_message(&e.encode()); }
-        if let Some(x) = self.hdr_mode_bitmask { w.write_tag(5, 0); w.write_int32(x); }
+        for e in &self.video_format_capabilities {
+            w.write_tag(1, 2);
+            w.write_message(&e.encode());
+        }
+        for e in &self.audio_format_capabilities {
+            w.write_tag(2, 2);
+            w.write_message(&e.encode());
+        }
+        if let Some(x) = self.hdr_mode_bitmask {
+            w.write_tag(5, 0);
+            w.write_int32(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -1029,13 +2550,41 @@ impl MediaCapabilities {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 2 { out.video_format_capabilities.push(VideoFormatCapability::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 2 { out.audio_format_capabilities.push(AudioFormatCapability::decode(&reader.read_bytes()?)?); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                5 => if wt == 0 { out.hdr_mode_bitmask = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 2 {
+                        out.video_format_capabilities
+                            .push(VideoFormatCapability::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 2 {
+                        out.audio_format_capabilities
+                            .push(AudioFormatCapability::decode(&reader.read_bytes()?)?);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                5 => {
+                    if wt == 0 {
+                        out.hdr_mode_bitmask = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -1059,12 +2608,30 @@ pub struct VideoFormatCapability {
 impl VideoFormatCapability {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = self.video_codec { w.write_tag(1, 0); w.write_int32(x); }
-        if let Some(x) = self.max_height { w.write_tag(3, 0); w.write_int32(x); }
-        if let Some(x) = self.max_width { w.write_tag(4, 0); w.write_int32(x); }
-        if let Some(x) = self.max_framerate { w.write_tag(11, 0); w.write_int32(x); }
-        if let Some(x) = self.max_bitrate_bps { w.write_tag(12, 0); w.write_int32(x); }
-        if let Some(x) = self.is_10_bit_supported { w.write_tag(15, 0); w.write_bool(x); }
+        if let Some(x) = self.video_codec {
+            w.write_tag(1, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.max_height {
+            w.write_tag(3, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.max_width {
+            w.write_tag(4, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.max_framerate {
+            w.write_tag(11, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.max_bitrate_bps {
+            w.write_tag(12, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.is_10_bit_supported {
+            w.write_tag(15, 0);
+            w.write_bool(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -1076,16 +2643,63 @@ impl VideoFormatCapability {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { out.video_codec = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 0 { out.max_height = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                4 => if wt == 0 { out.max_width = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                11 => if wt == 0 { out.max_framerate = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                12 => if wt == 0 { out.max_bitrate_bps = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                15 => if wt == 0 { out.is_10_bit_supported = Some(reader.read_varint()? != 0); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 0 {
+                        out.video_codec = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        out.max_height = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                4 => {
+                    if wt == 0 {
+                        out.max_width = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                11 => {
+                    if wt == 0 {
+                        out.max_framerate = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                12 => {
+                    if wt == 0 {
+                        out.max_bitrate_bps = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                15 => {
+                    if wt == 0 {
+                        out.is_10_bit_supported = Some(reader.read_varint()? != 0);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -1107,10 +2721,22 @@ pub struct AudioFormatCapability {
 impl AudioFormatCapability {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = WireWriter::new();
-        if let Some(x) = self.audio_codec { w.write_tag(1, 0); w.write_int32(x); }
-        if let Some(x) = self.num_channels { w.write_tag(2, 0); w.write_int32(x); }
-        if let Some(x) = self.max_bitrate_bps { w.write_tag(3, 0); w.write_int32(x); }
-        if let Some(x) = self.spatial_capability_bitmask { w.write_tag(6, 0); w.write_int32(x); }
+        if let Some(x) = self.audio_codec {
+            w.write_tag(1, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.num_channels {
+            w.write_tag(2, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.max_bitrate_bps {
+            w.write_tag(3, 0);
+            w.write_int32(x);
+        }
+        if let Some(x) = self.spatial_capability_bitmask {
+            w.write_tag(6, 0);
+            w.write_int32(x);
+        }
         w.write_raw(&self.unknown_fields);
         w.into_bytes()
     }
@@ -1122,14 +2748,47 @@ impl AudioFormatCapability {
         while !reader.exhausted() {
             let start = reader.pos;
             let raw_tag = reader.read_tag()?;
-            if raw_tag == -1 { break; }
+            if raw_tag == -1 {
+                break;
+            }
             let wt = raw_tag & 7;
             match raw_tag >> 3 {
-                1 => if wt == 0 { out.audio_codec = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                2 => if wt == 0 { out.num_channels = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                3 => if wt == 0 { out.max_bitrate_bps = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                6 => if wt == 0 { out.spatial_capability_bitmask = Some(reader.read_varint()? as i32); } else { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
-                _ => { reader.skip(wt)?; unk.extend_from_slice(&bytes[start..reader.pos]); }
+                1 => {
+                    if wt == 0 {
+                        out.audio_codec = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                2 => {
+                    if wt == 0 {
+                        out.num_channels = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                3 => {
+                    if wt == 0 {
+                        out.max_bitrate_bps = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                6 => {
+                    if wt == 0 {
+                        out.spatial_capability_bitmask = Some(reader.read_varint()? as i32);
+                    } else {
+                        reader.skip(wt)?;
+                        unk.extend_from_slice(&bytes[start..reader.pos]);
+                    }
+                }
+                _ => {
+                    reader.skip(wt)?;
+                    unk.extend_from_slice(&bytes[start..reader.pos]);
+                }
             }
         }
         out.unknown_fields = unk;
@@ -1239,7 +2898,12 @@ mod tests {
             unsent_sabr_contexts: vec![7, 9],
             ..Default::default()
         };
-        check_fixture(fixture, &expected, StreamerContext::decode, StreamerContext::encode);
+        check_fixture(
+            fixture,
+            &expected,
+            StreamerContext::decode,
+            StreamerContext::encode,
+        );
     }
 
     #[test]
@@ -1581,7 +3245,12 @@ mod tests {
             }),
             ..Default::default()
         };
-        check_fixture(fixture, &expected, ClientAbrState::decode, ClientAbrState::encode);
+        check_fixture(
+            fixture,
+            &expected,
+            ClientAbrState::decode,
+            ClientAbrState::encode,
+        );
     }
 
     #[test]
@@ -1651,7 +3320,12 @@ mod tests {
             gl_es_version_minor: Some(2),
             ..Default::default()
         };
-        check_fixture(fixture, &expected, GLDeviceInfo::decode, GLDeviceInfo::encode);
+        check_fixture(
+            fixture,
+            &expected,
+            GLDeviceInfo::decode,
+            GLDeviceInfo::encode,
+        );
     }
 
     #[test]
@@ -1744,7 +3418,12 @@ mod tests {
             }),
             ..Default::default()
         };
-        check_fixture(fixture, &expected, BufferedRange::decode, BufferedRange::encode);
+        check_fixture(
+            fixture,
+            &expected,
+            BufferedRange::decode,
+            BufferedRange::encode,
+        );
     }
 
     #[test]

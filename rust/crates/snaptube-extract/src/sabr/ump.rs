@@ -325,8 +325,7 @@ mod tests {
         let big_payload: Vec<u8> = (0..100_000).map(|i| (i % 251) as u8).collect();
         let stream = ump_stream(&[ump_part(21, &big_payload), ump_part(22, &[7])]);
         let mut parts: Vec<UmpPart> = Vec::new();
-        UmpStreamReader::new(ChunkedReader::new(stream, 3))
-            .read_parts(|part| parts.push(part));
+        UmpStreamReader::new(ChunkedReader::new(stream, 3)).read_parts(|part| parts.push(part));
         assert_eq!(2, parts.len());
         assert_eq!(big_payload, parts[0].payload);
         assert_eq!(
@@ -340,7 +339,18 @@ mod tests {
 
     #[test]
     fn reader_varint_matches_wire_codec() {
-        for value in [0, 1, 127, 128, 300, 16_383, 16_384, 2_097_151, 2_097_152, 268_435_455] {
+        for value in [
+            0,
+            1,
+            127,
+            128,
+            300,
+            16_383,
+            16_384,
+            2_097_151,
+            2_097_152,
+            268_435_455,
+        ] {
             let mut reader = UmpStreamReader::new(Cursor::new(ump_varint::encode(value).unwrap()));
             assert_eq!(value, reader.read_varint(), "varint {value}");
         }

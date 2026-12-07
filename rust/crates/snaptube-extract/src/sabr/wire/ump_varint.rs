@@ -177,14 +177,8 @@ mod tests {
         assert_eq!(decode(&[0xE0, 0x00, 0x00, 0x02], 0), Some((2097152, 4)));
         assert_eq!(encode(2097152).unwrap(), vec![0xE0, 0x00, 0x00, 0x02]);
         // Max: 268435455 = 15 + 255*16 + 255*4096 + 255*1048576 -> b0 = 224|15 = 0xEF, rest 0xFF.
-        assert_eq!(
-            decode(&[0xEF, 0xFF, 0xFF, 0xFF], 0),
-            Some((268435455, 4))
-        );
-        assert_eq!(
-            encode(268435455).unwrap(),
-            vec![0xEF, 0xFF, 0xFF, 0xFF]
-        );
+        assert_eq!(decode(&[0xEF, 0xFF, 0xFF, 0xFF], 0), Some((268435455, 4)));
+        assert_eq!(encode(268435455).unwrap(), vec![0xEF, 0xFF, 0xFF, 0xFF]);
     }
 
     #[test]
@@ -204,10 +198,7 @@ mod tests {
         // lead byte >= 240 (here 0xFF); the encoder emits its canonical
         // 0xF0 lead for the same value.
         assert_eq!(decode(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF], 0), Some((-1, 5)));
-        assert_eq!(
-            encode(-1).unwrap(),
-            vec![0xF0, 0xFF, 0xFF, 0xFF, 0xFF]
-        );
+        assert_eq!(encode(-1).unwrap(), vec![0xF0, 0xFF, 0xFF, 0xFF, 0xFF]);
         assert_eq!(decode(&encode(-1).unwrap(), 0), Some((-1, 5)));
     }
 

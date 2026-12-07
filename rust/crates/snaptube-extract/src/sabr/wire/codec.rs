@@ -275,10 +275,7 @@ impl<'a> WireReader<'a> {
             }
             WIRETYPE_FIXED64 => {
                 if self.pos + 8 > self.bytes.len() {
-                    return Err(WireError(format!(
-                        "truncated fixed64 skip at {}",
-                        self.pos
-                    )));
+                    return Err(WireError(format!("truncated fixed64 skip at {}", self.pos)));
                 }
                 self.pos += 8;
             }
@@ -294,18 +291,12 @@ impl<'a> WireReader<'a> {
             }
             WIRETYPE_FIXED32 => {
                 if self.pos + 4 > self.bytes.len() {
-                    return Err(WireError(format!(
-                        "truncated fixed32 skip at {}",
-                        self.pos
-                    )));
+                    return Err(WireError(format!("truncated fixed32 skip at {}", self.pos)));
                 }
                 self.pos += 4;
             }
             _ => {
-                return Err(WireError(format!(
-                    "unsupported wire type {}",
-                    wire_type
-                )));
+                return Err(WireError(format!("unsupported wire type {}", wire_type)));
             }
         }
         Ok(())
@@ -476,7 +467,9 @@ mod tests {
     #[test]
     fn overlong_varint_errors() {
         // Ten continuation bytes then a terminator: the 11th byte is never read.
-        let bytes = [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01];
+        let bytes = [
+            0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01,
+        ];
         let mut r = WireReader::new(&bytes);
         assert_eq!(
             r.read_varint().unwrap_err(),
@@ -504,9 +497,7 @@ mod tests {
         let mut r = WireReader::new(&[0x05, 0x01, 0x02]);
         assert_eq!(
             r.read_bytes().unwrap_err(),
-            WireError(
-                "length-delimited field of 5 bytes overruns input at 1".to_string()
-            )
+            WireError("length-delimited field of 5 bytes overruns input at 1".to_string())
         );
     }
 
