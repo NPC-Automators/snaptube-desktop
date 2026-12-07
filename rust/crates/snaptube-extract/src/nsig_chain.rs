@@ -1589,15 +1589,17 @@ mod tests {
         Arc::new(Zf5Stage::new(engine))
     }
 
+    /// The scriptable behaviour of [`FakeDecipherBridge`] (factored
+    /// out for clippy's type-complexity gate).
+    type BridgeBehaviour = Box<
+        dyn Fn(&str, &str, &str) -> Result<Option<String>, WebViewDecipherException> + Send + Sync,
+    >;
+
     /// Records every bridge call; behaviour is scriptable per test
     /// (the K82 FakeDecipherBridge).
     struct FakeDecipherBridge {
         calls: Mutex<Vec<(String, String, String)>>,
-        behaviour: Box<
-            dyn Fn(&str, &str, &str) -> Result<Option<String>, WebViewDecipherException>
-                + Send
-                + Sync,
-        >,
+        behaviour: BridgeBehaviour,
     }
 
     impl FakeDecipherBridge {
