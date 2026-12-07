@@ -284,6 +284,9 @@ port in R9 behind it).
   patterns incl. ne8 preamble; znc via WebView seam (desktop honest
   absence, as Kotlin desktop). Tests ← `K82ChainStagesTests`,
   `DecipherEndToEndTests` (nsig parts).
+  **DONE** — head `e7700ef`, 46 new tests (decipher_stages 19 +
+  nsig_chain 27), twice-verified green (push 47901127449 + dispatch
+  47902547067).
 - **R5** — PO tokens (rows 7, 8, 9, 11): providers (WebView seam →
   `webview_unsupported` on desktop; BaseJsPatch), caching provider,
   player-POT leg per doc 27, xf5 parsers (row 10), GVS rules, and the
