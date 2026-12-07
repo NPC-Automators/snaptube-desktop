@@ -23,6 +23,7 @@ pub mod manager;
 pub mod net;
 pub mod probe;
 pub mod ratelimit;
+pub mod sabr_transport;
 pub mod subscribe_update;
 pub mod suggest;
 pub mod thumbnail;
