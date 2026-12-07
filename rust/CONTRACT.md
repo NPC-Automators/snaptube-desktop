@@ -292,6 +292,12 @@ port in R9 behind it).
   player-POT leg per doc 27, xf5 parsers (row 10), GVS rules, and the
   row-3 circuit breaker (`PoTokenFailureBreaker` + in-memory/file stores).
   Tests ← `PoTokenProvidersTests`, `BreakerLiteralDurationTests`.
+  **DONE** — head `61447be`, 69 new tests (po_token 26, xf5 20,
+  player_pot 14, gvs 9; all 24 named Kotlin tests translated — the
+  caching test lives in player_pot — plus supporting units for the
+  xf5/GVS/player-pot legs), twice-verified green (push 47914129510 +
+  dispatch 47916700223) after 4 fix rounds (MutexGuard deref ×2,
+  test-side Arc move ×2, 30 fmt hunks, 1 clippy as_chunks).
 - **R6** — SABR wire (rows 12, 13): hand-written codecs, enums WITH
   unknown-value preservation, unknown-fields round-trip, UMP reader +
   retry. Tests ← `SabrWireCodecTests`, `SabrWireInventoryFixtureTests`,
