@@ -7,6 +7,13 @@
 //! from `UmpSessionState`/`FormatState` (Kotlin `SabrState.kt`), so it
 //! ports together with them rather than against stubs here.
 
+// The wire decode loops deliberately mirror the Kotlin `when`/`if`
+// structure (one match arm per field, the wire-type check inside the
+// arm) so every codec can be audited field-by-field against the
+// reference implementation; collapsing them into match guards would
+// obscure that correspondence across all 59 message codecs.
+#![allow(clippy::collapsible_match)]
+
 pub mod ump;
 pub mod wire;
 

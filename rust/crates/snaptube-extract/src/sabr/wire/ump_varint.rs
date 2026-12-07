@@ -7,8 +7,7 @@
 //!  - b0 < 192:  2 bytes, value = (b0 and 63) + b1 * 64
 //!  - b0 < 224:  3 bytes, value = (b0 and 31) + b1 * 32 + b2 * 8192
 //!  - b0 < 240:  4 bytes, value = (b0 and 15) + b1 * 16 + b2 * 4096 + b3 * 1048576
-//!  - else:      5 bytes, big-endian shift loop `v = (v shl 8) or b[i]`
-//!               over all 5 bytes, with Java/Kotlin Int wrap semantics.
+//!  - else:      5 bytes, big-endian shift loop `v = (v shl 8) or b[i]` over all 5 bytes, with Java/Kotlin Int wrap semantics.
 //!
 //! All byte reads are unsigned. Insufficient bytes at any stage make the
 //! original return -1 (which ends its parse loop); [`decode`] returns
