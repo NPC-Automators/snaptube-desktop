@@ -220,8 +220,8 @@ mod tests {
     // -- fixture helpers --------------------------------------------------
 
     fn ump_part(part_type: i32, payload: &[u8]) -> Vec<u8> {
-        let mut out = ump_varint::encode(part_type);
-        out.extend_from_slice(&ump_varint::encode(payload.len() as i32));
+        let mut out = ump_varint::encode(part_type).unwrap();
+        out.extend_from_slice(&ump_varint::encode(payload.len() as i32).unwrap());
         out.extend_from_slice(payload);
         out
     }
@@ -304,8 +304,8 @@ mod tests {
     #[test]
     fn reader_drops_truncated_tail() {
         let good = ump_part(42, &[1, 2, 3]);
-        let mut truncated = ump_varint::encode(21);
-        truncated.extend_from_slice(&ump_varint::encode(100));
+        let mut truncated = ump_varint::encode(21).unwrap();
+        truncated.extend_from_slice(&ump_varint::encode(100).unwrap());
         truncated.extend_from_slice(&(0..10).map(|i| i as u8).collect::<Vec<u8>>());
         let mut stream = good;
         stream.extend_from_slice(&truncated);
@@ -341,7 +341,7 @@ mod tests {
     #[test]
     fn reader_varint_matches_wire_codec() {
         for value in [0, 1, 127, 128, 300, 16_383, 16_384, 2_097_151, 2_097_152, 268_435_455] {
-            let mut reader = UmpStreamReader::new(Cursor::new(ump_varint::encode(value)));
+            let mut reader = UmpStreamReader::new(Cursor::new(ump_varint::encode(value).unwrap()));
             assert_eq!(value, reader.read_varint(), "varint {value}");
         }
         let mut empty = UmpStreamReader::new(Cursor::new(Vec::<u8>::new()));

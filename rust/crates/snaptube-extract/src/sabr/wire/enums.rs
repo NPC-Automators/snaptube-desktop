@@ -457,7 +457,7 @@ mod tests {
 
     /// Round-trips every declared value of `T` through `value()` /
     /// `from_value()` and asserts an undeclared value maps to `None`.
-    fn assert_round_trip<T: SabrEnum>(declared: &[(T, i32)], undeclared: &[i32]) {
+    fn assert_round_trip<T: SabrEnum + std::fmt::Debug>(declared: &[(T, i32)], undeclared: &[i32]) {
         for (variant, expected) in declared {
             assert_eq!(variant.value(), *expected);
             assert_eq!(T::from_value(*expected), Some(*variant));
