@@ -1325,7 +1325,7 @@ impl MinterHooks for BotGuardHooks {
         Box::pin(async move {
             {
                 let slot = self.generator.lock().expect("generator slot poisoned");
-                if let Some(existing) = &slot {
+                if let Some(existing) = &*slot {
                     if !existing.is_expired((self.clock)()) {
                         let live: Arc<dyn PoTokenGenerator> = existing.clone();
                         return Ok(live);
@@ -1869,7 +1869,7 @@ impl MinterHooks for BaseJsPatchHooks {
         Box::pin(async move {
             {
                 let slot = self.generator.lock().expect("generator slot poisoned");
-                if let Some(existing) = &slot {
+                if let Some(existing) = &*slot {
                     if !existing.is_expired((self.clock)()) {
                         let live: Arc<dyn PoTokenGenerator> = existing.clone();
                         return Ok(live);
