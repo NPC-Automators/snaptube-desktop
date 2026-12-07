@@ -73,8 +73,8 @@ fn decode_standard_base64(input: &[u8]) -> Option<Vec<u8>> {
     }
 
     let mut out = Vec::with_capacity(body.len() / 4 * 3 + 3);
-    let mut groups = body.chunks_exact(4);
-    for group in &mut groups {
+    let (groups, tail) = body.as_chunks::<4>();
+    for group in groups {
         let n = (base64_value(group[0])? << 18)
             | (base64_value(group[1])? << 12)
             | (base64_value(group[2])? << 6)
@@ -83,7 +83,6 @@ fn decode_standard_base64(input: &[u8]) -> Option<Vec<u8>> {
         out.push((n >> 8) as u8);
         out.push(n as u8);
     }
-    let tail = groups.remainder();
     match tail.len() {
         0 => {}
         2 => {
