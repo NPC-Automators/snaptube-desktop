@@ -1751,7 +1751,7 @@ mod tests {
     fn descramble_extract_script_wraps_body_verbatim() {
         let js = "b=a.split(\"\");b.reverse();}return b.join(\"\")}";
         assert_eq!(
-            "descramble_nsig=function(a){var b=a.split(\"\");b.reverse();}return b.join(\"\");",
+            "descramble_nsig=function(a){var b=a.split(\"\");b.reverse();}return b.join(\"\")};",
             DescrambleNSig::extract_script(js).expect("extract succeeds")
         );
     }
@@ -2021,10 +2021,17 @@ mod tests {
 
     #[test]
     fn dlp_pattern_stage_resolves_array_index() {
-        // PATTERN_D first alternative + (c=NFARR[1](a) tail, with the
-        // legacy marker present; the name resolves through the array.
+        // PATTERN_D first alternative: `.get("n"))&&(b=` directly
+        // followed by the nfunc — the `var` group stays empty, so
+        // iz1.f breaks on this match and the name resolves through
+        // the array. (An earlier fixture inserted `,c=a.get(b))&&(c=`
+        // between `b=` and the nfunc; that text matches PATTERN_D
+        // only via the `\b<var>=` alternative with var="c", which
+        // sends iz1.f down the PATTERN_E branch and, with no `};`
+        // after the match, into the substring failure + `_w8_`
+        // fallback — exactly Kotlin's behaviour on that text.)
         let js = "var NFARR=[\"A0\",\"NFX\",\"A2\"];\n\
-                  x.get(\"n\"))&&(b=,c=a.get(b))&&(c=NFARR[1](a)";
+                  x.get(\"n\"))&&(b=NFARR[1](a)";
         let resolved = DlpNFunctionNameResolver
             .resolve(js, "")
             .expect("resolve succeeds");
