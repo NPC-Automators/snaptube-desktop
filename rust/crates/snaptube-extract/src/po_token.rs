@@ -3020,7 +3020,7 @@ mod tests {
         // Persisted format: mintFailures|tripCount|tripUntilMillis|tripName.
         let until = clock.now() + 21600000;
         store.save(Some(&format!("0|1|{until}|FAIL_LIMIT")));
-        let breaker = breaker_with(&clock, store);
+        let breaker = breaker_with(&clock, store.clone());
         assert!(breaker.is_tripped());
         assert_eq!(Some(BreakerTrip::FailLimit), breaker.current_trip());
         let error = breaker.check_allowed().expect_err("tripped");
@@ -3037,7 +3037,7 @@ mod tests {
         let store = Arc::new(InMemoryPoTokenBreakerStore::default());
         let until = clock.now() + 21600001;
         store.save(Some(&format!("0|1|{until}|WEBVIEW_BAD")));
-        let breaker = breaker_with(&clock, store);
+        let breaker = breaker_with(&clock, store.clone());
         assert!(!breaker.is_tripped());
         assert_eq!(None, breaker.current_trip());
         assert_eq!(None, store.load(), "stale persisted trip must be cleared on load");
@@ -3052,7 +3052,7 @@ mod tests {
         let store = Arc::new(InMemoryPoTokenBreakerStore::default());
         let until = clock.now() + 21600001;
         store.save(Some(&format!("0|1|{until}|FAIL_LIMIT")));
-        let breaker = breaker_with(&clock, store);
+        let breaker = breaker_with(&clock, store.clone());
         assert!(!breaker.is_tripped());
         assert_eq!(None, breaker.current_trip());
         assert_eq!(0, breaker.mint_failure_count());
