@@ -224,7 +224,7 @@ fn locator_patterns() -> &'static LocatorPatterns {
         // group 1 (see the module doc): groups are (var, var, name,
         // constant, var).
         constant_input: Regex::new(
-            r"\b([a-zA-Z0-9_$]+)&&\(([a-zA-Z0-9_$]+)=([a-zA-Z0-9_$]{2,})\((?:(\d+),decodeURIComponent)\(([a-zA-Z0-9_$]+)\)\)",
+            r"\b([a-zA-Z0-9_$]+)&&\(([a-zA-Z0-9_$]+)=([a-zA-Z0-9_$]{2,})\((?:(\d+),decodeURIComponent)\)\(([a-zA-Z0-9_$]+)\)\)",
         )
         .expect("static sig pattern 2"),
         // Pattern 3 — g49 int form, group 3 is the function name. The
@@ -744,15 +744,15 @@ fn l9d_name_patterns() -> &'static [Regex] {
                 .expect("static l9d pattern 1"),
             Regex::new(r#"(?x)&&\(b="n+"\[[a-zA-Z0-9.+$]+\],c=a\.get\(b\)\)&&\(c=([a-zA-Z0-9$]+)(?:\[(\d+)\])?\([a-zA-Z0-9]\)"#)
                 .expect("static l9d pattern 2"),
-            Regex::new(r"[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+\),[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+\]\|\|null\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]\(")
+            Regex::new(r"[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+\),[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+]\|\|null\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]\(")
                 .expect("static l9d pattern 3"),
-            Regex::new(r#"[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+\),[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+\]\|\|null\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]"#)
+            Regex::new(r#"[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+\),[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+]\|\|null\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]"#)
                 .expect("static l9d pattern 4"),
-            Regex::new(r#"[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+)\)\).+\|\|([a-zA-Z0-9$_]+)\(""\)"#)
+            Regex::new(r#"[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+\)\).+\|\|([a-zA-Z0-9$_]+)\(""\)"#)
                 .expect("static l9d pattern 5"),
-            Regex::new(r#"[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+)\)\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]"#)
+            Regex::new(r#"[a-zA-Z0-9$_]="nn"\[\+[a-zA-Z0-9$_]+\.[a-zA-Z0-9$_]+],[a-zA-Z0-9$_]+=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+\)\)&&\([a-zA-Z0-9$_]+=([a-zA-Z0-9$_]+)\[(\d+)]"#)
                 .expect("static l9d pattern 6"),
-            Regex::new(r"\([a-zA-Z0-9$_]=String\.fromCharCode\(110\),[a-zA-Z0-9$_]=[a-zA-Z0-9$_]+\.get\([a-zA-Z0-9$_]+)\)\)&&\([a-zA-Z0-9$_]=([a-zA-Z0-9$_]+)(?:\[(\d+)])?\([a-zA-Z0-9$_]\)")
+            Regex::new(r"\([a-zA-Z0-9$_]=String\.fromCharCode\(110\),[a-zA-Z0-9$_]=[a-zA-Z0-9$_]\.get\([a-zA-Z0-9$_]\)\)&&\([a-zA-Z0-9$_]=([a-zA-Z0-9$_]+)(?:\[(\d+)])?\([a-zA-Z0-9$_]\)")
                 .expect("static l9d pattern 7"),
             Regex::new(r#"\.get\("n"\)\)&&\([a-zA-Z0-9$_]=([a-zA-Z0-9$_]+)(?:\[(\d+)])?\([a-zA-Z0-9$_]\)"#)
                 .expect("static l9d pattern 8"),
