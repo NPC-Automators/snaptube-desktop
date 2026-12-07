@@ -337,9 +337,7 @@ fn spawn_canceller(helper: &Arc<Mutex<UmpRequestHelper>>) {
     let helper = Arc::clone(helper);
     std::thread::spawn(move || {
         if let Ok(mut guard) = helper.lock() {
-            if let Some(helper) = guard.as_mut() {
-                helper.cancel();
-            }
+            guard.cancel();
         }
     });
 }
@@ -419,7 +417,7 @@ impl SabrPlaybackDataSource {
         let selected_format_id = FormatId {
             itag: Some(itag),
             last_modified: Some(sabr_url.last_modified()),
-            xtags: sabr_url.xtags(),
+            xtags: sabr_url.xtags().map(str::to_owned),
             unknown_fields: Vec::new(),
         };
         let video_format_id = if is_audio { None } else { Some(selected_format_id.clone()) };
@@ -434,10 +432,10 @@ impl SabrPlaybackDataSource {
         // Kotlin default.
         let mut helper = UmpRequestHelper::new(
             sabr_url.base_url(),
-            sabr_url.play_config(),
+            sabr_url.play_config().to_owned(),
             video_format_id,
             audio_format_id,
-            sabr_url.video_id().unwrap_or_default(),
+            sabr_url.video_id().unwrap_or_default().to_owned(),
             Arc::clone(&self.transport),
             self.po_token_callback.clone(),
             Arc::new(ThreadSleeper),
@@ -456,10 +454,7 @@ impl SabrPlaybackDataSource {
             // Swallow it here so the thread ends quietly.
             let result = {
                 let mut guard = helper.lock().expect("helper mutex");
-                match guard.as_mut() {
-                    Some(helper) => helper.run(),
-                    None => Ok(()),
-                }
+                guard.run()
             };
             let _ = result;
         });

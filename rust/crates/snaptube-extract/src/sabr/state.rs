@@ -135,8 +135,9 @@ pub fn media_header_duration_ms(header: &MediaHeader) -> i64 {
 ///
 /// Kotlin's `MediaBlock` has identity equality; the derived
 /// `PartialEq` here compares every field including the appended
-/// chunks, which is the closest value semantics available.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// chunks, which is the closest value semantics available. (No `Eq`:
+/// the wire `FormatId`/`TimeRange` types are `PartialEq` only.)
+#[derive(Clone, Debug, PartialEq)]
 pub struct MediaBlock {
     pub header_id: i32,              // a
     pub itag: i32,                   // b
@@ -221,16 +222,12 @@ impl MediaBlock {
     }
 }
 
-/// go6.compareTo: by sequence number.
-impl Ord for MediaBlock {
-    fn cmp(&self, other: &Self) -> Ordering {
+impl MediaBlock {
+    /// go6.compareTo: by sequence number. (An inherent method, not
+    /// `Ord`: `Ord` would require `Eq`, which the wire `FormatId` /
+    /// `TimeRange` field types do not implement.)
+    pub fn compare_to(&self, other: &Self) -> Ordering {
         self.sequence_number.cmp(&other.sequence_number)
-    }
-}
-
-impl PartialOrd for MediaBlock {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
     }
 }
 
@@ -620,7 +617,7 @@ impl FormatState {
     pub fn pending_sorted(&self) -> Vec<MediaBlock> {
         let mut blocks: Vec<MediaBlock> =
             self.pending.iter().map(|(_, block)| block.clone()).collect();
-        blocks.sort();
+        blocks.sort_by_key(|block| block.sequence_number);
         blocks
     }
 
