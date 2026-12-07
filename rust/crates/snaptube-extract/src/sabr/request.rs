@@ -1177,17 +1177,20 @@ mod tests {
     }
 
     /// Lets a test keep a handle on the listener it installs in the helper.
-    struct SharedListener(std::rc::Rc<std::cell::RefCell<RecordingListener>>);
+    /// (`Arc<Mutex>` rather than `Rc<RefCell>`: the installed listener
+    /// must be `Send` — the helper crosses threads in the playback data
+    /// source.)
+    struct SharedListener(Arc<std::sync::Mutex<RecordingListener>>);
 
     impl UmpRequestListener for SharedListener {
         fn on_format_ready(&mut self, state: &FormatState) {
-            self.0.borrow_mut().on_format_ready(state);
+            self.0.lock().unwrap().on_format_ready(state);
         }
         fn on_error(&mut self, e: &UmpException) {
-            self.0.borrow_mut().on_error(e);
+            self.0.lock().unwrap().on_error(e);
         }
         fn on_finish(&mut self) {
-            self.0.borrow_mut().on_finish();
+            self.0.lock().unwrap().on_finish();
         }
     }
 
@@ -1225,8 +1228,8 @@ mod tests {
 
     fn install_listener(
         helper: &mut UmpRequestHelper,
-    ) -> std::rc::Rc<std::cell::RefCell<RecordingListener>> {
-        let recording = std::rc::Rc::new(std::cell::RefCell::new(RecordingListener::default()));
+    ) -> Arc<std::sync::Mutex<RecordingListener>> {
+        let recording = Arc::new(std::sync::Mutex::new(RecordingListener::default()));
         helper.listener = Some(Box::new(SharedListener(recording.clone())));
         recording
     }
@@ -1239,7 +1242,7 @@ mod tests {
         rig.transport.push(FakeOutcome::Bytes(full_response()));
         let listener = install_listener(&mut rig.helper);
         rig.helper.run().unwrap();
-        let listener = listener.borrow();
+        let listener = listener.lock().unwrap();
         assert!(listener.finished);
         assert_eq!(1, listener.ready.len());
         assert!(listener.errors.is_empty());
@@ -1272,7 +1275,7 @@ mod tests {
         rig.transport.push(FakeOutcome::Bytes(full_response()));
         let listener = install_listener(&mut rig.helper);
         rig.helper.run().unwrap();
-        assert!(listener.borrow().finished);
+        assert!(listener.lock().unwrap().finished);
         // bypassCache: a token was already held.
         assert_eq!(vec![true], *tokens.bypass_flags.lock().unwrap());
         assert_eq!(2, rig.transport.urls.lock().unwrap().len());
@@ -1290,7 +1293,7 @@ mod tests {
             "Response empty，protectCode=0，poTokenLength=0，waitTime=0ms，retryCount=1",
             thrown.message
         );
-        let listener = listener.borrow();
+        let listener = listener.lock().unwrap();
         assert_eq!(1, listener.errors.len());
         assert_eq!(
             (thrown.error_code, thrown.message.clone()),
@@ -1323,7 +1326,7 @@ mod tests {
         rig.transport.push(FakeOutcome::Bytes(full_response()));
         let listener = install_listener(&mut rig.helper);
         rig.helper.run().unwrap();
-        assert!(listener.borrow().finished);
+        assert!(listener.lock().unwrap().finished);
         let urls = rig.transport.urls.lock().unwrap();
         assert_eq!(2, urls.len());
         assert!(
@@ -1379,7 +1382,7 @@ mod tests {
         rig.helper.cancel();
         let thrown = rig.helper.run().unwrap_err();
         assert_eq!(-7, thrown.error_code);
-        assert_eq!(1, listener.borrow().errors.len());
+        assert_eq!(1, listener.lock().unwrap().errors.len());
         assert!(rig.transport.urls.lock().unwrap().is_empty());
     }
 }

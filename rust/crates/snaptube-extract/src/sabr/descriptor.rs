@@ -36,7 +36,9 @@ use crate::sabr::wire::{FormatId, StreamType};
 ///
 /// Serialise semantics (`vi9.d`): the required keys are put
 /// unconditionally; each optional key is put only when non-`None`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// (`Default` — empty required strings, all optionals `None` — exists
+/// for test/fixture construction via struct-update syntax.)
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SabrDescriptor {
     pub itag: String,
     pub last_modified: String,
