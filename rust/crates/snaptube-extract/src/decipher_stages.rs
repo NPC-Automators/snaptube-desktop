@@ -220,10 +220,8 @@ impl Xr5Tokenizer {
                     // next, operator keyword → regex next.
                     self.regex_allowed = if OPERAND_KEYWORDS.contains(&word.as_str()) {
                         false
-                    } else if KEYWORDS.contains(&word.as_str()) {
-                        true
                     } else {
-                        false
+                        KEYWORDS.contains(&word.as_str())
                     };
                     Ok(Xr5Token {
                         token_type: Xr5TokenType::Other,
