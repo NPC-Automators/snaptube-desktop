@@ -215,7 +215,7 @@ fn locator_patterns() -> &'static LocatorPatterns {
         // Pattern 1 — URL_HELPER form. b.l compiles it with flags 32
         // (DOTALL, the `(?s)` prefix here).
         url_helper: Regex::new(
-            r#"(?s)([a-zA-Z0-9_$]{2,})=function\s*\([a-zA-Z0-9_$]+,[a-zA-Z0-9_$]+,[a-zA-Z0-9_$]+\)\{(?:[^}{]{0,600}\bnew\s+g\.[a-zA-Z0-9_$]+\s*\([a-zA-Z0-9_$]+,(?:!0|true)\)[^}{]{0,400}\.set\(["']alr["'],["']yes["']\)[^}{]{0,200}\breturn\b)#",
+            r#"(?s)([a-zA-Z0-9_$]{2,})=function\s*\([a-zA-Z0-9_$]+,[a-zA-Z0-9_$]+,[a-zA-Z0-9_$]+\)\{(?:[^}{]{0,600}\bnew\s+g\.[a-zA-Z0-9_$]+\s*\([a-zA-Z0-9_$]+,(?:!0|true)\)[^}{]{0,400}\.set\(["']alr["'],["']yes["']\)[^}{]{0,200}\breturn\b)"#,
         )
         .expect("static sig pattern 1"),
         // Pattern 2 — b.m: func = group 2, args = [CONSTANT(group 3),
