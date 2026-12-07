@@ -302,6 +302,17 @@ port in R9 behind it).
   unknown-value preservation, unknown-fields round-trip, UMP reader +
   retry. Tests ← `SabrWireCodecTests`, `SabrWireInventoryFixtureTests`,
   `SabrUmpTransportTests` (reader parts).
+  **DONE** — head `da76285`, 115 new tests (codec 14, ump_varint 9,
+  enums 15, common 12, data 6, request 24, response 21, onesie 10,
+  ump reader 4; workspace 1,257 tests green), twice-verified green
+  (push 47935909125 + dispatch 47938187361) after 4 fix rounds
+  (UMP-encode unwrap in reader tests + Debug bound, 110 rustfmt hunks,
+  scoped `collapsible_match` allow for the Kotlin-mirroring decode
+  loops + doc-indent fix, 26 redundant-closure fn paths). Boundary
+  adjustment, recorded: `UmpRequestHelper` ports in R7, not R6 — it is
+  inseparable from `UmpSessionState`/`FormatState`/`UmpException`
+  (`SabrState.kt`, R7 scope), and its tests are the dispatch parts of
+  `SabrUmpTransportTests`, already assigned to R7.
 - **R7** — SABR playback (row 14): data source, session state,
   descriptor, format strategy, paired audio, transport impl in engine.
   Tests ← `SabrPlaybackIntegrationTests`, `SabrUmpTransportTests`.
