@@ -137,7 +137,7 @@ fn sha256_hex(data: &[u8]) -> String {
         msg.push(0);
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
         for (i, word) in w.iter_mut().take(16).enumerate() {
             *word = u32::from_be_bytes([
@@ -395,6 +395,11 @@ fn transform_obj_name_pattern() -> &'static Regex {
 }
 
 /// Script assembly (Kotlin object `PlayerScriptAssembler`).
+/// The caller-supplied `zf5.a` compile check taken by
+/// [`PlayerScriptAssembler::build_deobfuscation_script`] (the manager
+/// passes the engine's compile; `None` = no validation).
+type ValidateFunctionSource<'a> = &'a (dyn Fn(&str) -> Result<(), JsEngineException> + 'a);
+
 pub struct PlayerScriptAssembler;
 
 impl PlayerScriptAssembler {
@@ -570,7 +575,7 @@ impl PlayerScriptAssembler {
     /// failures. `None` = no validation (direct callers/tests).
     pub fn build_deobfuscation_script(
         js: &str,
-        validate_function_source: Option<&dyn Fn(&str) -> Result<(), JsEngineException>>,
+        validate_function_source: Option<ValidateFunctionSource<'_>>,
     ) -> Result<String, PlayerJsException> {
         match Self::build_inner(js, validate_function_source) {
             Ok(script) => Ok(script),
@@ -583,7 +588,7 @@ impl PlayerScriptAssembler {
 
     fn build_inner(
         js: &str,
-        validate_function_source: Option<&dyn Fn(&str) -> Result<(), JsEngineException>>,
+        validate_function_source: Option<ValidateFunctionSource<'_>>,
     ) -> BuildResult<String> {
         let sig = SigFunctionLocator::locate(js)?;
         if SigFunctionLocator::is_url_helper(&sig) {
@@ -1693,16 +1698,16 @@ impl SignatureDecipherer for PlayerJsDecipherer {
 
             // Pass 2 — n-parameter rewrite (resolveNParam, over every
             // format URL).
-            for i in 0..ordered.len() {
-                let current = deciphered[i].clone();
+            for item in deciphered.iter_mut().take(ordered.len()) {
+                let current = item.clone();
                 let Some(url) = current.download_url.clone().filter(|u| !is_blank(u)) else {
                     continue;
                 };
                 let rewritten = rewrite_n_param(&manager, &url, &player_url_for(&current)).await?;
                 if rewritten != url {
-                    deciphered[i].download_url = Some(rewritten.clone());
+                    item.download_url = Some(rewritten.clone());
                     if let Some(p) = current.play_url.clone() {
-                        deciphered[i].play_url = Some(if p == url {
+                        item.play_url = Some(if p == url {
                             rewritten
                         } else {
                             rewrite_n_param(&manager, &p, &player_url_for(&current)).await?
