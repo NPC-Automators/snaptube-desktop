@@ -268,10 +268,18 @@ port in R9 behind it).
   Tests ← `YouTubeExtractorTests` (parser parts),
   `OriginalTrackAndPairingTests`, codec/movie tests in
   `ExtractorFrameworkTests` + `K5HostOrchestrationTests`.
+  **DONE** — head `e01b92b`, twice-verified green (push
+  47557590373 + dispatch 47558483410).
 - **R3** — JS engine trait + Boa impl, SignatureDecipherer (row 5):
   player-JS fetch/cache, function extraction, sig execution; preload
   scheduler hook shape (wired in R12). Tests ← `SignatureDeciphererTests`,
   `DecipherEndToEndTests` (sig parts).
+  **DONE** — head `0e4bc56`, 36 new tests (15 JS-seam + 21 decipher;
+  workspace 1,027 tests green at the fmt round), twice-verified green
+  (push 47852910962 + dispatch 47883923659) after 5 fix rounds
+  (raw-string typo, Boa 0.20 `as_function` on `JsValue`, pattern
+  transcription slips — all 8 l9d patterns differ-verified
+  byte-identical to Kotlin, fmt, clippy).
 - **R4** — nsig chain (row 6): eg1→znc→vd7→iz1→t2d, byte-identical
   patterns incl. ne8 preamble; znc via WebView seam (desktop honest
   absence, as Kotlin desktop). Tests ← `K82ChainStagesTests`,

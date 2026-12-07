@@ -8,13 +8,13 @@
 //! `decipherLocal` / `resolveNParam`).
 //!
 //! R4 boundary (DecipherStages / NsigChain, per the Extractor Port
-//! Program addendum in `rust/CONTRACT.md`): the K8.2 stage files are NOT
-//! ported here. Concretely, in this file:
-//!  - [`PlayerScriptAssembler::extract_function_source`] applies the
-//!    `o.yf5` needle search (including its preceding-character skip rule
-//!    and the `i > 1` quirk) but cuts the remainder with the plain
-//!    brace-balance scan, not the verbatim `yf5`/`xr5` tokenizer —
-//!    the tokenizer port is R4's `decipher_stages` file.
+//! Program addendum in `rust/CONTRACT.md`): the K8.2 stage files
+//! are ported in `decipher_stages` / `nsig_chain` and wired in
+//! here. Concretely, in this file:
+//!  - [`PlayerScriptAssembler::extract_function_source`] uses the
+//!    verbatim `yf5`/`xr5` port in `decipher_stages` (R4) — needle
+//!    search with its preceding-character skip rule and the `i > 1`
+//!    quirk, remainder cut by the real tokenizer.
 //!  - The `o.ne8` preamble prepend in `b.f` script assembly and the
 //!    `ne8.d` guard strip on the n-side are not applied (R4).
 //!  - The `o.zf5` facade (`Zf5Stage` in Kotlin) is not ported: its
@@ -22,13 +22,12 @@
 //!    `zf5.a` is `JsEngine::compile`, `zf5.b` is
 //!    `JsEngine::call_function` — with the same failure messages at the
 //!    call sites the Kotlin manager raises from `Zf5Stage` failures.
-//!  - [`PlayerJsManager::decipher_n_param`] does not run the recovered
+//!  - [`PlayerJsManager::decipher_n_param`] runs the recovered
 //!    `o.eg1` supplier chain (znc "webview" → vd7 "new_pipe" → iz1
-//!    "dlp" → t2d "youtube_js"); it runs the standalone template path:
-//!    the injected [`NFunctionNameResolver`] (the vd7 leg's name
-//!    resolution) + [`NFunctionExtractor`] definition executed through
-//!    the engine. The chain, the WebView bridge seam and the dlp /
-//!    descramble legs land in R4 (`nsig_chain` / `decipher_stages`).
+//!    "dlp" → t2d "youtube_js") from `nsig_chain` (R4), built once
+//!    per player state exactly as Kotlin's `runNsigChain` builds it;
+//!    the znc leg runs through the WebView bridge seam, which
+//!    defaults to the honest unavailable bridge on desktop.
 //!
 //! Two transcription notes:
 //!  - The Kotlin/Java regexes for locator patterns 2, 3 and 7 use
@@ -51,8 +50,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
 
+use crate::decipher_stages::Zf5Stage;
 use crate::error::{codes, ExtractError, ExtractResult, ExtractionException};
 use crate::js_engine::{JsEngine, JsEngineException};
+use crate::nsig_chain::{
+    DeobfuscationInput, Eg1NsigChain, UnavailableWebViewDecipherBridge, WebViewDecipherBridge,
+};
 use crate::model::{ExtractedMediaInfo, FormatOption, MediaKind};
 use crate::transport::HttpTransport;
 
@@ -479,42 +482,17 @@ impl PlayerScriptAssembler {
 
     /// b.d: `funcName + "=function"` + the brace-matched remainder.
     /// Since Wave K8.2 the Kotlin body is the VERBATIM `o.yf5.a` port
-    /// (`Yf5` in DecipherStages.kt); here the needle search is
-    /// yf5's (occurrences preceded by a letter/digit/`_`/`&`/`.` are
+    /// (`Yf5` in DecipherStages.kt); since R4 this body IS that port:
+    /// [`crate::decipher_stages::Yf5::extract`] performs the needle
+    /// search (occurrences preceded by a letter/digit/`_`/`&`/`.` are
     /// skipped, with the source's `i > 1` loop-condition quirk
-    /// preserved) and the remainder is cut by the plain brace-balance
-    /// scan until R4 lands the xr5 tokenizer. Error messages are
-    /// yf5's exact ones ("Start not found" / "Could not find matching
-    /// braces").
+    /// preserved) and returns the tokenizer-cut remainder. Error
+    /// messages are yf5's exact ones ("Start not found" / "Could not
+    /// find matching braces").
     pub fn extract_function_source(js: &str, func_name: &str) -> Result<String, PlayerJsException> {
         let prefix = format!("{func_name}=function");
-        // yf5 step 1: needle search with the preceding-character skip.
-        let mut index: Option<usize> = js.find(&prefix);
-        while let Some(i) = index {
-            if i <= 1 {
-                break;
-            }
-            let prev = js[..i].chars().last().expect("index > 1 implies a char");
-            if !(prev.is_ascii_alphanumeric() || prev == '_' || prev == '&' || prev == '.') {
-                break;
-            }
-            index = js[i + prefix.len()..]
-                .find(&prefix)
-                .map(|rel| i + prefix.len() + rel);
-        }
-        let index = index.ok_or_else(|| PlayerJsException::new("Start not found"))?;
-        let rest = &js[index + prefix.len()..];
-        // yf5 step 2 (brace-balance form): from the first `{`, take
-        // the balanced span; the remainder is everything up to its end.
-        let brace_start = rest
-            .find('{')
-            .ok_or_else(|| PlayerJsException::new("Could not find matching braces"))?;
-        let balanced = Self::truncate_at_brace_balance(&rest[brace_start..]);
-        if !balanced.ends_with('}') {
-            return Err(PlayerJsException::new("Could not find matching braces"));
-        }
-        let end = brace_start + balanced.len();
-        Ok(format!("{prefix}{}", &rest[..end]))
+        let remainder = crate::decipher_stages::Yf5::extract(js, &prefix)?;
+        Ok(format!("{prefix}{remainder}"))
     }
 
     /// b.e (fallback when b.d fails): regex-extract the function and
@@ -889,6 +867,9 @@ struct PlayerStateInner {
     n_succeeded: bool,
     /// The full located sig signature (the `ci2` knownSignature).
     sig_signature: Option<JsFuncSignature>,
+    /// The per-player `o.eg1` chain, built once (Kotlin
+    /// `state.nsigChain`).
+    nsig_chain: Option<Arc<Eg1NsigChain>>,
 }
 
 impl PlayerStateInner {
@@ -909,6 +890,7 @@ impl PlayerStateInner {
             n_build_failure: None,
             n_succeeded: false,
             sig_signature: None,
+            nsig_chain: None,
         }
     }
 }
@@ -980,13 +962,17 @@ fn is_blank(s: &str) -> bool {
 /// `znc`). Player JS URL discovery from a watch page uses Parser's
 /// PLAYER_JS_PATTERNS + formatPlayer (`//…` -> `http://…`).
 ///
-/// For the n parameter, the recovered `o.eg1` supplier chain is R4
-/// (see the module doc); this port runs the standalone template path.
+/// For the n parameter, the recovered `o.eg1` supplier chain runs
+/// (see the module doc), through the shared [`Zf5Stage`] facade and
+/// the WebView bridge seam (unavailable by default on desktop, as in
+/// the Kotlin primary constructor).
 pub struct PlayerJsManager {
     transport: Arc<dyn HttpTransport>,
     js_engine: Arc<dyn JsEngine>,
     watch_page_fetcher: WatchPageFetcher,
     n_function_name_resolver: Arc<dyn NFunctionNameResolver>,
+    web_view_bridge: Arc<dyn WebViewDecipherBridge>,
+    zf5: Arc<Zf5Stage>,
     states: Mutex<HashMap<String, Arc<PlayerState>>>,
 }
 
@@ -1022,11 +1008,34 @@ impl PlayerJsManager {
         watch_page_fetcher: WatchPageFetcher,
         n_function_name_resolver: Arc<dyn NFunctionNameResolver>,
     ) -> Self {
+        Self::with_bridge(
+            transport,
+            js_engine,
+            watch_page_fetcher,
+            n_function_name_resolver,
+            Arc::new(UnavailableWebViewDecipherBridge),
+        )
+    }
+
+    /// Full constructor with a host-provided WebView decipher bridge
+    /// (the Kotlin primary constructor's `webViewDecipherBridge`
+    /// parameter; desktop hosts that have no WebView use
+    /// [`Self::with_resolver`]'s unavailable default).
+    pub fn with_bridge(
+        transport: Arc<dyn HttpTransport>,
+        js_engine: Arc<dyn JsEngine>,
+        watch_page_fetcher: WatchPageFetcher,
+        n_function_name_resolver: Arc<dyn NFunctionNameResolver>,
+        web_view_bridge: Arc<dyn WebViewDecipherBridge>,
+    ) -> Self {
+        let zf5 = Arc::new(Zf5Stage::new(js_engine.clone()));
         PlayerJsManager {
             transport,
             js_engine,
             watch_page_fetcher,
             n_function_name_resolver,
+            web_view_bridge,
+            zf5,
             states: Mutex::new(HashMap::new()),
         }
     }
@@ -1290,12 +1299,11 @@ impl PlayerJsManager {
     /// original). A result equal to the input is rejected with the
     /// source's exact message.
     ///
-    /// R4 boundary: the Kotlin body runs the recovered `o.eg1`
-    /// supplier chain; here the standalone template path runs (the
-    /// injected resolver + [`NFunctionExtractor`]), and a winning
-    /// run's script/name are cached on the state for the fast path
-    /// above, exactly as the Kotlin chain's winner caching does for
-    /// its standalone legs.
+    /// The Kotlin body runs the recovered `o.eg1` supplier chain;
+    /// so does this port (R4, [`Self::run_nsig_chain`]), and a
+    /// winning standalone leg's script/name are cached on the state
+    /// for the fast path above, exactly as the Kotlin chain's
+    /// winner caching does.
     pub async fn decipher_n_param(
         &self,
         player_url: &str,
@@ -1339,8 +1347,7 @@ impl PlayerJsManager {
     }
 
     /// One n deobfuscation attempt: the cached-script fast path, or
-    /// the standalone template path (resolver → function definition →
-    /// engine).
+    /// the per-player `o.eg1` chain ([`Self::run_nsig_chain`]).
     async fn run_n_value(
         &self,
         js: &str,
@@ -1363,8 +1370,22 @@ impl PlayerJsManager {
                     )
                 });
         }
-        // Standalone template path (the vd7 leg's core; the full eg1
-        // chain is R4 — see the module doc).
+        self.run_nsig_chain(js, state, n_value).await
+    }
+
+    /// Kotlin `runNsigChain`: build the `o.eg1` chain once per
+    /// player state (znc "webview" through the bridge seam, vd7
+    /// "new_pipe" with the injected resolver, iz1 "dlp",
+    /// t2d "youtube_js" — [`Eg1NsigChain::standard`]), run it on the
+    /// located sig signature, and copy a standalone winner's
+    /// script/name onto the state for the fast path above (a znc win
+    /// has no standalone script to cache).
+    async fn run_nsig_chain(
+        &self,
+        js: &str,
+        state: &Arc<PlayerState>,
+        n_value: &str,
+    ) -> Result<String, PlayerJsException> {
         let sig = {
             let inner = state.inner.lock().await;
             inner.sig_signature.clone()
@@ -1379,28 +1400,32 @@ impl PlayerJsManager {
                 sig
             }
         };
-        let name = self
-            .n_function_name_resolver
-            .resolve(js, &sig.func_name)?
-            .ok_or_else(|| {
-                PlayerJsException::new(
-                    "Could not find deobfuscation function with any of the known patterns in the base JavaScript player code",
-                )
-            })?;
-        let script = NFunctionExtractor::extract_function(js, &name)
-            .map_err(|e| PlayerJsException::new(e.message))?;
-        {
+        let chain = {
             let mut inner = state.inner.lock().await;
-            inner.n_script = Some(script.clone());
-            inner.n_func_name = Some(name.clone());
+            if inner.nsig_chain.is_none() {
+                inner.nsig_chain = Some(Arc::new(Eg1NsigChain::standard(
+                    self.web_view_bridge.clone(),
+                    self.n_function_name_resolver.clone(),
+                    self.zf5.clone(),
+                    sig.func_name.clone(),
+                )));
+            }
+            inner.nsig_chain.clone().expect("chain built above")
+        };
+        let input = DeobfuscationInput {
+            player_code: js.to_string(),
+            known_signature: Some(sig),
+        };
+        let result = chain
+            .run(&input, n_value)
+            .await
+            .map_err(|e| e.to_player_js())?;
+        if let Some((script, name)) = chain.winning_script_and_name() {
+            let mut inner = state.inner.lock().await;
+            inner.n_script = script;
+            inner.n_func_name = name;
         }
-        self.run_n_script(&script, &name, n_value)
-            .await?
-            .ok_or_else(|| {
-                PlayerJsException::new(
-                    "Could not run throttling parameter deobfuscation JavaScript function",
-                )
-            })
+        Ok(result)
     }
 
     /// Run one n script on the standalone engine (`zf5.b`; see the
