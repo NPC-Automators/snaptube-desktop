@@ -24,6 +24,7 @@ pub mod mux_pairing;
 pub mod nsig_chain;
 pub mod player_pot;
 pub mod po_token;
+pub mod sabr;
 pub mod signature;
 pub mod streaming_parser;
 pub mod transport;
