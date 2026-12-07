@@ -807,7 +807,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| Range::decode(b),
+            Range::decode,
         );
         check_round_trip(
             &TimeRange {
@@ -817,7 +817,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| TimeRange::decode(b),
+            TimeRange::decode,
         );
         check_round_trip(
             &HttpHeader {
@@ -826,7 +826,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| HttpHeader::decode(b),
+            HttpHeader::decode,
         );
         check_round_trip(
             &KeyValuePair {
@@ -835,7 +835,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| KeyValuePair::decode(b),
+            KeyValuePair::decode,
         );
         check_round_trip(
             &KeyValue {
@@ -845,7 +845,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| KeyValue::decode(b),
+            KeyValue::decode,
         );
         check_round_trip(
             &IdentifierToken {
@@ -854,7 +854,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| IdentifierToken::decode(b),
+            IdentifierToken::decode,
         );
         check_round_trip(
             &SnackbarMessage {
@@ -862,7 +862,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| SnackbarMessage::decode(b),
+            SnackbarMessage::decode,
         );
         check_round_trip(
             &PlaybackAuthorization {
@@ -875,7 +875,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| PlaybackAuthorization::decode(b),
+            PlaybackAuthorization::decode,
         );
     }
 
@@ -906,7 +906,7 @@ mod tests {
                 end: Some(99),
                 ..Default::default()
             },
-            |b| Range::decode(b),
+            Range::decode,
             |m| m.encode(),
         );
     }
@@ -928,7 +928,7 @@ mod tests {
                 timescale: Some(1000),
                 ..Default::default()
             },
-            |b| TimeRange::decode(b),
+            TimeRange::decode,
             |m| m.encode(),
         );
     }
@@ -946,7 +946,7 @@ mod tests {
                 value: Some("val".to_string()),
                 ..Default::default()
             },
-            |b| HttpHeader::decode(b),
+            HttpHeader::decode,
             |m| m.encode(),
         );
     }
@@ -963,7 +963,7 @@ mod tests {
                 value: Some("v1".to_string()),
                 ..Default::default()
             },
-            |b| KeyValuePair::decode(b),
+            KeyValuePair::decode,
             |m| m.encode(),
         );
     }
@@ -982,7 +982,7 @@ mod tests {
                 binary_value: Some(vec![0xDE, 0xAD]),
                 ..Default::default()
             },
-            |b| KeyValue::decode(b),
+            KeyValue::decode,
             |m| m.encode(),
         );
     }
@@ -1000,7 +1000,7 @@ mod tests {
                 field5: Some(7),
                 ..Default::default()
             },
-            |b| IdentifierToken::decode(b),
+            IdentifierToken::decode,
             |m| m.encode(),
         );
     }
@@ -1018,7 +1018,7 @@ mod tests {
                 is_hdr: Some(false),
                 ..Default::default()
             },
-            |b| AuthorizedFormat::decode(b),
+            AuthorizedFormat::decode,
             |m| m.encode(),
         );
     }
@@ -1042,7 +1042,7 @@ mod tests {
                 sabr_license_constraint: Some(vec![0x0A]),
                 ..Default::default()
             },
-            |b| PlaybackAuthorization::decode(b),
+            PlaybackAuthorization::decode,
             |m| m.encode(),
         );
     }
@@ -1058,7 +1058,7 @@ mod tests {
                 content: Some(17),
                 ..Default::default()
             },
-            |b| SnackbarMessage::decode(b),
+            SnackbarMessage::decode,
             |m| m.encode(),
         );
     }

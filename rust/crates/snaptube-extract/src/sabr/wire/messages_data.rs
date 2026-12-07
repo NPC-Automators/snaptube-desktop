@@ -735,7 +735,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| DataParams::decode(b),
+            DataParams::decode,
         );
         check_round_trip(
             &MediaPacket {
@@ -749,7 +749,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| MediaPacket::decode(b),
+            MediaPacket::decode,
         );
         check_round_trip(
             &DataSourceInfo {
@@ -772,7 +772,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| DataSourceInfo::decode(b),
+            DataSourceInfo::decode,
         );
         check_round_trip(
             &DataError {
@@ -782,7 +782,7 @@ mod tests {
                 ..Default::default()
             },
             |m| m.encode(),
-            |b| DataError::decode(b),
+            DataError::decode,
         );
     }
 
@@ -826,7 +826,7 @@ mod tests {
                 request_method: Some("GET".to_string()),
                 ..Default::default()
             },
-            |b| DataParams::decode(b),
+            DataParams::decode,
             |m| m.encode(),
         );
     }
@@ -855,7 +855,7 @@ mod tests {
                 data: Some(vec![0x01, 0x02, 0x03]),
                 ..Default::default()
             },
-            |b| MediaPacket::decode(b),
+            MediaPacket::decode,
             |m| m.encode(),
         );
     }
@@ -880,7 +880,7 @@ mod tests {
                 language: Some("en".to_string()),
                 ..Default::default()
             },
-            |b| StreamInfo::decode(b),
+            StreamInfo::decode,
             |m| m.encode(),
         );
     }
@@ -921,7 +921,7 @@ mod tests {
                 status_code: Some(200),
                 ..Default::default()
             },
-            |b| DataSourceInfo::decode(b),
+            DataSourceInfo::decode,
             |m| m.encode(),
         );
     }
@@ -940,7 +940,7 @@ mod tests {
                 details: Some("d".to_string()),
                 ..Default::default()
             },
-            |b| DataError::decode(b),
+            DataError::decode,
             |m| m.encode(),
         );
     }
