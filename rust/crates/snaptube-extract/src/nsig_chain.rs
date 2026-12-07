@@ -197,7 +197,8 @@ pub trait NsigSupplierLeg: Send + Sync {
     /// `None`/empty for "no result" (the composite then tries the
     /// next leg). Failures are returned as `Err`, as the source
     /// throws.
-    fn deobfuscate<'a>(&'a self, input: &'a DeobfuscationInput, n_value: &'a str) -> NsigFuture<'a>;
+    fn deobfuscate<'a>(&'a self, input: &'a DeobfuscationInput, n_value: &'a str)
+        -> NsigFuture<'a>;
 }
 
 // ---------------------------------------------------------------------------
@@ -296,14 +297,17 @@ impl Eg1NsigChain {
     /// wins. (The inherent method returns the non-optional `String`
     /// the Kotlin composite returns; the trait impl wraps it in
     /// `Some`.)
-    pub async fn run(&self, input: &DeobfuscationInput, n_value: &str) -> Result<String, NsigError> {
+    pub async fn run(
+        &self,
+        input: &DeobfuscationInput,
+        n_value: &str,
+    ) -> Result<String, NsigError> {
         let mut first_failure: Option<NsigError> = None;
         for (index, leg) in self.legs.iter().enumerate() {
             match leg.deobfuscate(input, n_value).await {
                 Ok(result) => {
                     if let Some(result) = result.filter(|r| !r.is_empty()) {
-                        *self.last_winning_leg.lock().expect("winning leg poisoned") =
-                            Some(index);
+                        *self.last_winning_leg.lock().expect("winning leg poisoned") = Some(index);
                         return Ok(result);
                     }
                 }
@@ -330,7 +334,11 @@ impl NsigSupplierLeg for Eg1NsigChain {
         "combine"
     }
 
-    fn deobfuscate<'a>(&'a self, input: &'a DeobfuscationInput, n_value: &'a str) -> NsigFuture<'a> {
+    fn deobfuscate<'a>(
+        &'a self,
+        input: &'a DeobfuscationInput,
+        n_value: &'a str,
+    ) -> NsigFuture<'a> {
         Box::pin(async move { self.run(input, n_value).await.map(Some) })
     }
 }
@@ -348,7 +356,8 @@ pub struct YmcFailureClassification;
 impl YmcFailureClassification {
     fn pattern() -> &'static Regex {
         static PATTERN: OnceLock<Regex> = OnceLock::new();
-        PATTERN.get_or_init(|| Regex::new(r"Function \S+ is not defined").expect("static ymc regex"))
+        PATTERN
+            .get_or_init(|| Regex::new(r"Function \S+ is not defined").expect("static ymc regex"))
     }
 
     pub fn is_cache_clearing_failure(error: Option<&NsigError>) -> bool {
@@ -457,9 +466,7 @@ impl WebViewDecipherBridge for UnavailableWebViewDecipherBridge {
         _function_name: &'a str,
         _input: &'a str,
     ) -> WebViewDecipherFuture<'a> {
-        Box::pin(async move {
-            Err(WebViewDecipherException::new("WebView init fail"))
-        })
+        Box::pin(async move { Err(WebViewDecipherException::new("WebView init fail")) })
     }
 }
 
@@ -594,12 +601,19 @@ impl ZncWebViewLeg {
 
     /// The cached resolved name (`znc.a`, volatile in the source).
     pub fn resolved_name(&self) -> Option<String> {
-        self.state.lock().expect("znc state poisoned").resolved_name.clone()
+        self.state
+            .lock()
+            .expect("znc state poisoned")
+            .resolved_name
+            .clone()
     }
 
     /// URL-helper mode flag (`znc.c`, volatile in the source).
     pub fn url_helper_mode(&self) -> bool {
-        self.state.lock().expect("znc state poisoned").url_helper_mode
+        self.state
+            .lock()
+            .expect("znc state poisoned")
+            .url_helper_mode
     }
 
     /// `znc.b()`: clear the cached name and the URL-helper flag.
@@ -615,7 +629,11 @@ impl NsigSupplierLeg for ZncWebViewLeg {
         "webview"
     }
 
-    fn deobfuscate<'a>(&'a self, input: &'a DeobfuscationInput, n_value: &'a str) -> NsigFuture<'a> {
+    fn deobfuscate<'a>(
+        &'a self,
+        input: &'a DeobfuscationInput,
+        n_value: &'a str,
+    ) -> NsigFuture<'a> {
         Box::pin(async move {
             let player_js = &input.player_code;
             let mut script = String::new();
@@ -638,11 +656,9 @@ impl NsigSupplierLeg for ZncWebViewLeg {
                 if legacy.as_deref().unwrap_or("").is_empty() {
                     // b.j URL-helper fallback. Its failures propagate,
                     // as in the source (no runCatching here).
-                    let helper = UrlHelperClassExtractor::extract(
-                        player_js,
-                        input.known_signature.as_ref(),
-                    )
-                    .map_err(|e| NsigError::player(e.to_string()))?;
+                    let helper =
+                        UrlHelperClassExtractor::extract(player_js, input.known_signature.as_ref())
+                            .map_err(|e| NsigError::player(e.to_string()))?;
                     if let Some(helper) = helper.filter(|h| !h.is_empty()) {
                         let mut state = self.state.lock().expect("znc state poisoned");
                         state.resolved_name = Some(Self::DEOBFUSCATE_FUNCTION.to_string());
@@ -698,8 +714,8 @@ pub struct TemplateScriptAssembly;
 impl TemplateScriptAssembly {
     pub fn assemble(name: &str, candidate_source: &str, player_js: &str) -> String {
         let assembled = (|| -> Option<String> {
-            let (params, body) = NFunctionExtractor::extract_function_parts(candidate_source, name)
-                .ok()?;
+            let (params, body) =
+                NFunctionExtractor::extract_function_parts(candidate_source, name).ok()?;
             Some(Ne8Preamble::assemble(
                 &[params, body],
                 candidate_source,
@@ -716,8 +732,7 @@ impl TemplateScriptAssembly {
 /// The template legs' name-resolution closure (Kotlin: the
 /// `(playerJs: String) -> String?` lambda `TemplateNsigLeg` takes;
 /// failures are returned, as the source throws).
-pub type NsigNameResolverFn =
-    Arc<dyn Fn(&str) -> Result<Option<String>, NsigError> + Send + Sync>;
+pub type NsigNameResolverFn = Arc<dyn Fn(&str) -> Result<Option<String>, NsigError> + Send + Sync>;
 
 /// Mutable template-leg state (the source's `a.a` / `a.b` / `a.c`
 /// fields).
@@ -775,21 +790,29 @@ impl TemplateNsigLeg {
         sig_func_name: impl Into<String>,
     ) -> Self {
         let sig_func_name = sig_func_name.into();
-        Self::new("new_pipe", zf5, Arc::new(move |player_js: &str| {
-            resolver
-                .resolve(player_js, &sig_func_name)
-                .map_err(NsigError::from)
-        }))
+        Self::new(
+            "new_pipe",
+            zf5,
+            Arc::new(move |player_js: &str| {
+                resolver
+                    .resolve(player_js, &sig_func_name)
+                    .map_err(NsigError::from)
+            }),
+        )
     }
 
     /// The `iz1` ("dlp") leg: its own resolver
     /// ([`DlpNFunctionNameResolver`]).
     pub fn dlp(zf5: Arc<Zf5Stage>) -> Self {
-        Self::new("dlp", zf5, Arc::new(|player_js: &str| {
-            DlpNFunctionNameResolver
-                .resolve(player_js, "")
-                .map_err(NsigError::from)
-        }))
+        Self::new(
+            "dlp",
+            zf5,
+            Arc::new(|player_js: &str| {
+                DlpNFunctionNameResolver
+                    .resolve(player_js, "")
+                    .map_err(NsigError::from)
+            }),
+        )
     }
 
     /// The resolved function name (`a.a` field), once built.
@@ -836,20 +859,15 @@ impl TemplateNsigLeg {
                     .lock()
                     .expect("template state poisoned")
                     .resolved_name = Some(name.clone());
-                let candidate =
-                    L9dSourceExtraction::extract(&input.player_code, &name, &self.zf5)
-                        .map_err(|e| match e {
-                            // Kotlin distinguishes the two throw types:
-                            // PlayerJsException failures are cached
-                            // as-is by the caller below; the pattern
-                            // exception is the generic leg.
-                            crate::decipher_stages::L9dError::Player(p) => {
-                                NsigError::player(p.message)
-                            }
-                            crate::decipher_stages::L9dError::Pattern(p) => {
-                                NsigError::other(p.message)
-                            }
-                        })?;
+                let candidate = L9dSourceExtraction::extract(&input.player_code, &name, &self.zf5)
+                    .map_err(|e| match e {
+                        // Kotlin distinguishes the two throw types:
+                        // PlayerJsException failures are cached
+                        // as-is by the caller below; the pattern
+                        // exception is the generic leg.
+                        crate::decipher_stages::L9dError::Player(p) => NsigError::player(p.message),
+                        crate::decipher_stages::L9dError::Pattern(p) => NsigError::other(p.message),
+                    })?;
                 Ok((
                     name.clone(),
                     TemplateScriptAssembly::assemble(&name, &candidate, &input.player_code),
@@ -881,14 +899,12 @@ impl TemplateNsigLeg {
         }
         let script = self.assembled_script().expect("script built above");
         let name = self.resolved_name().expect("name resolved above");
-        self.zf5
-            .execute(&script, &name, n_value)
-            .map_err(|e| {
-                NsigError::player_with_cause(
-                    "Could not run throttling parameter deobfuscation JavaScript function",
-                    NsigError::other(e.to_string()),
-                )
-            })
+        self.zf5.execute(&script, &name, n_value).map_err(|e| {
+            NsigError::player_with_cause(
+                "Could not run throttling parameter deobfuscation JavaScript function",
+                NsigError::other(e.to_string()),
+            )
+        })
     }
 }
 
@@ -897,7 +913,11 @@ impl NsigSupplierLeg for TemplateNsigLeg {
         &self.leg_type
     }
 
-    fn deobfuscate<'a>(&'a self, input: &'a DeobfuscationInput, n_value: &'a str) -> NsigFuture<'a> {
+    fn deobfuscate<'a>(
+        &'a self,
+        input: &'a DeobfuscationInput,
+        n_value: &'a str,
+    ) -> NsigFuture<'a> {
         Box::pin(std::future::ready(self.deobfuscate_sync(input, n_value)))
     }
 }
@@ -996,7 +1016,11 @@ impl NsigSupplierLeg for DescrambleNsigLeg {
         "youtube_js"
     }
 
-    fn deobfuscate<'a>(&'a self, input: &'a DeobfuscationInput, n_value: &'a str) -> NsigFuture<'a> {
+    fn deobfuscate<'a>(
+        &'a self,
+        input: &'a DeobfuscationInput,
+        n_value: &'a str,
+    ) -> NsigFuture<'a> {
         Box::pin(std::future::ready(self.deobfuscate_sync(input, n_value)))
     }
 }
@@ -1389,9 +1413,7 @@ impl DlpNFunctionNameResolver {
             .as_array()
             .ok_or_else(|| PlayerJsException::new("dlp function name not found!"))?;
         match elements.get(index as usize) {
-            Some(Value::Null) | None => {
-                Err(PlayerJsException::new("dlp function name not found!"))
-            }
+            Some(Value::Null) | None => Err(PlayerJsException::new("dlp function name not found!")),
             Some(Value::String(s)) => Ok(s.clone()),
             Some(other) => Ok(other.to_string()),
         }
@@ -1422,19 +1444,19 @@ impl DlpNFunctionNameResolver {
             let end = whole.end();
             let Some(close_rel) = js[end..].find("};") else {
                 // The source's substring() throws here; g() falls back to h().
-                return Err(PlayerJsException::new("dlp pattern stage substring failure"));
+                return Err(PlayerJsException::new(
+                    "dlp pattern stage substring failure",
+                ));
             };
             let close = end + close_rel;
             let haystack = format!("{}{}", whole.as_str(), &js[end..close]);
-            let m2 = dlp_pattern_e()
-                .captures_iter(&haystack)
-                .find(|c| {
-                    dlp_backref_1_satisfied(c)
-                        && match (c.get(3), c.get(6)) {
-                            (Some(var), Some(back)) => var.as_str() == back.as_str(),
-                            _ => false,
-                        }
-                });
+            let m2 = dlp_pattern_e().captures_iter(&haystack).find(|c| {
+                dlp_backref_1_satisfied(c)
+                    && match (c.get(3), c.get(6)) {
+                        (Some(var), Some(back)) => var.as_str() == back.as_str(),
+                        _ => false,
+                    }
+            });
             if let Some(m2) = m2 {
                 found_name = m2.get(4).map(|g| g.as_str().to_string());
                 found_idx = m2.get(5).map(|g| g.as_str().to_string());
@@ -1508,13 +1530,10 @@ impl DescrambleNSig {
 
     /// The ready-to-run script, or the source's exact failure.
     pub fn extract_script(js: &str) -> Result<String, PlayerJsException> {
-        let m = Self::pattern_c()
-            .find(js)
-            .ok_or_else(|| PlayerJsException::new("Failed to extract n-token decipher algorithm"))?;
-        Ok(format!(
-            "descramble_nsig=function(a){{var {};",
-            m.as_str()
-        ))
+        let m = Self::pattern_c().find(js).ok_or_else(|| {
+            PlayerJsException::new("Failed to extract n-token decipher algorithm")
+        })?;
+        Ok(format!("descramble_nsig=function(a){{var {};", m.as_str()))
     }
 }
 
@@ -1624,9 +1643,7 @@ mod tests {
         }
     }
 
-    fn resolver_returning(
-        name: Option<&str>,
-    ) -> Arc<dyn NFunctionNameResolver> {
+    fn resolver_returning(name: Option<&str>) -> Arc<dyn NFunctionNameResolver> {
         let name = name.map(str::to_string);
         Arc::new(move |_: &str, _: &str| name.clone())
     }
@@ -1653,10 +1670,13 @@ mod tests {
             Arc::new(|_: &str| Ok(Some("NF".to_string()))),
         );
         let out = leg
-            .deobfuscate(&DeobfuscationInput {
-                player_code: js.to_string(),
-                known_signature: None,
-            }, "in")
+            .deobfuscate(
+                &DeobfuscationInput {
+                    player_code: js.to_string(),
+                    known_signature: None,
+                },
+                "in",
+            )
             .await
             .expect("leg succeeds");
         assert_eq!(Some("OUT".to_string()), out);
@@ -1699,12 +1719,19 @@ mod tests {
             known_signature: None,
         };
         let first = leg.deobfuscate(&input, "v").await.expect_err("first fails");
-        let second = leg.deobfuscate(&input, "v").await.expect_err("second fails");
+        let second = leg
+            .deobfuscate(&input, "v")
+            .await
+            .expect_err("second fails");
         // Kotlin asserts assertSame; the Rust value equality + the
         // call count pin the same caching behaviour.
         assert_eq!(NsigError::player("resolve-boom"), first);
         assert_eq!(first, second);
-        assert_eq!(1, calls.load(Ordering::SeqCst), "resolver must run once; the failure is cached (a.c)");
+        assert_eq!(
+            1,
+            calls.load(Ordering::SeqCst),
+            "resolver must run once; the failure is cached (a.c)"
+        );
     }
 
     #[tokio::test]
@@ -1721,7 +1748,10 @@ mod tests {
         let first = leg.deobfuscate(&input, "v").await.expect_err("first fails");
         assert_eq!(NsigError::other("generic-build"), first);
         // Later calls rethrow the CACHED player-JS wrap (a.c).
-        let second = leg.deobfuscate(&input, "v").await.expect_err("second fails");
+        let second = leg
+            .deobfuscate(&input, "v")
+            .await
+            .expect_err("second fails");
         assert_eq!(
             NsigError::player_with_cause(
                 "Could not get throttling parameter deobfuscation JavaScript function",
@@ -1739,7 +1769,10 @@ mod tests {
             known_signature: None,
         };
         let first = leg.deobfuscate(&input, "v").await.expect_err("first fails");
-        let second = leg.deobfuscate(&input, "v").await.expect_err("second fails");
+        let second = leg
+            .deobfuscate(&input, "v")
+            .await
+            .expect_err("second fails");
         assert_eq!(
             "Failed to extract n-token decipher algorithm",
             first.message
@@ -1840,11 +1873,12 @@ mod tests {
             "script: {}",
             call.0
         );
-        assert!(call.0.contains("var h=new g.Wx(url,true);"), "script: {}", call.0);
-        assert_eq!(
-            Some("__n_deobfuscate".to_string()),
-            leg.resolved_name()
+        assert!(
+            call.0.contains("var h=new g.Wx(url,true);"),
+            "script: {}",
+            call.0
         );
+        assert_eq!(Some("__n_deobfuscate".to_string()), leg.resolved_name());
         assert!(leg.url_helper_mode());
     }
 
@@ -1925,12 +1959,14 @@ mod tests {
         for _ in 0..20 {
             deep = NsigError::other_with_cause("wrap", deep);
         }
-        assert!(!YmcFailureClassification::is_cache_clearing_failure(Some(&deep)));
-        let shallow = NsigError::other_with_cause(
-            "outer",
-            NsigError::other("Function NF is not defined"),
-        );
-        assert!(YmcFailureClassification::is_cache_clearing_failure(Some(&shallow)));
+        assert!(!YmcFailureClassification::is_cache_clearing_failure(Some(
+            &deep
+        )));
+        let shallow =
+            NsigError::other_with_cause("outer", NsigError::other("Function NF is not defined"));
+        assert!(YmcFailureClassification::is_cache_clearing_failure(Some(
+            &shallow
+        )));
         assert!(!YmcFailureClassification::is_cache_clearing_failure(Some(
             &NsigError::other("some other error")
         )));
@@ -1980,11 +2016,7 @@ mod tests {
     fn ne8_assemble_prepends_preamble_and_strips_guard() {
         let js = "\"use strict\"; var AB = \"p,q\".split(\",\");";
         let assembled = "NF=function(a){x();; if (typeof q === \"undefined\") return a; return a}";
-        let out = Ne8Preamble::assemble(
-            &["a".to_string(), "{x();}".to_string()],
-            assembled,
-            js,
-        );
+        let out = Ne8Preamble::assemble(&["a".to_string(), "{x();}".to_string()], assembled, js);
         assert_eq!(
             "var AB = \"p,q\".split(\",\"); NF=function(a){x();; return a}",
             out
@@ -1995,11 +2027,7 @@ mod tests {
     fn ne8_assemble_strips_guard_via_preamble_index_alternative() {
         let js = "\"use strict\"; var AB = \"p,q\".split(\",\");";
         let assembled = "NF=function(a){x();; if (typeof q === AB[12]) return a; return a}";
-        let out = Ne8Preamble::assemble(
-            &["a".to_string(), "{x();}".to_string()],
-            assembled,
-            js,
-        );
+        let out = Ne8Preamble::assemble(&["a".to_string(), "{x();}".to_string()], assembled, js);
         assert_eq!(
             "var AB = \"p,q\".split(\",\"); NF=function(a){x();; return a}",
             out
@@ -2107,12 +2135,18 @@ mod tests {
             player_code: "js".to_string(),
             known_signature: None,
         };
-        assert_eq!("WINNER", chain.run(&input, "n").await.expect("chain succeeds"));
+        assert_eq!(
+            "WINNER",
+            chain.run(&input, "n").await.expect("chain succeeds")
+        );
         assert_eq!(
             vec!["webview", "new_pipe", "dlp", "youtube_js"],
             *order.lock().expect("order poisoned")
         );
-        assert_eq!(Some("youtube_js".to_string()), chain.last_winning_leg_type());
+        assert_eq!(
+            Some("youtube_js".to_string()),
+            chain.last_winning_leg_type()
+        );
         assert_eq!(Some(3), chain.last_winning_leg_index());
     }
 
@@ -2174,7 +2208,10 @@ mod tests {
             player_code: PLAIN_PLAYER_JS.to_string(),
             known_signature: None,
         };
-        assert_eq!("OUT", chain.run(&input, "n1").await.expect("chain succeeds"));
+        assert_eq!(
+            "OUT",
+            chain.run(&input, "n1").await.expect("chain succeeds")
+        );
         assert_eq!(Some("new_pipe".to_string()), chain.last_winning_leg_type());
     }
 }

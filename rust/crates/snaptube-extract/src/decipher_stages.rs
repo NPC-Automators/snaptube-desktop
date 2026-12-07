@@ -337,10 +337,38 @@ impl Xr5Tokenizer {
 }
 
 const KEYWORDS: [&str; 32] = [
-    "break", "case", "catch", "continue", "debugger", "default", "delete", "do", "else",
-    "finally", "for", "function", "if", "in", "instanceof", "new", "return", "switch", "throw",
-    "try", "typeof", "var", "void", "while", "with", "yield", "await", "let", "const", "class",
-    "extends", "of",
+    "break",
+    "case",
+    "catch",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "finally",
+    "for",
+    "function",
+    "if",
+    "in",
+    "instanceof",
+    "new",
+    "return",
+    "switch",
+    "throw",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+    "await",
+    "let",
+    "const",
+    "class",
+    "extends",
+    "of",
 ];
 
 const OPERAND_KEYWORDS: [&str; 5] = ["this", "true", "false", "null", "super"];
@@ -664,11 +692,7 @@ impl L9dSourceExtraction {
 
     /// `l9d.f(js, name)` + `l9d.g` validation.
     pub fn extract_fallback(js: &str, name: &str, zf5: &Zf5Stage) -> Result<String, L9dError> {
-        let pattern_text = format!(
-            "{}{}",
-            regex::escape(name),
-            Self::FALLBACK_PATTERN_TEXT
-        );
+        let pattern_text = format!("{}{}", regex::escape(name), Self::FALLBACK_PATTERN_TEXT);
         let pattern = Regex::new(&pattern_text).expect("static l9d fallback pattern");
         let group = pattern
             .captures(js)
@@ -699,8 +723,7 @@ impl L9dSourceExtraction {
 // ---------------------------------------------------------------------------
 
 /// The `b.j` helper-class pattern text, verbatim.
-const HELPER_PATTERN_TEXT: &str =
-    r"new\s+(g\.[a-zA-Z0-9_$]+)\s*\([a-zA-Z0-9_$]+,\s*(?:!0|true)\)";
+const HELPER_PATTERN_TEXT: &str = r"new\s+(g\.[a-zA-Z0-9_$]+)\s*\([a-zA-Z0-9_$]+,\s*(?:!0|true)\)";
 
 fn helper_pattern() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
@@ -748,9 +771,7 @@ impl UrlHelperClassExtractor {
             .captures(&haystack)
             .map(|m| Some(m[1].to_string()))
             .ok_or_else(|| {
-                PlayerJsException::new(format!(
-                    "Failed to find pattern \"{HELPER_PATTERN_TEXT}\""
-                ))
+                PlayerJsException::new(format!("Failed to find pattern \"{HELPER_PATTERN_TEXT}\""))
             })
     }
 }
@@ -868,7 +889,10 @@ mod tests {
         // The first "NF=function" (index 3) is preceded by 'x' (a
         // letter) and is skipped; the real definition follows.
         let js = r#"zzxNF=function(a){return 1}; NF=function(a){return a+"}"}"#;
-        assert_eq!(r#"(a){return a+"}"}"#, Yf5::extract(js, "NF=function").unwrap());
+        assert_eq!(
+            r#"(a){return a+"}"}"#,
+            Yf5::extract(js, "NF=function").unwrap()
+        );
     }
 
     #[test]

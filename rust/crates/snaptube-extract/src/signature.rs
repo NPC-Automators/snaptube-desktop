@@ -53,10 +53,10 @@ use regex::Regex;
 use crate::decipher_stages::Zf5Stage;
 use crate::error::{codes, ExtractError, ExtractResult, ExtractionException};
 use crate::js_engine::{JsEngine, JsEngineException};
+use crate::model::{ExtractedMediaInfo, FormatOption, MediaKind};
 use crate::nsig_chain::{
     DeobfuscationInput, Eg1NsigChain, UnavailableWebViewDecipherBridge, WebViewDecipherBridge,
 };
-use crate::model::{ExtractedMediaInfo, FormatOption, MediaKind};
 use crate::transport::HttpTransport;
 
 /// Desktop counterpart of the original's `ParsingException` for
