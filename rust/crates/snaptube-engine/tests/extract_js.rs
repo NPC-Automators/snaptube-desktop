@@ -12,10 +12,7 @@ use snaptube_extract::js_engine::{JsEngine, JsValue};
 fn evaluate_arithmetic() {
     let engine = BoaJsEngine::new();
     assert_eq!(engine.evaluate("1 + 2"), Ok(Some(JsValue::Number(3.0))));
-    assert_eq!(
-        engine.evaluate("6 * 7"),
-        Ok(Some(JsValue::Number(42.0)))
-    );
+    assert_eq!(engine.evaluate("6 * 7"), Ok(Some(JsValue::Number(42.0))));
 }
 
 #[test]
@@ -86,9 +83,7 @@ fn call_function_undefined_result_is_none() {
 #[test]
 fn call_function_missing_function_has_kotlin_exact_message() {
     let engine = BoaJsEngine::new();
-    let err = engine
-        .call_function("var x = 1;", "nope", "x")
-        .unwrap_err();
+    let err = engine.call_function("var x = 1;", "nope", "x").unwrap_err();
     assert_eq!(err.message, "JS function not found: nope");
     assert_eq!(err.to_string(), "JS function not found: nope");
 }

@@ -111,11 +111,9 @@ impl JsEngine for BoaJsEngine {
         let found = global
             .get(JsString::from(function_name), &mut context)
             .map_err(to_exception)?;
-        let function = found
-            .as_function()
-            .ok_or_else(|| {
-                JsEngineException::new(format!("JS function not found: {function_name}"))
-            })?;
+        let function = found.as_function().ok_or_else(|| {
+            JsEngineException::new(format!("JS function not found: {function_name}"))
+        })?;
         let this = BoaValue::from(global);
         let arg_value = BoaValue::from(JsString::from(arg));
         let result = function

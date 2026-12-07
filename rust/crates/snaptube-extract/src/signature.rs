@@ -481,10 +481,7 @@ impl PlayerScriptAssembler {
     /// scan until R4 lands the xr5 tokenizer. Error messages are
     /// yf5's exact ones ("Start not found" / "Could not find matching
     /// braces").
-    pub fn extract_function_source(
-        js: &str,
-        func_name: &str,
-    ) -> Result<String, PlayerJsException> {
+    pub fn extract_function_source(js: &str, func_name: &str) -> Result<String, PlayerJsException> {
         let prefix = format!("{func_name}=function");
         // yf5 step 1: needle search with the preceding-character skip.
         let mut index: Option<usize> = js.find(&prefix);
@@ -526,9 +523,9 @@ impl PlayerScriptAssembler {
             regex::escape(func_name)
         );
         let pattern = Regex::new(&pattern_text).expect("fallback pattern is valid");
-        let m = pattern
-            .captures(js)
-            .ok_or_else(|| PlayerJsException::new(format!("Failed to find pattern \"{pattern_text}\"")))?;
+        let m = pattern.captures(js).ok_or_else(|| {
+            PlayerJsException::new(format!("Failed to find pattern \"{pattern_text}\""))
+        })?;
         Ok(format!("var {}", &m[1]))
     }
 
@@ -540,10 +537,7 @@ impl PlayerScriptAssembler {
     /// manually: locate `var <obj>={` and brace-balance-scan to the
     /// matching close, requiring the `;` the source pattern demands,
     /// then strip newlines exactly like b.h does.
-    pub fn extract_transform_object(
-        js: &str,
-        obj_name: &str,
-    ) -> Result<String, PlayerJsException> {
+    pub fn extract_transform_object(js: &str, obj_name: &str) -> Result<String, PlayerJsException> {
         let marker = format!("var {obj_name}={{");
         let not_found = || PlayerJsException::new(format!("Failed to find pattern \"{marker}\""));
         let start = js.find(&marker).ok_or_else(not_found)?;
@@ -581,9 +575,9 @@ impl PlayerScriptAssembler {
         match Self::build_inner(js, validate_function_source) {
             Ok(script) => Ok(script),
             Err(BuildError::Player(e)) => Err(e),
-            Err(BuildError::Other(_)) => {
-                Err(PlayerJsException::new("Could not parse deobfuscation function"))
-            }
+            Err(BuildError::Other(_)) => Err(PlayerJsException::new(
+                "Could not parse deobfuscation function",
+            )),
         }
     }
 
@@ -694,10 +688,7 @@ impl NFunctionExtractor {
     /// legs run the recovered `a.a()` pipeline — `L9dSourceExtraction`
     /// candidate + `TemplateScriptAssembly`, R4; this bare definition
     /// remains for direct callers.)
-    pub fn extract_function(
-        js: &str,
-        name: &str,
-    ) -> Result<String, FunctionNotFoundException> {
+    pub fn extract_function(js: &str, name: &str) -> Result<String, FunctionNotFoundException> {
         let (params, body) = Self::extract_function_parts(js, name)?;
         Ok(format!("{name}=function({params}){body}"))
     }
@@ -713,11 +704,7 @@ impl NFunctionExtractor {
 /// return it as the `Err` variant. A Kotlin `null` return is
 /// `Ok(None)`.
 pub trait NFunctionNameResolver: Send + Sync {
-    fn resolve(
-        &self,
-        js: &str,
-        sig_func_name: &str,
-    ) -> Result<Option<String>, PlayerJsException>;
+    fn resolve(&self, js: &str, sig_func_name: &str) -> Result<Option<String>, PlayerJsException>;
 }
 
 /// Infallible closures are resolvers too (the Kotlin tests inject
@@ -726,11 +713,7 @@ impl<F> NFunctionNameResolver for F
 where
     F: Fn(&str, &str) -> Option<String> + Send + Sync,
 {
-    fn resolve(
-        &self,
-        js: &str,
-        sig_func_name: &str,
-    ) -> Result<Option<String>, PlayerJsException> {
+    fn resolve(&self, js: &str, sig_func_name: &str) -> Result<Option<String>, PlayerJsException> {
         Ok(self(js, sig_func_name))
     }
 }
@@ -836,9 +819,7 @@ impl PatternNFunctionNameResolver {
         let index: usize = m
             .get(2)
             .and_then(|g| g.as_str().parse().ok())
-            .ok_or_else(|| {
-                PlayerJsException::new("l9d pattern matched without an array index")
-            })?;
+            .ok_or_else(|| PlayerJsException::new("l9d pattern matched without an array index"))?;
         let array_pattern_text = format!(r"var {}\s*=\s*\[(.+?)][;,]", regex::escape(&candidate));
         let array_pattern = Regex::new(&array_pattern_text).expect("l9d array pattern is valid");
         let array_match = array_pattern.captures(js).ok_or_else(|| {
@@ -853,11 +834,7 @@ impl PatternNFunctionNameResolver {
 }
 
 impl NFunctionNameResolver for PatternNFunctionNameResolver {
-    fn resolve(
-        &self,
-        js: &str,
-        _sig_func_name: &str,
-    ) -> Result<Option<String>, PlayerJsException> {
+    fn resolve(&self, js: &str, _sig_func_name: &str) -> Result<Option<String>, PlayerJsException> {
         // Step 1 — l9d.d legacy-marker gate (l9d.b's entry check).
         if !Self::has_legacy_marker(js) {
             return Err(PlayerJsException::new(
@@ -951,9 +928,7 @@ fn player_js_patterns() -> &'static [Regex] {
 /// b.i's STS pattern.
 fn sts_pattern() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| {
-        Regex::new(r"signatureTimestamp[=:](\d+)").expect("static STS regex")
-    })
+    PATTERN.get_or_init(|| Regex::new(r"signatureTimestamp[=:](\d+)").expect("static STS regex"))
 }
 
 /// Parser's page-level STS fallback pattern.
@@ -1278,8 +1253,7 @@ impl PlayerJsManager {
             Some(script) => script,
             None => {
                 let engine = self.js_engine.clone();
-                let validate =
-                    move |source: &str| engine.compile(source);
+                let validate = move |source: &str| engine.compile(source);
                 match PlayerScriptAssembler::build_deobfuscation_script(&js, Some(&validate)) {
                     Ok(built) => {
                         let mut inner = state.inner.lock().await;
@@ -1669,7 +1643,11 @@ impl SignatureDecipherer for PlayerJsDecipherer {
                     continue;
                 }
                 let cipher_parts = PlayerJsDecipherer::parse_query_string(&format.signature_cipher);
-                let base_url = match cipher_parts.get("url").cloned().or_else(|| format.download_url.clone()) {
+                let base_url = match cipher_parts
+                    .get("url")
+                    .cloned()
+                    .or_else(|| format.download_url.clone())
+                {
                     Some(url) => url,
                     None => {
                         return Err(ExtractionException::new(
@@ -1717,15 +1695,10 @@ impl SignatureDecipherer for PlayerJsDecipherer {
             // format URL).
             for i in 0..ordered.len() {
                 let current = deciphered[i].clone();
-                let Some(url) = current
-                    .download_url
-                    .clone()
-                    .filter(|u| !is_blank(u))
-                else {
+                let Some(url) = current.download_url.clone().filter(|u| !is_blank(u)) else {
                     continue;
                 };
-                let rewritten =
-                    rewrite_n_param(&manager, &url, &player_url_for(&current)).await?;
+                let rewritten = rewrite_n_param(&manager, &url, &player_url_for(&current)).await?;
                 if rewritten != url {
                     deciphered[i].download_url = Some(rewritten.clone());
                     if let Some(p) = current.play_url.clone() {
@@ -1759,7 +1732,10 @@ impl SignatureDecipherer for PlayerJsDecipherer {
                         f.group == MediaKind::Video
                             && !f.acodec.is_empty()
                             && f.acodec != "none"
-                            && f.download_url.as_deref().map(|u| !is_blank(u)).unwrap_or(false)
+                            && f.download_url
+                                .as_deref()
+                                .map(|u| !is_blank(u))
+                                .unwrap_or(false)
                     })
                     .and_then(|f| f.download_url.clone());
             }
@@ -1769,7 +1745,10 @@ impl SignatureDecipherer for PlayerJsDecipherer {
                     .iter()
                     .find(|f| {
                         f.group == MediaKind::Audio
-                            && f.download_url.as_deref().map(|u| !is_blank(u)).unwrap_or(false)
+                            && f.download_url
+                                .as_deref()
+                                .map(|u| !is_blank(u))
+                                .unwrap_or(false)
                     })
                     .and_then(|f| f.download_url.clone());
             }
@@ -1903,8 +1882,7 @@ var yt={signatureTimestamp:19999};"#;
             Arc::new(|_video_id: String| -> WatchPageFuture { Box::pin(async { String::new() }) });
         let resolver: Arc<dyn NFunctionNameResolver> =
             Arc::new(|_: &str, _: &str| Some("NF".to_string()));
-        let manager =
-            PlayerJsManager::with_resolver(transport.clone(), engine, fetcher, resolver);
+        let manager = PlayerJsManager::with_resolver(transport.clone(), engine, fetcher, resolver);
         (manager, transport)
     }
 
@@ -1918,9 +1896,8 @@ var yt={signatureTimestamp:19999};"#;
         assert_eq!(vec![SigArg::Input], sig.args);
         assert!(!SigFunctionLocator::is_url_helper(&sig));
 
-        let script =
-            PlayerScriptAssembler::build_deobfuscation_script(SIG_FIXTURE_JS, None)
-                .expect("build succeeds");
+        let script = PlayerScriptAssembler::build_deobfuscation_script(SIG_FIXTURE_JS, None)
+            .expect("build succeeds");
         assert!(
             script.contains("var XY={"),
             "script should embed the transform object: {script}"
@@ -2008,11 +1985,9 @@ var yt={signatureTimestamp:19999};"#;
             PlayerScriptAssembler::truncate_at_brace_balance("{a{b}c}extra")
         );
 
-        let (params, body) = NFunctionExtractor::extract_function_parts(
-            "var NF=function(a){return a}",
-            "NF",
-        )
-        .expect("extraction succeeds");
+        let (params, body) =
+            NFunctionExtractor::extract_function_parts("var NF=function(a){return a}", "NF")
+                .expect("extraction succeeds");
         assert_eq!("a", params);
         assert_eq!("{return a}", body);
         assert_eq!(
@@ -2027,18 +2002,12 @@ var yt={signatureTimestamp:19999};"#;
         // reaches 0) returns it unchanged.
         assert_eq!(
             "NF=function(a){if(a){a=a+\"!\"}",
-            NFunctionExtractor::extract_function(
-                "NF=function(a){if(a){a=a+\"!\"};return a}",
-                "NF"
-            )
-            .expect("extraction succeeds")
+            NFunctionExtractor::extract_function("NF=function(a){if(a){a=a+\"!\"};return a}", "NF")
+                .expect("extraction succeeds")
         );
 
-        let not_found = NFunctionExtractor::extract_function(
-            "var NF=function(a){return a}",
-            "ZZ",
-        )
-        .expect_err("an absent function must throw");
+        let not_found = NFunctionExtractor::extract_function("var NF=function(a){return a}", "ZZ")
+            .expect_err("an absent function must throw");
         assert_eq!("Could not find JS function \"ZZ\"", not_found.message);
     }
 
@@ -2078,10 +2047,7 @@ var yt={signatureTimestamp:19999};"#;
         };
         let info = ExtractedMediaInfo {
             all_formats: vec![cipher_format, plain_format.clone()],
-            ..ExtractedMediaInfo::new(
-                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-                "fixture",
-            )
+            ..ExtractedMediaInfo::new("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "fixture")
         };
 
         let result = decipherer
@@ -2095,7 +2061,10 @@ var yt={signatureTimestamp:19999};"#;
             url.starts_with("https://rr.example/videoplayback?itag=137"),
             "base url kept: {url}"
         );
-        assert!(url.contains("sig=DECIPHERED"), "deciphered sig appended: {url}");
+        assert!(
+            url.contains("sig=DECIPHERED"),
+            "deciphered sig appended: {url}"
+        );
         assert!(url.contains("n=n-deciphered"), "n param rewritten: {url}");
         assert!(!url.contains("xyz"), "obfuscated n gone: {url}");
         assert_eq!(Some(url), deciphered.play_url);
@@ -2140,10 +2109,7 @@ var yt={signatureTimestamp:19999};"#;
             PlayerJsManager::DEFAULT_PLAYER_ID,
             PlayerJsManager::player_id_for(None)
         );
-        assert_eq!(
-            "9f4cc5e4",
-            PlayerJsManager::player_id_for(Some("  "))
-        );
+        assert_eq!("9f4cc5e4", PlayerJsManager::player_id_for(Some("  ")));
         let hashed = PlayerJsManager::player_id_for(Some("https://example.com/base.js"));
         assert_eq!(64, hashed.len());
         assert_eq!(sha256_hex(b"https://example.com/base.js"), hashed);
@@ -2173,9 +2139,7 @@ var yt={signatureTimestamp:19999};"#;
         );
         assert_eq!(
             Some("https://www.youtube.com/s/player/y/base.js".to_string()),
-            manager.find_player_js_url(
-                r#"{"jsUrl":"https://www.youtube.com/s/player/y/base.js"}"#
-            )
+            manager.find_player_js_url(r#"{"jsUrl":"https://www.youtube.com/s/player/y/base.js"}"#)
         );
         assert_eq!(None, manager.find_player_js_url("no player here"));
     }
@@ -2236,7 +2200,10 @@ var yt={signatureTimestamp:19999};"#;
     #[test]
     fn l9d_pattern1_array_indexed() {
         let js = r#"var m="nn"[0];null)&&(b=NFARR[1](q);var NFARR=[zero,chosenOne,two];"#;
-        assert_eq!(Some("chosenOne".to_string()), resolve_n(js, "SIGFUNC").expect("resolve"));
+        assert_eq!(
+            Some("chosenOne".to_string()),
+            resolve_n(js, "SIGFUNC").expect("resolve")
+        );
         assert_eq!(
             Some("chosenOne".to_string()),
             resolve_n(js, "ANOTHER_SIG").expect("resolve")
@@ -2302,7 +2269,8 @@ var yt={signatureTimestamp:19999};"#;
     // l9d pattern 7: (a=String.fromCharCode(110),b=c.get(d))&&(e=ARR[idx](x).
     #[test]
     fn l9d_pattern7_from_char_code_array_indexed() {
-        let js = r#"(a=String.fromCharCode(110),b=c.get(d))&&(e=ARR7[1](q);var ARR7=[x,chosenSeven];"#;
+        let js =
+            r#"(a=String.fromCharCode(110),b=c.get(d))&&(e=ARR7[1](q);var ARR7=[x,chosenSeven];"#;
         assert_eq!(
             Some("chosenSeven".to_string()),
             resolve_n(js, "SIGFUNC").expect("resolve")
