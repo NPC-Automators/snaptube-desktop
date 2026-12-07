@@ -138,7 +138,10 @@ where
     });
     match worker.join() {
         Ok(result) => result,
-        Err(_) => Err(UmpException::new(0, "SABR transport worker thread panicked")),
+        Err(_) => Err(UmpException::new(
+            0,
+            "SABR transport worker thread panicked",
+        )),
     }
 }
 
@@ -182,11 +185,7 @@ impl SabrTransport for ReqwestSabrTransport {
             // No status check (see the module docs): the body goes
             // back for ANY status, and only a transport-level
             // failure — send or body read — is an error.
-            let response = request
-                .body(body)
-                .send()
-                .await
-                .map_err(transport_error)?;
+            let response = request.body(body).send().await.map_err(transport_error)?;
             response.bytes().await.map_err(transport_error)
         })??;
         Ok(Box::new(Cursor::new(bytes.to_vec())))
@@ -260,7 +259,11 @@ mod tests {
         let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
         let mut lines = head.lines();
         let request_line = lines.next().unwrap_or_default();
-        let method = request_line.split(' ').next().unwrap_or_default().to_string();
+        let method = request_line
+            .split(' ')
+            .next()
+            .unwrap_or_default()
+            .to_string();
         let mut headers: Vec<(String, String)> = Vec::new();
         let mut content_length = 0usize;
         for line in lines {
@@ -310,7 +313,10 @@ mod tests {
         let (url, rx) = serve_once(200, &[9, 8, 7]);
         let transport = ReqwestSabrTransport::new();
         let headers = vec![
-            ("Content-Type".to_string(), "application/x-protobuf".to_string()),
+            (
+                "Content-Type".to_string(),
+                "application/x-protobuf".to_string(),
+            ),
             ("Accept".to_string(), "application/vnd.yt-ump".to_string()),
         ];
         let mut stream = transport.post(&url, &headers, &[1, 2, 3]).unwrap();

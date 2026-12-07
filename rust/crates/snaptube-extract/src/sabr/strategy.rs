@@ -145,8 +145,7 @@ impl SabrFormatStrategy {
         let mut dropped_tags: Vec<String> = Vec::new();
         let mut kept: Vec<FormatOption> = Vec::new();
         for format in &info.all_formats {
-            if Self::is_parsed_format(format)
-                && self.should_drop(format, truncated_filter_enabled)
+            if Self::is_parsed_format(format) && self.should_drop(format, truncated_filter_enabled)
             {
                 dropped_tags.push(if is_blank(&format.codec_standard) {
                     format.format_id.clone()
@@ -411,8 +410,8 @@ impl SabrFormatStrategy {
         let dispatch_sabr_link = force_sabr_flag
             || (client_config.is_some_and(|config| config.spec().use_sabr_link)
                 && host_sabr_support);
-        let dispatch = dispatch_sabr_link
-            && server_abr_streaming_url.is_some_and(|url| !url.is_empty());
+        let dispatch =
+            dispatch_sabr_link && server_abr_streaming_url.is_some_and(|url| !url.is_empty());
         Self::resolve(dispatch, force_sabr_flag)
     }
 

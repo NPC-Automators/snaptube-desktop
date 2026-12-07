@@ -202,9 +202,10 @@ impl SabrUrl {
     /// esb.d(): the selected itag. Panics on a non-numeric descriptor
     /// itag, mirroring the original's `String.toInt()` throw.
     pub fn itag(&self) -> i32 {
-        self.descriptor.itag.parse::<i32>().unwrap_or_else(|_| {
-            panic!("For input string: \"{}\"", self.descriptor.itag)
-        })
+        self.descriptor
+            .itag
+            .parse::<i32>()
+            .unwrap_or_else(|_| panic!("For input string: \"{}\"", self.descriptor.itag))
     }
 
     /// esb.e(): the selected format's last_modified. Panics on a
@@ -213,9 +214,7 @@ impl SabrUrl {
         self.descriptor
             .last_modified
             .parse::<i64>()
-            .unwrap_or_else(|_| {
-                panic!("For input string: \"{}\"", self.descriptor.last_modified)
-            })
+            .unwrap_or_else(|_| panic!("For input string: \"{}\"", self.descriptor.last_modified))
     }
 
     /// esb.l(): the ustreamer config handed to the request helper.
@@ -371,10 +370,7 @@ fn parse_query_params(url: &str) -> Vec<(String, String)> {
         .filter(|segment| !segment.is_empty())
         .map(|segment| match segment.find('=') {
             None => (url_decode(segment), String::new()),
-            Some(eq) => (
-                url_decode(&segment[..eq]),
-                url_decode(&segment[eq + 1..]),
-            ),
+            Some(eq) => (url_decode(&segment[..eq]), url_decode(&segment[eq + 1..])),
         })
         .collect()
 }
@@ -608,10 +604,7 @@ mod tests {
         // returns Err(String) carrying the same message.
         let failure = SabrUrl::new("https://example.test/videoplayback?__sabr=%7Bbad")
             .expect_err("bad descriptor must fail");
-        assert!(
-            failure.starts_with("parse SabrParams fail, "),
-            "{failure}"
-        );
+        assert!(failure.starts_with("parse SabrParams fail, "), "{failure}");
         assert!(SabrUrl::new("https://example.test/videoplayback?x=1").is_err());
     }
 }

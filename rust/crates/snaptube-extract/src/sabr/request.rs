@@ -476,11 +476,7 @@ impl UmpRequestHelper {
 
     /// R(round, code): like S() but keeps the current token when no
     /// callback is configured.
-    fn refresh_token_or_keep(
-        &mut self,
-        protect_code: i32,
-        round: i32,
-    ) -> Result<(), UmpException> {
+    fn refresh_token_or_keep(&mut self, protect_code: i32, round: i32) -> Result<(), UmpException> {
         if self.po_token_callback.is_some() {
             self.refresh_token(protect_code, round, "empty-response")?;
         }
@@ -583,10 +579,7 @@ impl UmpRequestHelper {
     /// - the J() cancel guard or a dispatch error - is captured, later
     /// parts are skipped, and the error is rethrown after the reader
     /// returns, which is the same terminal outcome.
-    fn parse_response<R: Read>(
-        &mut self,
-        reader: R,
-    ) -> Result<UmpResponseSummary, UmpException> {
+    fn parse_response<R: Read>(&mut self, reader: R) -> Result<UmpResponseSummary, UmpException> {
         self.state.reset_for_next_response();
         let mut parse_error: Option<UmpException> = None;
         {
@@ -636,7 +629,10 @@ impl UmpRequestHelper {
     fn build_request_url(&mut self) -> String {
         let counter = self.request_counter;
         self.request_counter += 1;
-        format!("{}&cver=2.20250701.09.00&rn={}", self.current_base_url, counter)
+        format!(
+            "{}&cver=2.20250701.09.00&rn={}",
+            self.current_base_url, counter
+        )
     }
 
     /// o(): the VideoPlaybackAbrRequest for the next round, encoded.
@@ -653,13 +649,11 @@ impl UmpRequestHelper {
                 visibility: Some(1),
                 playback_rate: Some(1.0),
                 client_viewport_is_flexible: Some(false),
-                enabled_track_types_bitfield: Some(
-                    if self.video_format_id.is_some() {
-                        EnabledTrackTypes::VideoAndAudio as i32
-                    } else {
-                        EnabledTrackTypes::AudioOnly as i32
-                    },
-                ),
+                enabled_track_types_bitfield: Some(if self.video_format_id.is_some() {
+                    EnabledTrackTypes::VideoAndAudio as i32
+                } else {
+                    EnabledTrackTypes::AudioOnly as i32
+                }),
                 ..Default::default()
             }),
             selected_format_ids: formats.iter().filter_map(|f| f.format_id.clone()).collect(),
@@ -1226,9 +1220,7 @@ mod tests {
         }
     }
 
-    fn install_listener(
-        helper: &mut UmpRequestHelper,
-    ) -> Arc<std::sync::Mutex<RecordingListener>> {
+    fn install_listener(helper: &mut UmpRequestHelper) -> Arc<std::sync::Mutex<RecordingListener>> {
         let recording = Arc::new(std::sync::Mutex::new(RecordingListener::default()));
         helper.listener = Some(Box::new(SharedListener(recording.clone())));
         recording
@@ -1329,9 +1321,7 @@ mod tests {
         assert!(listener.lock().unwrap().finished);
         let urls = rig.transport.urls.lock().unwrap();
         assert_eq!(2, urls.len());
-        assert!(
-            urls[1].starts_with("https://example.test/redirect?y=2&cver=2.20250701.09.00&rn=")
-        );
+        assert!(urls[1].starts_with("https://example.test/redirect?y=2&cver=2.20250701.09.00&rn="));
     }
 
     #[test]

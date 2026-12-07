@@ -139,16 +139,16 @@ pub fn media_header_duration_ms(header: &MediaHeader) -> i64 {
 /// the wire `FormatId`/`TimeRange` types are `PartialEq` only.)
 #[derive(Clone, Debug, PartialEq)]
 pub struct MediaBlock {
-    pub header_id: i32,              // a
-    pub itag: i32,                   // b
-    pub format_id: Option<FormatId>, // c
-    pub start_ms: i32,               // d
-    pub duration_ms: i64,            // e
-    pub sequence_number: i64,        // f
-    pub start_data_range: i64,       // g
-    pub content_length: i64,         // h
-    chunks: Vec<Vec<u8>>,            // i (lazily created in the original)
-    pub is_init_seg: bool,           // j
+    pub header_id: i32,                // a
+    pub itag: i32,                     // b
+    pub format_id: Option<FormatId>,   // c
+    pub start_ms: i32,                 // d
+    pub duration_ms: i64,              // e
+    pub sequence_number: i64,          // f
+    pub start_data_range: i64,         // g
+    pub content_length: i64,           // h
+    chunks: Vec<Vec<u8>>,              // i (lazily created in the original)
+    pub is_init_seg: bool,             // j
     pub time_range: Option<TimeRange>, // k
 }
 
@@ -311,9 +311,8 @@ impl MediaBlockReader {
             } else {
                 let n = want.min(avail);
                 let offset = self.chunk_offset;
-                dst[pos..pos + n].copy_from_slice(
-                    &self.block.chunks[self.chunk_index][offset..offset + n],
-                );
+                dst[pos..pos + n]
+                    .copy_from_slice(&self.block.chunks[self.chunk_index][offset..offset + n]);
                 copied += n;
                 pos += n;
                 want -= n;
@@ -479,9 +478,9 @@ pub struct FormatState {
     /// f: anchor sequence — the first completed block's sequence,
     /// while still 0.
     pub anchor_seq: i64,
-    pub video_id: Option<String>, // i
+    pub video_id: Option<String>,    // i
     pending: Vec<(i32, MediaBlock)>, // g (Kotlin LinkedHashMap: insertion-ordered)
-    consumed: Vec<ConsumedRange>, // h
+    consumed: Vec<ConsumedRange>,    // h
 }
 
 impl FormatState {
@@ -610,13 +609,19 @@ impl FormatState {
 
     /// b75.h: the consumed range with the highest endSeq, or None.
     pub fn highest_consumed_range(&self) -> Option<ConsumedRange> {
-        self.consumed.iter().max_by_key(|range| range.end_seq).cloned()
+        self.consumed
+            .iter()
+            .max_by_key(|range| range.end_seq)
+            .cloned()
     }
 
     /// b75.j: pending blocks sorted by sequence number.
     pub fn pending_sorted(&self) -> Vec<MediaBlock> {
-        let mut blocks: Vec<MediaBlock> =
-            self.pending.iter().map(|(_, block)| block.clone()).collect();
+        let mut blocks: Vec<MediaBlock> = self
+            .pending
+            .iter()
+            .map(|(_, block)| block.clone())
+            .collect();
         blocks.sort_by_key(|block| block.sequence_number);
         blocks
     }
@@ -761,7 +766,6 @@ pub struct UmpSessionState {
     pub active_context_types: HashSet<i32>,
 
     // f in the original is the callback — absent here by design.
-
     /// g: protectCode from StreamProtectionStatus; -1 until one arrives.
     pub protect_code: i32,
 
@@ -824,7 +828,10 @@ impl UmpSessionState {
 
     /// xrb.j: snapshot list of all formats (clones, insertion order).
     pub fn formats_list(&self) -> Vec<FormatState> {
-        self.formats.iter().map(|(_, format)| format.clone()).collect()
+        self.formats
+            .iter()
+            .map(|(_, format)| format.clone())
+            .collect()
     }
 
     /// Look up a format by key.
@@ -928,10 +935,7 @@ impl UmpSessionState {
     /// the original, so the returned event list is always empty; the
     /// FormatsChanged event is produced by the part-42 handler after
     /// calling this.
-    pub fn register_format(
-        &mut self,
-        metadata: FormatInitializationMetadata,
-    ) -> Vec<SessionEvent> {
+    pub fn register_format(&mut self, metadata: FormatInitializationMetadata) -> Vec<SessionEvent> {
         let Some(format_id) = &metadata.format_id else {
             return Vec::new();
         };
@@ -1194,8 +1198,7 @@ impl UmpSessionState {
     /// A(): SabrContextSendingPolicy — apply start/stop/discard to
     /// the context sets.
     fn on_context_sending_policy(&mut self, payload: &[u8]) -> Result<(), UmpException> {
-        let policy =
-            SabrContextSendingPolicy::decode(payload).map_err(|e| decode_error(&e))?;
+        let policy = SabrContextSendingPolicy::decode(payload).map_err(|e| decode_error(&e))?;
         for type_ in &policy.start_policy {
             self.active_context_types.insert(*type_);
         }
@@ -1225,9 +1228,9 @@ impl UmpSessionState {
 /// the original are noted per member.
 #[derive(Clone, Debug)]
 pub struct UmpResponseSummary {
-    pub formats: Vec<FormatState>, // a / b()
-    pub protect_code: i32,         // b / c()
-    pub redirect_url: Option<String>, // c
+    pub formats: Vec<FormatState>,               // a / b()
+    pub protect_code: i32,                       // b / c()
+    pub redirect_url: Option<String>,            // c
     pub playback_cookie: Option<PlaybackCookie>, // d
 }
 
@@ -1417,14 +1420,9 @@ mod tests {
 
     /// Kotlin's `dispatchAll`: parse the stream and dispatch each
     /// part, delivering the returned events to the callback in order.
-    fn dispatch_all(
-        state: &mut UmpSessionState,
-        callback: &mut RecordingCallback,
-        bytes: &[u8],
-    ) {
+    fn dispatch_all(state: &mut UmpSessionState, callback: &mut RecordingCallback, bytes: &[u8]) {
         let mut parts: Vec<UmpPart> = Vec::new();
-        UmpStreamReader::new(Cursor::new(bytes.to_vec()))
-            .read_parts(|part| parts.push(part));
+        UmpStreamReader::new(Cursor::new(bytes.to_vec())).read_parts(|part| parts.push(part));
         for part in &parts {
             let events = state.dispatch(part).expect("dispatch should succeed");
             deliver_events(&events, callback);
@@ -1818,18 +1816,7 @@ mod tests {
     // -- MediaBlockReader (ho6) ---------------------------------------------
 
     fn reader_block() -> MediaBlock {
-        let mut block = MediaBlock::new(
-            1,
-            137,
-            Some(format_id()),
-            0,
-            4_000,
-            5,
-            0,
-            10,
-            false,
-            None,
-        );
+        let mut block = MediaBlock::new(1, 137, Some(format_id()), 0, 4_000, 5, 0, 10, false, None);
         block.append(b"abc");
         block.append(b"def");
         block

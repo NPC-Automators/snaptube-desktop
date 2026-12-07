@@ -311,9 +311,10 @@ impl UmpRequestListener for QueueProducer {
         if self.shared.closed.load(Ordering::SeqCst) {
             return;
         }
-        self.shared
-            .queue
-            .put(DataQueueItem::Error(ump_to_terminal(e)), &self.shared.closed);
+        self.shared.queue.put(
+            DataQueueItem::Error(ump_to_terminal(e)),
+            &self.shared.closed,
+        );
     }
 
     /// Port of `onFinish()`: enqueue an end item.
@@ -407,9 +408,8 @@ impl SabrPlaybackDataSource {
         self.pending_seek = start_position;
         let sabr_url = SabrUrl::new(url).map_err(SabrPlaybackTerminalException::io)?;
         let itag = sabr_url.itag();
-        let codec = codec_table::for_itag(itag).ok_or_else(|| {
-            SabrPlaybackTerminalException::io(format!("unSupported {itag}"))
-        })?;
+        let codec = codec_table::for_itag(itag)
+            .ok_or_else(|| SabrPlaybackTerminalException::io(format!("unSupported {itag}")))?;
         let is_audio = codec.kind == MediaKind::Audio;
 
         // e(esb, isAudio): the single selected FormatId, placed in the
@@ -420,8 +420,16 @@ impl SabrPlaybackDataSource {
             xtags: sabr_url.xtags().map(str::to_owned),
             unknown_fields: Vec::new(),
         };
-        let video_format_id = if is_audio { None } else { Some(selected_format_id.clone()) };
-        let audio_format_id = if is_audio { Some(selected_format_id) } else { None };
+        let video_format_id = if is_audio {
+            None
+        } else {
+            Some(selected_format_id.clone())
+        };
+        let audio_format_id = if is_audio {
+            Some(selected_format_id)
+        } else {
+            None
+        };
 
         let shared = Arc::new(SessionShared::new(itag));
         self.shared = Some(Arc::clone(&shared));
@@ -649,9 +657,8 @@ impl SabrPlaybackDataSource {
         on_progress: &mut dyn FnMut(i64),
     ) -> Result<(), SabrPlaybackTerminalException> {
         let result = (|| {
-            let mut out = File::create(output).map_err(|e| {
-                SabrPlaybackTerminalException::io(e.to_string())
-            })?;
+            let mut out = File::create(output)
+                .map_err(|e| SabrPlaybackTerminalException::io(e.to_string()))?;
             let mut buffer = vec![0u8; 64 * 1024];
             let mut total: i64 = 0;
             loop {
@@ -972,7 +979,10 @@ mod tests {
         data_source
             .download_to(&file, &mut |total| progress.push(total))
             .expect("download_to");
-        assert_eq!(b"hello world".to_vec(), std::fs::read(&file).expect("read file"));
+        assert_eq!(
+            b"hello world".to_vec(),
+            std::fs::read(&file).expect("read file")
+        );
         assert_eq!(Some(&11), progress.last());
         let _ = std::fs::remove_file(&file);
     }
@@ -1005,7 +1015,10 @@ mod tests {
         data_source
             .download_to(&file, &mut |_| {})
             .expect("download_to");
-        assert_eq!(b"hello world".to_vec(), std::fs::read(&file).expect("read file"));
+        assert_eq!(
+            b"hello world".to_vec(),
+            std::fs::read(&file).expect("read file")
+        );
         assert_eq!(2, transport.urls.lock().expect("urls").len());
         let _ = std::fs::remove_file(&file);
     }
@@ -1049,7 +1062,10 @@ mod tests {
             .expect("open");
         let failure = data_source.read(&mut [0u8; 4]).expect_err("read must fail");
         assert_eq!("-1", failure.error_code);
-        assert_eq!(Some("[7] sabr_error_type".to_string()), failure.error_message);
+        assert_eq!(
+            Some("[7] sabr_error_type".to_string()),
+            failure.error_message
+        );
         assert_eq!(
             Some("-1".to_string()),
             failure.error_info.expect("error info").original_error_code
