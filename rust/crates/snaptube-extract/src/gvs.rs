@@ -192,10 +192,7 @@ mod tests {
 
     fn info_fixture() -> ExtractedMediaInfo {
         ExtractedMediaInfo {
-            quick_music_formats: vec![format_with_urls(
-                Some("https://media.example/music"),
-                None,
-            )],
+            quick_music_formats: vec![format_with_urls(Some("https://media.example/music"), None)],
             quick_video_formats: vec![format_with_urls(
                 Some("https://media.example/quick?x=1"),
                 Some("https://media.example/quick-play"),

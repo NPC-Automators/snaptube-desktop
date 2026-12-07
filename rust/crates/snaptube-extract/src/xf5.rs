@@ -273,8 +273,7 @@ mod tests {
         encode_base64_variant(&shifted)
     }
 
-    const CHALLENGE_ARRAY_JSON: &str =
-        r#"["msg-id", ["safe-script"], ["trusted-url"], "hash-1", "prog-1", "global-1", "ignored", "blob-1"]"#;
+    const CHALLENGE_ARRAY_JSON: &str = r#"["msg-id", ["safe-script"], ["trusted-url"], "hash-1", "prog-1", "global-1", "ignored", "blob-1"]"#;
     const CHALLENGE_OBJECT_JSON: &str = r#"{"messageId":"msg-id","interpreterJavascript":{"privateDoNotAccessOrElseSafeScriptWrappedValue":"safe-script","privateDoNotAccessOrElseTrustedResourceUrlWrappedValue":"trusted-url"},"interpreterHash":"hash-1","program":"prog-1","globalName":"global-1","clientExperimentsStateBlob":"blob-1"}"#;
 
     #[test]

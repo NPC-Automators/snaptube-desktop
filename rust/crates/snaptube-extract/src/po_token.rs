@@ -319,8 +319,7 @@ impl PoTokenBreakerStore for InMemoryPoTokenBreakerStore {
     }
 
     fn save(&self, state: Option<&str>) {
-        *self.state.lock().expect("breaker store poisoned") =
-            state.map(ToString::to_string);
+        *self.state.lock().expect("breaker store poisoned") = state.map(ToString::to_string);
     }
 }
 
@@ -645,7 +644,11 @@ impl PoTokenFailureBreaker {
         // trip time against the ladder's maximum, i.e. its last element
         // (6 h) — not the sum of all durations.
         let remaining = trip_until_millis - self.now();
-        if remaining > *Self::TRIP_DURATIONS_MILLIS.last().expect("non-empty ladder") {
+        if remaining
+            > *Self::TRIP_DURATIONS_MILLIS
+                .last()
+                .expect("non-empty ladder")
+        {
             self.reset();
         }
     }
@@ -762,9 +765,8 @@ pub trait PoTokenGenerator: Send + Sync {
 }
 
 /// Boxed future returned by [`MinterHooks::obtain_generator`].
-pub type ObtainGeneratorFuture<'a> = Pin<
-    Box<dyn Future<Output = Result<Arc<dyn PoTokenGenerator>, PoTokenException>> + Send + 'a>,
->;
+pub type ObtainGeneratorFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Arc<dyn PoTokenGenerator>, PoTokenException>> + Send + 'a>>;
 
 /// Boxed future returned by [`MinterHooks::ensure_visitor_data`].
 pub type EnsureVisitorFuture<'a> =
@@ -777,10 +779,7 @@ pub type EnsureVisitorFuture<'a> =
 pub trait MinterHooks: Send + Sync {
     /// Obtain (build or reuse) a live generator. `page_video_id` is the
     /// embed-page video for BaseJsPatch.
-    fn obtain_generator<'a>(
-        &'a self,
-        page_video_id: Option<&'a str>,
-    ) -> ObtainGeneratorFuture<'a>;
+    fn obtain_generator<'a>(&'a self, page_video_id: Option<&'a str>) -> ObtainGeneratorFuture<'a>;
 
     /// Ensure a visitorData exists for binding; returns it (or `None`).
     fn ensure_visitor_data<'a>(&'a self) -> EnsureVisitorFuture<'a>;
@@ -892,9 +891,7 @@ impl WebViewPoTokenMinter {
         }
 
         if !self.bridge.is_supported() {
-            return Err(PoTokenException::new(
-                PoTokenException::WEBVIEW_UNSUPPORTED,
-            ));
+            return Err(PoTokenException::new(PoTokenException::WEBVIEW_UNSUPPORTED));
         }
         self.breaker.check_allowed()?;
 
@@ -1114,7 +1111,10 @@ async fn post_jnn(
             BotGuardPoTokenProvider::BOTGUARD_USER_AGENT.to_string(),
         ),
         ("Accept".to_string(), "application/json".to_string()),
-        ("x-user-agent".to_string(), "grpc-web-javascript/0.1".to_string()),
+        (
+            "x-user-agent".to_string(),
+            "grpc-web-javascript/0.1".to_string(),
+        ),
         ("x-goog-api-key".to_string(), api_key.to_string()),
         (
             "Content-Type".to_string(),
@@ -1199,7 +1199,8 @@ impl PoTokenGenerator for BotGuardGenerator {
             // obfuscated `o.xf5.k`).
             let minted = tokio::time::timeout(
                 Duration::from_millis(BotGuardPoTokenProvider::WEBVIEW_MINT_TIMEOUT_MS),
-                self.bridge.evaluate_javascript("obtainPoTokenForIdentifier()"),
+                self.bridge
+                    .evaluate_javascript("obtainPoTokenForIdentifier()"),
             )
             .await;
             let token = match minted {
@@ -1294,9 +1295,12 @@ impl BotGuardHooks {
 
         // Step 4 (GenerateIT): native POST → (integrityToken,
         // expirySeconds).
-        let (integrity_token, expiry_seconds) =
-            generate_integrity_token_via(self.transport.as_ref(), &self.api_key, &botguard_response)
-                .await?;
+        let (integrity_token, expiry_seconds) = generate_integrity_token_via(
+            self.transport.as_ref(),
+            &self.api_key,
+            &botguard_response,
+        )
+        .await?;
         self.bridge
             .evaluate_javascript(&format!("this.integrityToken = {integrity_token}"))
             .await?;
@@ -1655,8 +1659,7 @@ pub fn patch_fetched_base_js(body: &str) -> Result<String, PoTokenException> {
     if body.is_empty() {
         return Err(PoTokenException::new(PoTokenException::BASE_JS_EMPTY));
     }
-    patch_base_js(body)
-        .ok_or_else(|| PoTokenException::new(PoTokenException::BASE_JS_PATCH_MISS))
+    patch_base_js(body).ok_or_else(|| PoTokenException::new(PoTokenException::BASE_JS_PATCH_MISS))
 }
 
 /// The BaseJsPatch generator (the Kotlin `BaseJsPatchGenerator` inner
@@ -1674,7 +1677,10 @@ impl BaseJsPatchGenerator {
     fn parse_mint_result(raw: &str) -> Option<String> {
         if let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) {
             if value.is_object() {
-                return value.get("pot").and_then(|pot| pot.as_str()).map(str::to_string);
+                return value
+                    .get("pot")
+                    .and_then(|pot| pot.as_str())
+                    .map(str::to_string);
             }
         }
         if !raw.trim().is_empty() && !raw.starts_with('{') {
@@ -1862,10 +1868,7 @@ impl BaseJsPatchHooks {
 }
 
 impl MinterHooks for BaseJsPatchHooks {
-    fn obtain_generator<'a>(
-        &'a self,
-        page_video_id: Option<&'a str>,
-    ) -> ObtainGeneratorFuture<'a> {
+    fn obtain_generator<'a>(&'a self, page_video_id: Option<&'a str>) -> ObtainGeneratorFuture<'a> {
         Box::pin(async move {
             {
                 let slot = self.generator.lock().expect("generator slot poisoned");
@@ -2367,9 +2370,7 @@ mod tests {
             })
         }
 
-        fn routing(
-            handler: impl Fn(&str) -> String + Send + Sync + 'static,
-        ) -> Arc<FakeTransport> {
+        fn routing(handler: impl Fn(&str) -> String + Send + Sync + 'static) -> Arc<FakeTransport> {
             Arc::new(FakeTransport {
                 post_handler: Arc::new(handler),
                 get_body: String::new(),
@@ -2379,7 +2380,11 @@ mod tests {
     }
 
     impl HttpTransport for FakeTransport {
-        fn get_text<'a>(&'a self, _url: &'a str, _headers: Vec<(String, String)>) -> TextFuture<'a> {
+        fn get_text<'a>(
+            &'a self,
+            _url: &'a str,
+            _headers: Vec<(String, String)>,
+        ) -> TextFuture<'a> {
             let body = self.get_body.clone();
             Box::pin(async move { Ok(body) })
         }
@@ -2391,11 +2396,14 @@ mod tests {
             body: String,
         ) -> ResponseFuture<'a> {
             let response_body = (self.post_handler)(url);
-            self.posts.lock().expect("transport poisoned").push(CapturedPost {
-                url: url.to_string(),
-                headers,
-                body,
-            });
+            self.posts
+                .lock()
+                .expect("transport poisoned")
+                .push(CapturedPost {
+                    url: url.to_string(),
+                    headers,
+                    body,
+                });
             Box::pin(async move {
                 Ok(HttpResponse {
                     status: 200,
@@ -2896,7 +2904,10 @@ mod tests {
             .clone()
             .expect("runBotGuard was called");
         assert_eq!(expected_data, handed_off);
-        assert_ne!(create_body, handed_off, "raw Create body must not reach the page");
+        assert_ne!(
+            create_body, handed_off,
+            "raw Create body must not reach the page"
+        );
     }
 
     #[tokio::test]
@@ -3040,7 +3051,11 @@ mod tests {
         let breaker = breaker_with(&clock, store.clone());
         assert!(!breaker.is_tripped());
         assert_eq!(None, breaker.current_trip());
-        assert_eq!(None, store.load(), "stale persisted trip must be cleared on load");
+        assert_eq!(
+            None,
+            store.load(),
+            "stale persisted trip must be cleared on load"
+        );
     }
 
     #[test]
@@ -3056,7 +3071,11 @@ mod tests {
         assert!(!breaker.is_tripped());
         assert_eq!(None, breaker.current_trip());
         assert_eq!(0, breaker.mint_failure_count());
-        assert_eq!(None, store.load(), "stale persisted trip must be cleared on load");
+        assert_eq!(
+            None,
+            store.load(),
+            "stale persisted trip must be cleared on load"
+        );
         breaker.check_allowed().expect("must not throw");
     }
 

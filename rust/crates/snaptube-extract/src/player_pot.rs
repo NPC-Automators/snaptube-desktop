@@ -222,7 +222,11 @@ impl PoTokenProvider for CachingPlayerPoTokenProvider {
 /// A code-24 player-POT failure (original: `ExtractionException(OTHER,
 /// ERR_POTOKEN_EXTRACT_FAIL, …)` raised by `addPlayerPoToken`).
 fn pot_extract_fail(message: impl Into<String>) -> ExtractionException {
-    ExtractionException::new(ExtractError::Other, codes::ERR_POTOKEN_EXTRACT_FAIL, message)
+    ExtractionException::new(
+        ExtractError::Other,
+        codes::ERR_POTOKEN_EXTRACT_FAIL,
+        message,
+    )
 }
 
 /// The flag-level core of the player-POT leg (§2.5A + K7-C1 doc-27
@@ -397,11 +401,17 @@ mod tests {
 
         assert_eq!(
             Some("tok-vd-1".to_string()),
-            provider.player_po_token(config, "vd-1").await.expect("mint")
+            provider
+                .player_po_token(config, "vd-1")
+                .await
+                .expect("mint")
         );
         assert_eq!(
             Some("tok-vd-1".to_string()),
-            provider.player_po_token(config, "vd-1").await.expect("mint")
+            provider
+                .player_po_token(config, "vd-1")
+                .await
+                .expect("mint")
         );
         assert_eq!(
             1,
@@ -410,7 +420,10 @@ mod tests {
         );
         assert_eq!(
             Some("tok-vd-2".to_string()),
-            provider.player_po_token(config, "vd-2").await.expect("mint")
+            provider
+                .player_po_token(config, "vd-2")
+                .await
+                .expect("mint")
         );
         assert_eq!(2, delegate.player_mints.load(Ordering::SeqCst));
         // A null mint is a failure and is NOT cached.
@@ -435,8 +448,14 @@ mod tests {
             "failed mints must not be cached"
         );
         // GVS passes through every time.
-        provider.gvs_po_token(config, "vid").await.expect("gvs mint");
-        provider.gvs_po_token(config, "vid").await.expect("gvs mint");
+        provider
+            .gvs_po_token(config, "vid")
+            .await
+            .expect("gvs mint");
+        provider
+            .gvs_po_token(config, "vid")
+            .await
+            .expect("gvs mint");
         assert_eq!(2, delegate.gvs_mints.load(Ordering::SeqCst));
     }
 
@@ -452,17 +471,32 @@ mod tests {
         let config = YouTubeClientConfig::AndroidVr;
 
         assert_eq!(5_400_000, CachingPlayerPoTokenProvider::EXPIRY_MILLIS);
-        provider.player_po_token(config, "vd-1").await.expect("mint");
+        provider
+            .player_po_token(config, "vd-1")
+            .await
+            .expect("mint");
         assert_eq!(1, delegate.player_mints.load(Ordering::SeqCst));
 
         // Served while now < expiry.
-        now.store(CachingPlayerPoTokenProvider::EXPIRY_MILLIS - 1, Ordering::SeqCst);
-        provider.player_po_token(config, "vd-1").await.expect("mint");
+        now.store(
+            CachingPlayerPoTokenProvider::EXPIRY_MILLIS - 1,
+            Ordering::SeqCst,
+        );
+        provider
+            .player_po_token(config, "vd-1")
+            .await
+            .expect("mint");
         assert_eq!(1, delegate.player_mints.load(Ordering::SeqCst));
 
         // At expiry the entry is dropped and the token re-minted.
-        now.store(CachingPlayerPoTokenProvider::EXPIRY_MILLIS, Ordering::SeqCst);
-        provider.player_po_token(config, "vd-1").await.expect("mint");
+        now.store(
+            CachingPlayerPoTokenProvider::EXPIRY_MILLIS,
+            Ordering::SeqCst,
+        );
+        provider
+            .player_po_token(config, "vd-1")
+            .await
+            .expect("mint");
         assert_eq!(2, delegate.player_mints.load(Ordering::SeqCst));
     }
 
@@ -478,8 +512,7 @@ mod tests {
         assert_eq!(None, bare.gvs_po_token(config, "vid").await.expect("gvs"));
 
         let delegate = Arc::new(FakeProvider::new());
-        let native =
-            NativePlayerPoTokenProvider::new(Some(delegate as Arc<dyn PoTokenProvider>));
+        let native = NativePlayerPoTokenProvider::new(Some(delegate as Arc<dyn PoTokenProvider>));
         assert_eq!(
             None,
             native.player_po_token(config, "vd").await.expect("player")
@@ -539,19 +572,20 @@ mod tests {
 
     #[tokio::test]
     async fn obtain_player_pot_required_logged_in_fails_code_24() {
-        let err = obtain_player_pot(
-            true,
-            false,
-            "TEST",
-            true,
-            true,
-            Some("vd"),
-            |_vd: String| async move {
-                Ok::<Option<String>, PoTokenException>(Some("tok".to_string()))
-            },
-        )
-        .await
-        .expect_err("logged-in required POT must fail");
+        let err =
+            obtain_player_pot(
+                true,
+                false,
+                "TEST",
+                true,
+                true,
+                Some("vd"),
+                |_vd: String| async move {
+                    Ok::<Option<String>, PoTokenException>(Some("tok".to_string()))
+                },
+            )
+            .await
+            .expect_err("logged-in required POT must fail");
         assert_eq!(ExtractError::Other, err.error);
         assert_eq!(codes::ERR_POTOKEN_EXTRACT_FAIL, err.code);
         assert_eq!(24, err.code);
@@ -662,19 +696,20 @@ mod tests {
 
     #[tokio::test]
     async fn obtain_player_pot_recommended_logged_in_skips() {
-        let result = obtain_player_pot(
-            false,
-            true,
-            "TEST",
-            true,
-            true,
-            Some("vd"),
-            |_vd: String| async move {
-                Ok::<Option<String>, PoTokenException>(Some("tok".to_string()))
-            },
-        )
-        .await
-        .expect("recommended login rejection is skipped");
+        let result =
+            obtain_player_pot(
+                false,
+                true,
+                "TEST",
+                true,
+                true,
+                Some("vd"),
+                |_vd: String| async move {
+                    Ok::<Option<String>, PoTokenException>(Some("tok".to_string()))
+                },
+            )
+            .await
+            .expect("recommended login rejection is skipped");
         assert_eq!(None, result);
     }
 
